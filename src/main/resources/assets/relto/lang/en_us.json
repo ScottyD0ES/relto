@@ -1,0 +1,15 @@
+{
+  "item.relto.relto_book": "Relto Book",
+  "item.relto.overworld_book": "Overworld Book",
+  "item.relto.blank_descriptive_book": "Blank Descriptive Book",
+  "item.relto.descriptive_book": "Descriptive Book",
+  "item.relto.blank_linking_book": "Blank Linking Book",
+  "item.relto.linking_book": "Linking Book",
+  "item.relto.seismograph_resonator": "Seismograph Resonator",
+  "block.relto.bookstand": "Bookstand Pedestal",
+  "block.relto.offering_shrine": "Offering Shrine",
+  "block.relto.star_fissure": "Star Fissure",
+  "item.relto.bookstand": "Bookstand Pedestal",
+  "item.relto.offering_shrine": "Offering Shrine",
+  "relto.bed.cannot_rest": "The skies of this Age do not rest..."
+}

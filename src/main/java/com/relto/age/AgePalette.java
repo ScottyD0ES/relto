@@ -1,0 +1,358 @@
+package com.relto.age;
+
+import com.relto.age.AgeEnums.*;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+
+/**
+ * Curated, art-directed visual and block palettes modeled after cohesive planetary aesthetics.
+ * Drift shifts colors along harmonious curves rather than random RGB soup.
+ */
+public final class AgePalette {
+	public record VisualColors(
+		int skyRgb,
+		int horizonRgb,
+		int fogRgb,
+		int grassRgb,
+		int foliageRgb,
+		int waterRgb,
+		float fogStartFactor,
+		float fogEndFactor,
+		int sunRgb,
+		int moonRgb
+	) {}
+
+	public record BlockPalette(
+		Block primaryStone,
+		Block deepStone,
+		Block surfaceTop,
+		Block subsurface,
+		Block fluidBlock,
+		Block buildStone,
+		Block buildPolished,
+		Block buildSlab,
+		Block buildStair,
+		Block buildWall,
+		Block buildPillar,
+		Block accentBlock,
+		Block logBlock,
+		Block plankBlock,
+		Block fenceBlock,
+		Block leavesBlock,
+		Block lightBlock,
+		Block glassBlock
+	) {
+		public BlockState primaryStoneState() { return primaryStone.defaultBlockState(); }
+		public BlockState deepStoneState() { return deepStone.defaultBlockState(); }
+		public BlockState surfaceTopState() { return surfaceTop.defaultBlockState(); }
+		public BlockState subsurfaceState() { return subsurface.defaultBlockState(); }
+		public BlockState fluidState() { return fluidBlock.defaultBlockState(); }
+	}
+
+	private AgePalette() {}
+
+	public static BlockPalette resolveBlocks(AgeConfig cfg) {
+		int drift = cfg.landscapeDrift();
+		Block fluid = switch (cfg.worldStyle()) {
+			case NETHER -> Blocks.LAVA;
+			case END -> Blocks.AIR;
+			case OVERWORLD -> Blocks.WATER;
+		};
+
+		return switch (cfg.primaryBiome()) {
+			case LUSH_FOREST -> drift >= 65
+				? new BlockPalette(
+					Blocks.STONE, Blocks.DEEPSLATE, Blocks.GRASS_BLOCK, Blocks.DIRT, fluid,
+					Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BRICKS, Blocks.SMOOTH_QUARTZ_SLAB, Blocks.SMOOTH_QUARTZ_STAIRS, Blocks.DIORITE_WALL,
+					Blocks.QUARTZ_PILLAR, Blocks.LAPIS_BLOCK, Blocks.DARK_OAK_LOG, Blocks.BIRCH_PLANKS, Blocks.BIRCH_FENCE,
+					Blocks.AZALEA_LEAVES, Blocks.SEA_LANTERN, Blocks.STAINED_GLASS.lightBlue())
+				: new BlockPalette(
+					Blocks.STONE, Blocks.DEEPSLATE, Blocks.GRASS_BLOCK, Blocks.DIRT, fluid,
+					Blocks.STONE_BRICKS, Blocks.CHISELED_STONE_BRICKS, Blocks.STONE_BRICK_SLAB, Blocks.STONE_BRICK_STAIRS, Blocks.STONE_BRICK_WALL,
+					Blocks.POLISHED_ANDESITE, Blocks.MOSSY_STONE_BRICKS, Blocks.OAK_LOG, Blocks.OAK_PLANKS, Blocks.OAK_FENCE,
+					Blocks.OAK_LEAVES, Blocks.LANTERN, Blocks.GLASS);
+
+			case HIGHLAND_PEAKS -> new BlockPalette(
+				Blocks.STONE, Blocks.DEEPSLATE, Blocks.GRASS_BLOCK, Blocks.COARSE_DIRT, fluid,
+				Blocks.SMOOTH_SANDSTONE, Blocks.CHISELED_SANDSTONE, Blocks.SANDSTONE_SLAB, Blocks.SANDSTONE_STAIRS, Blocks.SANDSTONE_WALL,
+				Blocks.CUT_SANDSTONE, Blocks.POLISHED_TUFF, Blocks.SPRUCE_LOG, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_FENCE,
+				Blocks.SPRUCE_LEAVES, Blocks.LANTERN, Blocks.STAINED_GLASS.lightGray());
+
+			case AMBER_CANOPY -> new BlockPalette(
+				Blocks.TUFF, Blocks.DEEPSLATE, Blocks.MUD, Blocks.BASALT, fluid,
+				Blocks.TUFF_BRICKS, Blocks.POLISHED_TUFF, Blocks.TUFF_BRICK_SLAB, Blocks.TUFF_BRICK_STAIRS, Blocks.TUFF_BRICK_WALL,
+				Blocks.BASALT, Blocks.RAW_COPPER_BLOCK, Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_PLANKS, Blocks.DARK_OAK_FENCE,
+				Blocks.OAK_LEAVES, Blocks.OCHRE_FROGLIGHT, Blocks.STAINED_GLASS.orange());
+
+			case CRIMSON_SAVANNA -> new BlockPalette(
+				Blocks.TERRACOTTA, Blocks.DEEPSLATE, Blocks.GRASS_BLOCK, Blocks.DYED_TERRACOTTA.red(), fluid,
+				Blocks.RED_SANDSTONE, Blocks.SMOOTH_RED_SANDSTONE, Blocks.RED_SANDSTONE_SLAB, Blocks.RED_SANDSTONE_STAIRS, Blocks.RED_SANDSTONE_WALL,
+				Blocks.WARPED_STEM, Blocks.WARPED_HYPHAE, Blocks.WARPED_STEM, Blocks.WARPED_PLANKS, Blocks.WARPED_FENCE,
+				Blocks.ACACIA_LEAVES, Blocks.SHROOMLIGHT, Blocks.STAINED_GLASS.magenta());
+
+			case LUMINOUS_GLADE -> new BlockPalette(
+				Blocks.CALCITE, Blocks.DEEPSLATE, Blocks.GRASS_BLOCK, Blocks.PACKED_MUD, fluid,
+				Blocks.POLISHED_DIORITE, Blocks.CALCITE, Blocks.DIORITE_SLAB, Blocks.DIORITE_STAIRS, Blocks.DIORITE_WALL,
+				Blocks.POLISHED_DEEPSLATE, Blocks.SEA_LANTERN, Blocks.DARK_OAK_LOG, Blocks.PALE_OAK_PLANKS, Blocks.PALE_OAK_FENCE,
+				Blocks.BIRCH_LEAVES, Blocks.PEARLESCENT_FROGLIGHT, Blocks.STAINED_GLASS.white());
+
+			case VIOLET_CANOPY -> new BlockPalette(
+				Blocks.DEEPSLATE, Blocks.BLACKSTONE, Blocks.MOSS_BLOCK, Blocks.TUFF, fluid,
+				Blocks.DEEPSLATE_BRICKS, Blocks.POLISHED_DEEPSLATE, Blocks.DEEPSLATE_BRICK_SLAB, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICK_WALL,
+				Blocks.PURPUR_PILLAR, Blocks.AMETHYST_BLOCK, Blocks.DARK_OAK_LOG, Blocks.CRIMSON_PLANKS, Blocks.CRIMSON_FENCE,
+				Blocks.CHERRY_LEAVES, Blocks.PEARLESCENT_FROGLIGHT, Blocks.STAINED_GLASS.purple());
+
+			case RED_WASTELAND -> drift >= 65
+				? new BlockPalette(
+					Blocks.DYED_TERRACOTTA.brown(), Blocks.DYED_TERRACOTTA.red(), Blocks.RED_SAND, Blocks.TERRACOTTA, fluid,
+					Blocks.SMOOTH_RED_SANDSTONE, Blocks.CHISELED_RED_SANDSTONE, Blocks.RED_SANDSTONE_SLAB, Blocks.RED_SANDSTONE_STAIRS, Blocks.RED_SANDSTONE_WALL,
+					Blocks.CUT_RED_SANDSTONE, Blocks.RAW_COPPER_BLOCK, Blocks.ACACIA_LOG, Blocks.ACACIA_PLANKS, Blocks.ACACIA_FENCE,
+					Blocks.ACACIA_LEAVES, Blocks.OCHRE_FROGLIGHT, Blocks.STAINED_GLASS.red())
+				: new BlockPalette(
+					Blocks.RED_SANDSTONE, Blocks.TERRACOTTA, Blocks.RED_SAND, Blocks.RED_SANDSTONE, fluid,
+					Blocks.SMOOTH_RED_SANDSTONE, Blocks.CUT_RED_SANDSTONE, Blocks.RED_SANDSTONE_SLAB, Blocks.RED_SANDSTONE_STAIRS, Blocks.RED_SANDSTONE_WALL,
+					Blocks.TERRACOTTA, Blocks.DYED_TERRACOTTA.orange(), Blocks.ACACIA_LOG, Blocks.ACACIA_PLANKS, Blocks.ACACIA_FENCE,
+					Blocks.ACACIA_LEAVES, Blocks.SHROOMLIGHT, Blocks.STAINED_GLASS.orange());
+
+			case GLACIAL_TUNDRA -> new BlockPalette(
+				Blocks.PACKED_ICE, Blocks.DEEPSLATE, Blocks.SNOW_BLOCK, Blocks.BLUE_ICE, fluid,
+				Blocks.POLISHED_DEEPSLATE, Blocks.QUARTZ_BRICKS, Blocks.DEEPSLATE_TILE_SLAB, Blocks.DEEPSLATE_TILE_STAIRS, Blocks.DEEPSLATE_TILE_WALL,
+				Blocks.QUARTZ_PILLAR, Blocks.BLUE_ICE, Blocks.SPRUCE_LOG, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_FENCE,
+				Blocks.SPRUCE_LEAVES, Blocks.SOUL_LANTERN, Blocks.STAINED_GLASS.cyan());
+
+			case VOLCANIC_ASH -> new BlockPalette(
+				Blocks.BASALT, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.SMOOTH_BASALT, fluid,
+				Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.GILDED_BLACKSTONE, Blocks.POLISHED_BLACKSTONE_BRICK_SLAB, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.POLISHED_BLACKSTONE_BRICK_WALL,
+				Blocks.POLISHED_BASALT, Blocks.MAGMA_BLOCK, Blocks.CRIMSON_STEM, Blocks.CRIMSON_PLANKS, Blocks.CRIMSON_FENCE,
+				Blocks.NETHER_WART_BLOCK, Blocks.SHROOMLIGHT, Blocks.STAINED_GLASS.orange());
+		};
+	}
+
+	/**
+	 * Computes art-directed atmospheric & tint colors for a given Age, Season, and Stability.
+	 */
+	public static VisualColors resolveColors(AgeConfig cfg, Season season, float stability) {
+		// Curated base palettes matching the user's reference worlds
+		int sky, horizon, fog, grass, foliage, water, sun, moon;
+		float fogStart = 0.72f;
+		float fogEnd = 1.0f;
+
+		switch (cfg.primaryBiome()) {
+			case LUSH_FOREST -> {
+				if (cfg.landscapeDrift() >= 55) {
+					// Cobalt Sanctuary (from user's Dais reference screenshots!)
+					sky = 0x6E97F5; horizon = 0x9BBBF8; fog = 0x8EB0F2;
+					grass = 0x1E45BD; foliage = 0x1A3CA8; water = 0x1D8DA8;
+					sun = 0xFFF5D8; moon = 0xD8E8FF;
+				} else {
+					sky = 0x78A7FF; horizon = 0xB8D4FF; fog = 0xC0D8FF;
+					grass = 0x5DB348; foliage = 0x4CA038; water = 0x2B72D6;
+					sun = 0xFFF6D6; moon = 0xDCE6F5;
+				}
+			}
+			case HIGHLAND_PEAKS -> {
+				sky = 0x6C9BF0; horizon = 0xC8DCFA; fog = 0xB8D0F2;
+				grass = 0x6E9E56; foliage = 0x568446; water = 0x2D76B8;
+				sun = 0xFFF4D2; moon = 0xE2EAFA;
+			}
+			case AMBER_CANOPY -> {
+				// Primeval Amber Mire / Vine-Reedlands (from user's amber reference!)
+				sky = 0xC9955B; horizon = 0xDFB076; fog = 0xC69054;
+				grass = 0x9C5D28; foliage = 0xA86024; water = 0x8F6D45;
+				sun = 0xFFE2A8; moon = 0xF0C990;
+				fogStart = 0.14f; fogEnd = 0.56f;
+			}
+			case CRIMSON_SAVANNA -> {
+				// Binary-Sun Crimson Savanna (from user's savanna reference!)
+				sky = 0x5B4B72; horizon = 0xD8876D; fog = 0xB46B64;
+				grass = 0x8C333B; foliage = 0x6B1C2E; water = 0x6B4D7A;
+				sun = 0xFFE6EE; moon = 0xDDE6FF;
+				fogStart = 0.42f; fogEnd = 0.88f;
+			}
+			case LUMINOUS_GLADE -> {
+				// Misty Silvery-Blue Orb-Tree Glade (from user's orb-forest reference!)
+				sky = 0x6C8CA3; horizon = 0x9BB5C7; fog = 0x7E9CB2;
+				grass = 0x4E8072; foliage = 0x3D6A6E; water = 0x4A8BA3;
+				sun = 0xF2FAFF; moon = 0xE6F4FF;
+				fogStart = 0.08f; fogEnd = 0.44f;
+			}
+			case VIOLET_CANOPY -> {
+				// Violet Mega-Canopy Rainforest (from user's purple rainforest reference!)
+				sky = 0x8A5C99; horizon = 0xB07CC0; fog = 0x9563A6;
+				grass = 0x6A3A78; foliage = 0x7A246E; water = 0x724899;
+				sun = 0xF7D9FF; moon = 0xE8D2FF;
+				fogStart = 0.10f; fogEnd = 0.48f;
+			}
+			case RED_WASTELAND -> {
+				if (cfg.cosmosDrift() >= 55) {
+					// Benthusi Maroon-to-Coral Exoplanet (from user's Benthusi reference!)
+					sky = 0x361C24; horizon = 0xE86C6A; fog = 0x96454C;
+					grass = 0x8F4544; foliage = 0x7E383C; water = 0x9E504B;
+					sun = 0xFFB8A6; moon = 0xF2D4DC;
+					fogStart = 0.28f; fogEnd = 0.78f;
+				} else {
+					// Martian Red Mountains & Red Sky
+					sky = 0xB84632; horizon = 0xDE6E4B; fog = 0xC75A3C;
+					grass = 0xA84B2F; foliage = 0x993E28; water = 0xA65B3C;
+					sun = 0xFFD9BA; moon = 0xF2D6CE;
+					fogStart = 0.22f; fogEnd = 0.70f;
+				}
+			}
+			case GLACIAL_TUNDRA -> {
+				sky = 0x8BBCE6; horizon = 0xCBE6F7; fog = 0xB7DBF2;
+				grass = 0x6BA8A4; foliage = 0x4E8A8C; water = 0x3882B8;
+				sun = 0xF0FAFF; moon = 0xE6F5FF;
+				fogStart = 0.35f; fogEnd = 0.82f;
+			}
+			case VOLCANIC_ASH -> {
+				sky = 0x47231C; horizon = 0x9E3D22; fog = 0x5E2C20;
+				grass = 0x5E3E30; foliage = 0x6B3022; water = 0xD95B16;
+				sun = 0xFFA26B; moon = 0xD1A094;
+				fogStart = 0.18f; fogEnd = 0.62f;
+			}
+			default -> {
+				sky = 0x78A7FF; horizon = 0xC0D8FF; fog = 0xC0D8FF;
+				grass = 0x5DB348; foliage = 0x4CA038; water = 0x2B72D6;
+				sun = 0xFFF6D6; moon = 0xDCE6F5;
+			}
+		}
+
+		// WorldStyle atmospheric steering
+		if (cfg.worldStyle() == WorldStyle.NETHER) {
+			sky = blendRgb(sky, 0x4A1812, 0.45f);
+			fog = blendRgb(fog, 0x662218, 0.45f);
+			fogEnd = Math.min(fogEnd, 0.68f);
+		} else if (cfg.worldStyle() == WorldStyle.END) {
+			sky = blendRgb(sky, 0x1A112B, 0.55f);
+			horizon = blendRgb(horizon, 0x3F265E, 0.40f);
+			fog = blendRgb(fog, 0x231638, 0.50f);
+		}
+
+		// Harmonious Drift shifts (hue rotation guided by seed, keeping saturation/value tasteful)
+		float cDrift = cfg.cosmosDrift() / 100.0f;
+		float lDrift = cfg.landscapeDrift() / 100.0f;
+		float hueSeed = (((cfg.seed() & 0xFFFFL) / 65535.0f) - 0.5f);
+		if (cDrift > 0.25f) {
+			float shift = hueSeed * (cDrift - 0.25f) * 140.0f;
+			sky = shiftHue(sky, shift);
+			horizon = shiftHue(horizon, shift * 0.85f);
+			fog = shiftHue(fog, shift * 0.9f);
+			sun = shiftHue(sun, shift * 0.35f);
+		}
+		if (lDrift > 0.25f && !(cfg.primaryBiome() == PrimaryBiome.LUSH_FOREST && cfg.landscapeDrift() >= 55)) {
+			float shift = hueSeed * (lDrift - 0.25f) * 120.0f;
+			grass = shiftHue(grass, shift);
+			foliage = shiftHue(foliage, shift * 1.1f);
+			water = shiftHue(water, shift * 0.45f);
+		}
+
+		// Context time-of-day subtle warm/cool echo
+		long wt = Math.floorMod(cfg.writingTimeOfDay(), 24000L);
+		if (wt >= 11500 && wt <= 13800) {
+			horizon = blendRgb(horizon, 0xE88A52, 0.25f);
+		} else if (wt >= 14500 && wt <= 22000) {
+			sky = blendRgb(sky, 0x1E2547, 0.22f);
+		}
+
+		// Planetary Season Shifts
+		switch (season) {
+			case SPRING -> {
+				grass = brightenRgb(grass, 1.10f);
+				foliage = brightenRgb(foliage, 1.12f);
+			}
+			case SUMMER -> {
+				sky = brightenRgb(sky, 1.06f);
+				horizon = blendRgb(horizon, 0xFFE3B8, 0.12f);
+			}
+			case AUTUMN -> {
+				grass = blendRgb(grass, 0xB86A28, 0.42f);
+				foliage = blendRgb(foliage, 0xC95A22, 0.52f);
+				fog = blendRgb(fog, 0xC99E76, 0.20f);
+			}
+			case WINTER -> {
+				sky = blendRgb(sky, 0xB8CEDE, 0.36f);
+				fog = blendRgb(fog, 0xD2E1EC, 0.42f);
+				grass = blendRgb(grass, 0xA8C2CC, 0.45f);
+				foliage = blendRgb(foliage, 0x8CA6B5, 0.48f);
+				water = blendRgb(water, 0x7BA7C2, 0.35f);
+				fogEnd *= 0.85f;
+			}
+		}
+
+		// Weather fog tightening
+		if (cfg.primaryWeather() == WeatherType.THICK_FOG) {
+			fogStart = Math.min(fogStart, 0.08f);
+			fogEnd = Math.min(fogEnd, 0.42f);
+		} else if (cfg.primaryWeather() == WeatherType.DUST_ASH) {
+			fogStart = Math.min(fogStart, 0.14f);
+			fogEnd = Math.min(fogEnd, 0.54f);
+		}
+
+		// Riven Collapse atmospheric degradation (sickly desaturation + tightening eerie haze)
+		if (stability < 75.0f) {
+			float decay = Math.min(1.0f, (75.0f - stability) / 75.0f);
+			sky = blendRgb(sky, 0x2B2433, decay * 0.55f);
+			fog = blendRgb(fog, 0x3A2E42, decay * 0.55f);
+			horizon = blendRgb(horizon, 0x5C3C4A, decay * 0.45f);
+			grass = blendRgb(grass, 0x544E4A, decay * 0.38f);
+			fogEnd *= (1.0f - decay * 0.35f);
+		}
+
+		return new VisualColors(sky, horizon, fog, grass, foliage, water, fogStart, fogEnd, sun, moon);
+	}
+
+	public static int blendRgb(int a, int b, float t) {
+		t = Math.max(0.0f, Math.min(1.0f, t));
+		int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
+		int br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
+		int r = Math.round(ar + (br - ar) * t);
+		int g = Math.round(ag + (bg - ag) * t);
+		int bl = Math.round(ab + (bb - ab) * t);
+		return (r << 16) | (g << 8) | bl;
+	}
+
+	public static int brightenRgb(int rgb, float factor) {
+		int r = Math.min(255, Math.round(((rgb >> 16) & 0xFF) * factor));
+		int g = Math.min(255, Math.round(((rgb >> 8) & 0xFF) * factor));
+		int b = Math.min(255, Math.round((rgb & 0xFF) * factor));
+		return (r << 16) | (g << 8) | b;
+	}
+
+	public static int shiftHue(int rgb, float degrees) {
+		float r = ((rgb >> 16) & 0xFF) / 255.0f;
+		float g = ((rgb >> 8) & 0xFF) / 255.0f;
+		float b = (rgb & 0xFF) / 255.0f;
+		float max = Math.max(r, Math.max(g, b));
+		float min = Math.min(r, Math.min(g, b));
+		float d = max - min;
+		float h = 0.0f;
+		if (d > 1e-4f) {
+			if (max == r) h = ((g - b) / d) % 6.0f;
+			else if (max == g) h = (b - r) / d + 2.0f;
+			else h = (r - g) / d + 4.0f;
+			h *= 60.0f;
+			if (h < 0) h += 360.0f;
+		}
+		float s = max == 0 ? 0 : d / max;
+		float v = max;
+		h = (h + degrees) % 360.0f;
+		if (h < 0) h += 360.0f;
+
+		float c = v * s;
+		float x = c * (1.0f - Math.abs((h / 60.0f) % 2.0f - 1.0f));
+		float m = v - c;
+		float nr, ng, nb;
+		if (h < 60) { nr = c; ng = x; nb = 0; }
+		else if (h < 120) { nr = x; ng = c; nb = 0; }
+		else if (h < 180) { nr = 0; ng = c; nb = x; }
+		else if (h < 240) { nr = 0; ng = x; nb = c; }
+		else if (h < 300) { nr = x; ng = 0; nb = c; }
+		else { nr = c; ng = 0; nb = x; }
+
+		int ir = Math.max(0, Math.min(255, Math.round((nr + m) * 255)));
+		int ig = Math.max(0, Math.min(255, Math.round((ng + m) * 255)));
+		int ib = Math.max(0, Math.min(255, Math.round((nb + m) * 255)));
+		return (ir << 16) | (ig << 8) | ib;
+	}
+}

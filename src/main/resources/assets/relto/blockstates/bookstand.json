@@ -1,0 +1,36 @@
+{
+  "variants": {
+    "facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "facing=north,has_book=true": {
+      "model": "relto:block/bookstand_occupied",
+      "y": 0
+    },
+    "facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "facing=east,has_book=true": {
+      "model": "relto:block/bookstand_occupied",
+      "y": 90
+    },
+    "facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "facing=south,has_book=true": {
+      "model": "relto:block/bookstand_occupied",
+      "y": 180
+    },
+    "facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "facing=west,has_book=true": {
+      "model": "relto:block/bookstand_occupied",
+      "y": 270
+    }
+  }
+}

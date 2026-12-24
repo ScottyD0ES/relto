@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "relto:block/offering_shrine"
+    }
+  }
+}

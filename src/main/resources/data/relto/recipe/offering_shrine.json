@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "SCS",
+    "SSS"
+  ],
+  "key": {
+    "S": "minecraft:deepslate_bricks",
+    "G": "minecraft:gold_ingot",
+    "C": "minecraft:chest"
+  },
+  "result": {
+    "id": "relto:offering_shrine",
+    "count": 1
+  }
+}

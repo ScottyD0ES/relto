@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:book",
+    "minecraft:feather",
+    "minecraft:lapis_lazuli"
+  ],
+  "result": {
+    "id": "relto:relto_book",
+    "count": 1
+  }
+}

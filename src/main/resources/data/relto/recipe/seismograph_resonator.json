@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " C ",
+    "RLC",
+    " K "
+  ],
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "R": "minecraft:redstone",
+    "L": "minecraft:lapis_lazuli",
+    "K": "minecraft:compass"
+  },
+  "result": {
+    "id": "relto:seismograph_resonator",
+    "count": 1
+  }
+}

@@ -1,0 +1,348 @@
+package com.relto.gameplay;
+
+import com.relto.age.AgeConfig;
+import com.relto.age.AgeEnums.*;
+import com.relto.age.AgeState;
+import com.relto.age.ReltoSavedData;
+import com.relto.registry.ReltoBlocks;
+import com.relto.world.AgeStructureGenerator;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.golem.IronGolem;
+import net.minecraft.world.entity.monster.hoglin.Hoglin;
+import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Manages Indigenous Tribes (Villagers with intact vanilla professions & trading, or Piglins & Hoglins
+ * immune to zombification):
+ * - Visible Faction Dress/Armor (dyed leather or metal)
+ * - 4-State Player Recognition (Rival emblem -> hostile; Neutral -> base disposition; Own emblem -> calm/trust; Offerings -> Revered)
+ * - Cooperative vs. Warring inter-tribal encounters
+ * - Voluntary Offering Shrine refills with local Age resources once Revered
+ */
+public final class TribeManager {
+	public static final String TAG_PREFIX = "relto_tribe_";
+	public static final String TAG_EMBLEM_PREFIX = "relto_emblem_";
+
+	private TribeManager() {}
+
+	public static void spawnInitialTribes(ServerLevel level, AgeState state) {
+		AgeConfig cfg = state.getConfig();
+		if (cfg.indigenousType() == IndigenousType.NONE) return;
+
+		List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
+		int popPerTribe = switch (cfg.developmentTier()) {
+			case TRIBAL -> 5;
+			case TOWN -> 8;
+			case INDUSTRIAL_CITY -> 11;
+		};
+
+		for (AgeConfig.TribeInfo tribe : tribes) {
+			int baseY = tribe.underground() ? 26
+				: (tribe.treetop() ? Math.max(AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ()) + 12, 77)
+				: AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ()) + 1);
+
+			for (int i = 0; i < popPerTribe; i++) {
+				double angle = (i / (double) popPerTribe) * Math.PI * 2.0;
+				double rx = tribe.centerX() + Math.cos(angle) * 4.5;
+				double rz = tribe.centerZ() + Math.sin(angle) * 4.5;
+
+				if (cfg.indigenousType() == IndigenousType.VILLAGERS) {
+					Villager v = EntityTypes.VILLAGER.create(level, EntitySpawnReason.STRUCTURE);
+					if (v != null) {
+						v.snapTo(rx, baseY, rz, (float) (angle * 57.3), 0.0f);
+						v.setPersistenceRequired();
+						v.addTag(TAG_PREFIX + tribe.tribeId());
+						v.addTag(TAG_EMBLEM_PREFIX + tribe.emblem().ordinal());
+						equipFactionDress(v, tribe.emblem(), true);
+						level.addFreshEntity(v);
+					}
+				} else {
+					boolean spawnHoglin = (i % 3 == 2);
+					if (spawnHoglin) {
+						Hoglin h = EntityTypes.HOGLIN.create(level, EntitySpawnReason.STRUCTURE);
+						if (h != null) {
+							h.snapTo(rx, baseY, rz, 0.0f, 0.0f);
+							h.setImmuneToZombification(true);
+							h.setPersistenceRequired();
+							h.addTag(TAG_PREFIX + tribe.tribeId());
+							h.addTag(TAG_EMBLEM_PREFIX + tribe.emblem().ordinal());
+							level.addFreshEntity(h);
+						}
+					} else {
+						Piglin p = EntityTypes.PIGLIN.create(level, EntitySpawnReason.STRUCTURE);
+						if (p != null) {
+							p.snapTo(rx, baseY, rz, 0.0f, 0.0f);
+							p.setImmuneToZombification(true);
+							p.setPersistenceRequired();
+							p.addTag(TAG_PREFIX + tribe.tribeId());
+							p.addTag(TAG_EMBLEM_PREFIX + tribe.emblem().ordinal());
+							equipFactionDress(p, tribe.emblem(), false);
+							level.addFreshEntity(p);
+						}
+					}
+				}
+			}
+
+			// Settled Towns & Industrial Villager Cities also have an Iron Golem defender!
+			if (cfg.indigenousType() == IndigenousType.VILLAGERS && cfg.developmentTier() != DevelopmentTier.TRIBAL) {
+				IronGolem golem = EntityTypes.IRON_GOLEM.create(level, EntitySpawnReason.STRUCTURE);
+				if (golem != null) {
+					golem.snapTo(tribe.centerX() + 3.0, baseY, tribe.centerZ() + 3.0, 0.0f, 0.0f);
+					golem.setPersistenceRequired();
+					golem.addTag(TAG_PREFIX + tribe.tribeId());
+					level.addFreshEntity(golem);
+				}
+			}
+		}
+	}
+
+	private static void equipFactionDress(Mob mob, TribeEmblem emblem, boolean isVillager) {
+		if (emblem.metalMaterial) {
+			boolean gold = (emblem == TribeEmblem.GOLD);
+			mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(gold ? Items.GOLDEN_HELMET : Items.IRON_HELMET));
+			if (!isVillager) {
+				mob.setItemSlot(EquipmentSlot.CHEST, new ItemStack(gold ? Items.GOLDEN_CHESTPLATE : Items.IRON_CHESTPLATE));
+				mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(gold ? Items.GOLDEN_SWORD : Items.IRON_AXE));
+			}
+		} else {
+			ItemStack cap = makeDyedArmor(Items.LEATHER_HELMET, emblem.rgb);
+			mob.setItemSlot(EquipmentSlot.HEAD, cap);
+			if (!isVillager) {
+				mob.setItemSlot(EquipmentSlot.CHEST, makeDyedArmor(Items.LEATHER_CHESTPLATE, emblem.rgb));
+				mob.setItemSlot(EquipmentSlot.LEGS, makeDyedArmor(Items.LEATHER_LEGGINGS, emblem.rgb));
+				mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.GOLDEN_SWORD));
+			}
+		}
+		mob.setDropChance(EquipmentSlot.HEAD, 0.05f);
+		mob.setDropChance(EquipmentSlot.CHEST, 0.05f);
+	}
+
+	private static ItemStack makeDyedArmor(Item armor, int rgb) {
+		ItemStack s = new ItemStack(armor);
+		s.set(DataComponents.DYED_COLOR, new DyedItemColor(rgb));
+		return s;
+	}
+
+	/**
+	 * Checks whether a player is visibly wearing or holding a tribe's signature color/material emblem!
+	 */
+	public static boolean isPlayerShowingEmblem(ServerPlayer player, TribeEmblem emblem) {
+		ItemStack[] wornAndHeld = {
+			player.getItemBySlot(EquipmentSlot.HEAD),
+			player.getItemBySlot(EquipmentSlot.CHEST),
+			player.getItemBySlot(EquipmentSlot.LEGS),
+			player.getItemBySlot(EquipmentSlot.FEET),
+			player.getMainHandItem(),
+			player.getOffhandItem()
+		};
+
+		for (ItemStack stack : wornAndHeld) {
+			if (stack.isEmpty()) continue;
+			if (stack.is(emblem.bannerItem())) return true;
+
+			if (emblem == TribeEmblem.GOLD) {
+				if (stack.is(Items.GOLDEN_HELMET) || stack.is(Items.GOLDEN_CHESTPLATE)
+					|| stack.is(Items.GOLDEN_LEGGINGS) || stack.is(Items.GOLDEN_BOOTS)
+					|| stack.is(Items.GOLD_INGOT)) return true;
+			} else if (emblem == TribeEmblem.IRON) {
+				if (stack.is(Items.IRON_HELMET) || stack.is(Items.IRON_CHESTPLATE)
+					|| stack.is(Items.IRON_LEGGINGS) || stack.is(Items.IRON_BOOTS)
+					|| stack.is(Items.IRON_INGOT)) return true;
+			} else {
+				DyedItemColor dyed = stack.get(DataComponents.DYED_COLOR);
+				if (dyed != null && isCloseColor(dyed.rgb(), emblem.rgb)) return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isCloseColor(int a, int b) {
+		int dr = ((a >> 16) & 0xFF) - ((b >> 16) & 0xFF);
+		int dg = ((a >> 8) & 0xFF) - ((b >> 8) & 0xFF);
+		int db = (a & 0xFF) - (b & 0xFF);
+		return (dr * dr + dg * dg + db * db) < 16000;
+	}
+
+	/**
+	 * Called when a player closes an Offering Shrine after placing gifts inside!
+	 */
+	public static void onShrineOfferingsPlaced(ServerLevel level, ServerPlayer player, ReltoBlocks.OfferingShrineBlockEntity shrine, int addedCount) {
+		var opt = com.relto.world.AgeManager.getAgeForLevel(level);
+		if (opt.isEmpty()) return;
+		AgeState state = opt.get();
+		int tid = shrine.getTribeId();
+		int before = state.getTribeStanding(tid);
+		int gain = Math.min(25, Math.max(4, addedCount * 3));
+		state.addTribeStanding(tid, gain);
+		int after = state.getTribeStanding(tid);
+		ReltoSavedData.get(level.getServer()).setDirty();
+
+		level.playSound(null, shrine.getBlockPos(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.BLOCKS, 0.8f, 1.2f);
+		if (before < 20 && after >= 20) {
+			player.sendSystemMessage(Component.literal("§e✦ " + shrine.getTribeName() + " now trusts you (Friendly — trading open!)."));
+		} else if (before < 60 && after >= 60) {
+			player.sendSystemMessage(Component.literal("§6✦ " + shrine.getTribeName() + " now reveres you as Master! They will fill their Shrine with local offerings."));
+		} else {
+			player.sendSystemMessage(Component.literal("§a✦ Your offerings pleased " + shrine.getTribeName() + " (Standing: " + after + ")"));
+		}
+	}
+
+	/**
+	 * Lightweight per-second server tick driving:
+	 * - 4-state Faction Emblem reactions (Rival color -> attack; Neutral -> flee/hostile; Own emblem -> calm; Revered -> greet)
+	 * - Warring Factions clashing when rival tribes encounter each other
+	 * - Periodic voluntary Offering Shrine refills when Revered
+	 */
+	public static void tickAgeTribes(ServerLevel level, AgeState state) {
+		AgeConfig cfg = state.getConfig();
+		if (cfg.indigenousType() == IndigenousType.NONE) return;
+		List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
+		if (tribes.isEmpty()) return;
+
+		boolean warring = (cfg.resolvedTribeRelation() == TribeRelation.WARRING && tribes.size() > 1);
+		long gameTime = level.getGameTime();
+
+		for (ServerPlayer player : level.players()) {
+			AABB box = player.getBoundingBox().inflate(24.0);
+			List<Mob> nearby = level.getEntitiesOfClass(Mob.class, box, m -> hasTribeTag(m));
+
+			for (Mob mob : nearby) {
+				int tid = getTribeId(mob);
+				if (tid < 0 || tid >= tribes.size()) continue;
+				AgeConfig.TribeInfo tribe = tribes.get(tid);
+				int standing = state.getTribeStanding(tid);
+
+				boolean wearsOwn = isPlayerShowingEmblem(player, tribe.emblem());
+				boolean wearsRival = false;
+				if (warring) {
+					for (AgeConfig.TribeInfo other : tribes) {
+						if (other.tribeId() != tid && isPlayerShowingEmblem(player, other.emblem())) {
+							wearsRival = true;
+							break;
+						}
+					}
+				}
+
+				if (wearsRival && standing < 60) {
+					if (mob instanceof Piglin || mob instanceof Hoglin) {
+						mob.setTarget(player);
+					} else if (mob instanceof Villager) {
+						fleeFrom(mob, player.position(), 1.15);
+					}
+				} else if (wearsOwn || standing >= 20) {
+					if (mob.getTarget() == player) mob.setTarget(null);
+					if (standing >= 60 && mob.distanceToSqr(player) < 64.0) {
+						mob.getLookControl().setLookAt(player, 30.0f, 30.0f);
+					}
+				} else {
+					if (tribe.baseDisposition() == TribeDisposition.TERRITORIAL_HOSTILE && mob.distanceToSqr(player) < 144.0) {
+						if (mob instanceof Piglin || mob instanceof Hoglin) {
+							mob.setTarget(player);
+						} else if (mob instanceof Villager && mob.distanceToSqr(player) < 64.0) {
+							fleeFrom(mob, player.position(), 1.1);
+						}
+					} else if (mob.distanceToSqr(player) < 81.0) {
+						fleeFrom(mob, player.position(), 1.05);
+					}
+				}
+
+				if (warring && mob.getTarget() == null && (mob instanceof Piglin || mob instanceof Hoglin)) {
+					for (Mob other : nearby) {
+						int otid = getTribeId(other);
+						if (otid >= 0 && otid != tid && other.isAlive() && mob.distanceToSqr(other) < 196.0) {
+							mob.setTarget(other);
+							break;
+						}
+					}
+				}
+			}
+		}
+
+		if (gameTime % 900L == 0L) {
+			Random rand = new Random(gameTime ^ cfg.seed());
+			for (AgeConfig.TribeInfo tribe : tribes) {
+				if (state.getTribeStanding(tribe.tribeId()) < 60) continue;
+				int sy = tribe.underground() ? 26
+					: (tribe.treetop() ? Math.max(AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ()) + 12, 77)
+					: AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ()) + 1);
+				BlockPos shrinePos = tribe.treetop()
+					? new BlockPos(tribe.centerX() + 3, sy, tribe.centerZ())
+					: new BlockPos(tribe.centerX(), sy, tribe.centerZ());
+				if (level.getBlockEntity(shrinePos) instanceof ReltoBlocks.OfferingShrineBlockEntity shrine) {
+					ItemStack gift = rollLocalTribute(cfg, rand);
+					if (shrine.depositTribute(gift)) {
+						float strain = (cfg.developmentTier() == DevelopmentTier.INDUSTRIAL_CITY) ? 0.55f : 0.18f;
+						state.drainStability(strain);
+						ReltoSavedData.get(level.getServer()).setDirty();
+					}
+				}
+			}
+		}
+	}
+
+	private static void fleeFrom(Mob mob, Vec3 threat, double speed) {
+		Vec3 away = mob.position().subtract(threat);
+		if (away.lengthSqr() < 0.01) away = new Vec3(1, 0, 0);
+		Vec3 dest = mob.position().add(away.normalize().scale(8.0));
+		mob.getNavigation().moveTo(dest.x, dest.y, dest.z, speed);
+	}
+
+	private static ItemStack rollLocalTribute(AgeConfig cfg, Random r) {
+		int rich = cfg.resourceAbundance();
+		if (cfg.worldStyle() == WorldStyle.NETHER || cfg.primaryBiome() == PrimaryBiome.VOLCANIC_ASH) {
+			if (rich >= 75 && r.nextInt(10) == 0) return new ItemStack(Items.NETHERITE_SCRAP, 1);
+			return switch (r.nextInt(4)) {
+				case 0 -> new ItemStack(Items.GOLD_INGOT, 2 + r.nextInt(4));
+				case 1 -> new ItemStack(Items.QUARTZ, 4 + r.nextInt(8));
+				case 2 -> new ItemStack(Items.PORKCHOP, 3 + r.nextInt(4));
+				default -> new ItemStack(Items.GLOWSTONE_DUST, 4 + r.nextInt(6));
+			};
+		}
+		if (rich >= 65 && r.nextInt(7) == 0) return new ItemStack(Items.DIAMOND, 1 + r.nextInt(2));
+		return switch (r.nextInt(6)) {
+			case 0 -> new ItemStack(Items.EMERALD, 1 + r.nextInt(3));
+			case 1 -> new ItemStack(Items.IRON_INGOT, 2 + r.nextInt(4));
+			case 2 -> new ItemStack(Items.BREAD, 3 + r.nextInt(5));
+			case 3 -> new ItemStack(Items.LAPIS_LAZULI, 3 + r.nextInt(5));
+			case 4 -> new ItemStack(Items.AMETHYST_SHARD, 2 + r.nextInt(4));
+			default -> new ItemStack(Items.GOLD_INGOT, 1 + r.nextInt(3));
+		};
+	}
+
+	public static boolean hasTribeTag(LivingEntity entity) {
+		for (String tag : entity.entityTags()) {
+			if (tag.startsWith(TAG_PREFIX)) return true;
+		}
+		return false;
+	}
+
+	public static int getTribeId(LivingEntity entity) {
+		for (String tag : entity.entityTags()) {
+			if (tag.startsWith(TAG_PREFIX)) {
+				try { return Integer.parseInt(tag.substring(TAG_PREFIX.length())); } catch (NumberFormatException ignored) {}
+			}
+		}
+		return -1;
+	}
+}

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:book",
+    "minecraft:ink_sac",
+    "minecraft:lapis_lazuli",
+    "minecraft:copper_ingot"
+  ],
+  "result": {
+    "id": "relto:blank_linking_book",
+    "count": 1
+  }
+}

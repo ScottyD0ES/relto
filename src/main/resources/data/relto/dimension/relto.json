@@ -1,0 +1,10 @@
+{
+  "type": "relto:relto_sanctuary",
+  "generator": {
+    "type": "relto:relto_island",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "minecraft:plains"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:book",
+    "#minecraft:saplings",
+    "minecraft:lapis_lazuli"
+  ],
+  "result": {
+    "id": "relto:overworld_book",
+    "count": 1
+  }
+}

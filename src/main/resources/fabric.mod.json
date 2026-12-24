@@ -1,0 +1,34 @@
+{
+	"schemaVersion": 1,
+	"id": "relto",
+	"version": "${version}",
+	"name": "Relto",
+	"description": "Myst & Riven-inspired linking books, personal floating Relto sanctuary, procedural alien Ages with planetary seasons, cohesive terraced tribes & cities, and real-time Star Fissure collapse.",
+	"authors": [
+		"Scotty"
+	],
+	"license": "MIT",
+	"icon": "assets/relto/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.relto.Relto"
+		],
+		"client": [
+			"com.relto.client.ReltoClient"
+		]
+	},
+	"mixins": [
+		"relto.mixins.json",
+		{
+			"config": "relto.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4.1",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

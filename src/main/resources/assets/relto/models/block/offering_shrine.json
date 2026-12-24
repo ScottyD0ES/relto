@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "relto:block/offering_shrine_top",
+    "bottom": "relto:block/offering_shrine_side",
+    "side": "relto:block/offering_shrine_side"
+  }
+}

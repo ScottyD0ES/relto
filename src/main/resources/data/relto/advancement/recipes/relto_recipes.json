@@ -1,0 +1,53 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_book": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:book"
+          }
+        ]
+      }
+    },
+    "has_paper": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:paper"
+          }
+        ]
+      }
+    },
+    "has_lapis": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:lapis_lazuli"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_book",
+      "has_paper",
+      "has_lapis"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "relto:relto_book",
+      "relto:overworld_book",
+      "relto:blank_descriptive_book",
+      "relto:blank_linking_book",
+      "relto:bookstand",
+      "relto:seismograph_resonator",
+      "relto:offering_shrine"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "FLI",
+    "GBG",
+    " L "
+  ],
+  "key": {
+    "F": "minecraft:feather",
+    "I": "minecraft:ink_sac",
+    "L": "minecraft:lapis_lazuli",
+    "G": "minecraft:gold_ingot",
+    "B": "minecraft:book"
+  },
+  "result": {
+    "id": "relto:blank_descriptive_book",
+    "count": 1
+  }
+}

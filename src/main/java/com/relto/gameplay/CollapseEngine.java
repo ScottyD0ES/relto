@@ -1,0 +1,382 @@
+package com.relto.gameplay;
+
+import com.relto.age.AgeConfig;
+import com.relto.age.AgeEnums.*;
+import com.relto.age.AgeState;
+import com.relto.age.ReltoSavedData;
+import com.relto.registry.ReltoBlocks;
+import com.relto.world.AgeManager;
+import com.relto.world.ReltoChunkGenerator;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+
+/**
+ * Real-Time Riven Sustainability, Planetary Season, Weather, and Star Fissure Collapse Engine.
+ */
+public final class CollapseEngine {
+	private static final class ActiveFissure {
+		final ServerLevel level;
+		final int startX, startZ;
+		final double dirX, dirZ;
+		final int length;
+		int progress = 0;
+
+		ActiveFissure(ServerLevel level, int startX, int startZ, double angle, int length) {
+			this.level = level;
+			this.startX = startX;
+			this.startZ = startZ;
+			this.dirX = Math.cos(angle);
+			this.dirZ = Math.sin(angle);
+			this.length = length;
+		}
+	}
+
+	private static final List<ActiveFissure> ACTIVE_FISSURES = new ArrayList<>();
+
+	private CollapseEngine() {}
+
+	/**
+	 * Tracks resource stripping when a player mines blocks inside an Age.
+	 */
+	public static void onBlockBroken(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state) {
+		Optional<AgeState> opt = AgeManager.getAgeForLevel(level);
+		if (opt.isEmpty()) return;
+		AgeState age = opt.get();
+		if (age.isCollapsed()) return;
+
+		float drain = getExtractionDrain(state.getBlock());
+		if (drain <= 0.0f) return;
+
+		CollapseStage before = age.getCollapseStage();
+		age.drainStability(drain);
+		CollapseStage after = age.getCollapseStage();
+		ReltoSavedData.get(level.getServer()).setDirty();
+
+		if (after != before) {
+			announceStageShift(level, age, after);
+		}
+		if (age.isCollapsed()) {
+			AgeManager.collapseAndPurgeAge(level.getServer(), age);
+		}
+	}
+
+	private static float getExtractionDrain(Block b) {
+		if (b == Blocks.ANCIENT_DEBRIS) return 3.2f;
+		if (b == Blocks.DIAMOND_ORE || b == Blocks.DEEPSLATE_DIAMOND_ORE || b == Blocks.EMERALD_ORE) return 1.8f;
+		if (b == Blocks.GOLD_ORE || b == Blocks.DEEPSLATE_GOLD_ORE || b == Blocks.NETHER_GOLD_ORE || b == Blocks.AMETHYST_BLOCK) return 0.9f;
+		if (b == Blocks.IRON_ORE || b == Blocks.DEEPSLATE_IRON_ORE || b == Blocks.LAPIS_ORE || b == Blocks.REDSTONE_ORE || b == Blocks.COPPER_ORE || b == Blocks.COAL_ORE || b == Blocks.NETHER_QUARTZ_ORE) return 0.45f;
+		if (b == Blocks.OAK_LOG || b == Blocks.SPRUCE_LOG || b == Blocks.DARK_OAK_LOG || b == Blocks.BIRCH_LOG || b == Blocks.WARPED_STEM || b == Blocks.CRIMSON_STEM) return 0.22f;
+		if (b == Blocks.STONE || b == Blocks.DEEPSLATE || b == Blocks.RED_SANDSTONE || b == Blocks.BASALT || b == Blocks.BLACKSTONE || b == Blocks.TERRACOTTA || b == Blocks.TUFF) return 0.06f;
+		return 0.02f;
+	}
+
+	/**
+	 * Living-world offline catch-up when revisiting an Age or checking its book panel.
+	 * Pauses degradation at 5.0% Critical Collapse so you always get to witness the finale firsthand!
+	 */
+	public static void applyOfflineCatchup(AgeState age, long currentGameTime) {
+		if (age.isCollapsed()) return;
+		long elapsed = Math.max(0L, currentGameTime - age.getLastVisitedGameTime());
+		if (elapsed < 200L) return;
+
+		// Cap catch-up to 4 full days so Seasons advance smoothly
+		long simTicks = Math.min(elapsed, 96_000L);
+		age.advanceTime(simTicks);
+
+		AgeConfig cfg = age.getConfig();
+		// Industrial Cities or high-resource Ages gently lose stability while you're away
+		float offlineDrain = 0.0f;
+		if (cfg.indigenousType() != IndigenousType.NONE && cfg.developmentTier() == DevelopmentTier.INDUSTRIAL_CITY) {
+			offlineDrain += (simTicks / 24000.0f) * 3.5f;
+		}
+		if (age.getStability() < 25.0f) {
+			// Past the Riven tipping point, decay continues slowly toward the 5% brink
+			offlineDrain += (simTicks / 24000.0f) * 6.0f;
+		}
+		if (offlineDrain > 0.0f && age.getStability() > 5.0f) {
+			float next = Math.max(5.0f, age.getStability() - offlineDrain);
+			age.setStability(next);
+		}
+		age.setLastVisitedGameTime(currentGameTime);
+	}
+
+	/**
+	 * Main server tick handler for Relto safety net and every active Age dimension.
+	 */
+	public static void onServerTick(MinecraftServer server) {
+		long gameTime = server.overworld().getGameTime();
+
+		// 1. Relto Sanctuary Cliff Fall-Off Safety Net (classic Uru!)
+		ServerLevel relto = server.getLevel(AgeManager.RELTO_DIM);
+		if (relto != null && !relto.players().isEmpty()) {
+			for (ServerPlayer sp : List.copyOf(relto.players())) {
+				if (sp.getY() < 52.0) {
+					sp.setDeltaMovement(Vec3.ZERO);
+					sp.resetFallDistance();
+					sp.teleportTo(0.5, ReltoChunkGenerator.ISLAND_SURFACE_Y + 1.0, 2.5);
+					relto.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8f, 1.3f);
+				}
+				if (gameTime % 40L == 0L) {
+					AgeManager.syncAgeToPlayer(sp, relto, 0.0f);
+				}
+			}
+		}
+
+		// 2. Step active real-time block-by-block Star Fissure carving!
+		stepActiveFissures(gameTime);
+
+		// 3. Tick all loaded player Ages that currently have players inside
+		ReltoSavedData data = ReltoSavedData.get(server);
+		for (AgeState age : List.copyOf(data.getAllAges())) {
+			if (age.isCollapsed()) continue;
+			ServerLevel level = server.getLevel(AgeManager.ageKey(age.getAgeId()));
+			if (level == null || level.players().isEmpty()) continue;
+
+			age.advanceTime(1L);
+			age.setLastVisitedGameTime(gameTime);
+
+			// Cycle 3-slot Weather Mix (#1 Primary ~65%, #2 ~22%, #3 ~13%)
+			int wt = age.getWeatherTimer() - 1;
+			if (wt <= 0) {
+				Random wr = new Random(gameTime ^ age.getConfig().seed());
+				float roll = wr.nextFloat();
+				int nextSlot = roll < 0.65f ? 0 : (roll < 0.87f ? 1 : 2);
+				age.setActiveWeatherSlot(nextSlot);
+				age.setWeatherTimer(4800 + wr.nextInt(4800));
+				data.setDirty();
+			} else {
+				age.setWeatherTimer(wt);
+			}
+
+			// Void fall safety -> Star Fissure return!
+			for (ServerPlayer sp : List.copyOf(level.players())) {
+				if (sp.getY() < level.getMinY() - 10) {
+					AgeManager.castThroughStarFissure(sp);
+				}
+			}
+
+			// Tribe AI & Ecology ticks (once per second)
+			if (gameTime % 20L == 0L) {
+				TribeManager.tickAgeTribes(level, age);
+				HostilityEcology.tickEcology(level, age);
+				tickSeasonalBlocks(level, age, gameTime);
+				tickWeatherParticles(level, age, gameTime);
+			}
+
+			// Riven Collapse Engine!
+			float tremor = tickCollapseStage(level, age, gameTime);
+
+			// Sync atmospheric state + tremors to clients smoothly
+			if (gameTime % 20L == 0L || tremor > 0.0f) {
+				for (ServerPlayer sp : level.players()) {
+					AgeManager.syncAgeToPlayer(sp, level, tremor);
+				}
+			}
+
+			if (age.isCollapsed()) {
+				AgeManager.collapseAndPurgeAge(server, age);
+			}
+		}
+	}
+
+	private static float tickCollapseStage(ServerLevel level, AgeState age, long gameTime) {
+		CollapseStage stage = age.getCollapseStage();
+		if (stage == CollapseStage.STABLE) return 0.0f;
+
+		Random rand = new Random(gameTime * 31L ^ age.getConfig().seed());
+		float tremor = 0.0f;
+
+		// Past the 25% Riven tipping point, collapse accelerates irreversibly!
+		if (stage == CollapseStage.CRITICAL && gameTime % 40L == 0L) {
+			age.drainStability(0.35f);
+			ReltoSavedData.get(level.getServer()).setDirty();
+		}
+
+		// Localized surface withering & crumbling (tiny block budget per second = 60fps on Steam Deck!)
+		int decayInterval = switch (stage) {
+			case STRAINED -> 100;
+			case FRACTURING -> 45;
+			case CRITICAL -> 20;
+			default -> 200;
+		};
+
+		if (gameTime % decayInterval == 0L) {
+			for (ServerPlayer sp : level.players()) {
+				// Subtle surface withering nearby
+				for (int i = 0; i < (stage == CollapseStage.CRITICAL ? 4 : 2); i++) {
+					int rx = sp.getBlockX() + rand.nextInt(32) - 16;
+					int rz = sp.getBlockZ() + rand.nextInt(32) - 16;
+					if (Math.hypot(rx, rz) < 10.0 && stage != CollapseStage.CRITICAL) continue;
+					int ry = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, rx, rz) - 1;
+					BlockPos p = new BlockPos(rx, ry, rz);
+					BlockState st = level.getBlockState(p);
+					if (st.is(Blocks.GRASS_BLOCK)) {
+						level.setBlock(p, Blocks.COARSE_DIRT.defaultBlockState(), 2);
+					} else if (st.is(Blocks.STONE) || st.is(Blocks.STONE_BRICKS)) {
+						level.setBlock(p, Blocks.CRACKED_STONE_BRICKS.defaultBlockState(), 2);
+					} else if (st.is(Blocks.WATER) && stage != CollapseStage.STRAINED) {
+						level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+						level.sendParticles(ParticleTypes.CLOUD, rx + 0.5, ry + 1.0, rz + 0.5, 4, 0.3, 0.3, 0.3, 0.02);
+					}
+				}
+			}
+		}
+
+		// Tremors + Real-Time Star Fissures tearing open right in front of the player!
+		int fissureChance = switch (stage) {
+			case STRAINED -> 0;
+			case FRACTURING -> 240; // ~once every 12s on average
+			case CRITICAL -> 90;    // ~once every 4.5s!
+			default -> 0;
+		};
+		int tremorInterval = switch (stage) {
+			case STRAINED -> 260;
+			case FRACTURING -> 140;
+			case CRITICAL -> 55;
+			default -> 9999;
+		};
+
+		if (gameTime % tremorInterval == 0L) {
+			tremor = (stage == CollapseStage.CRITICAL) ? 1.0f : (stage == CollapseStage.FRACTURING ? 0.6f : 0.3f);
+			for (ServerPlayer sp : level.players()) {
+				level.playSound(null, sp.blockPosition(), SoundEvents.WARDEN_NEARBY_CLOSER, SoundSource.AMBIENT, 0.6f + tremor * 0.4f, 0.55f);
+			}
+		}
+
+		if (fissureChance > 0 && rand.nextInt(fissureChance) == 0 && ACTIVE_FISSURES.size() < 4) {
+			ServerPlayer target = level.players().get(rand.nextInt(level.players().size()));
+			spawnFissureInFrontOf(level, target, stage == CollapseStage.CRITICAL ? 18 : 11);
+			tremor = Math.max(tremor, 0.85f);
+		}
+
+		return tremor;
+	}
+
+	/**
+	 * Opens a dramatic real-time Star Fissure right in front of the player!
+	 */
+	public static void spawnFissureInFrontOf(ServerLevel level, ServerPlayer player, int length) {
+		Vec3 look = player.getLookAngle();
+		double baseAngle = Math.atan2(look.z, look.x);
+		int sx = (int) Math.round(player.getX() + Math.cos(baseAngle) * 10.0);
+		int sz = (int) Math.round(player.getZ() + Math.sin(baseAngle) * 10.0);
+		double crackAngle = baseAngle + (level.getRandom().nextDouble() - 0.5) * 1.1;
+
+		ACTIVE_FISSURES.add(new ActiveFissure(level, sx, sz, crackAngle, length));
+		level.playSound(null, new BlockPos(sx, player.getBlockY(), sz), SoundEvents.END_PORTAL_SPAWN, SoundSource.AMBIENT, 0.55f, 0.6f);
+	}
+
+	private static void stepActiveFissures(long gameTime) {
+		if (gameTime % 3L != 0L || ACTIVE_FISSURES.isEmpty()) return;
+		Iterator<ActiveFissure> it = ACTIVE_FISSURES.iterator();
+		while (it.hasNext()) {
+			ActiveFissure f = it.next();
+			if (f.progress >= f.length) {
+				it.remove();
+				continue;
+			}
+			int cx = f.startX + (int) Math.round(f.dirX * f.progress + Math.sin(f.progress * 0.7) * 1.2);
+			int cz = f.startZ + (int) Math.round(f.dirZ * f.progress + Math.cos(f.progress * 0.7) * 1.2);
+			int topY = f.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx, cz);
+			int minY = f.level.getMinY() + 2;
+			int fissureFloor = Math.max(minY, topY - 14);
+
+			for (int w = -1; w <= 1; w++) {
+				int px = cx + (int) Math.round(-f.dirZ * w);
+				int pz = cz + (int) Math.round(f.dirX * w);
+				// Never tear through a Bookstand or Offering Shrine
+				if (HostilityEcology.isProtectedFromExplosion(f.level, new BlockPos(px, topY - 1, pz))) continue;
+				for (int y = topY + 1; y >= fissureFloor; y--) {
+					BlockPos bp = new BlockPos(px, y, pz);
+					if (y == fissureFloor) {
+						f.level.setBlock(bp, ReltoBlocks.STAR_FISSURE.defaultBlockState(), 3);
+					} else if (!f.level.getBlockState(bp).isAir()) {
+						f.level.setBlock(bp, Blocks.AIR.defaultBlockState(), 3);
+					}
+				}
+			}
+			f.level.sendParticles(ParticleTypes.END_ROD, cx + 0.5, topY + 0.5, cz + 0.5, 10, 1.0, 1.5, 1.0, 0.05);
+			f.level.playSound(null, new BlockPos(cx, topY, cz), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 1.0f, 0.55f);
+			f.progress++;
+		}
+	}
+
+	private static void tickSeasonalBlocks(ServerLevel level, AgeState age, long gameTime) {
+		Season s = age.getCurrentSeason();
+		if (s != Season.WINTER && s != Season.SPRING) return;
+		if (age.getConfig().worldStyle() == WorldStyle.NETHER) return;
+
+		Random r = new Random(gameTime ^ 0x5EA50A1L);
+		for (ServerPlayer sp : level.players()) {
+			for (int i = 0; i < 3; i++) {
+				int x = sp.getBlockX() + r.nextInt(40) - 20;
+				int z = sp.getBlockZ() + r.nextInt(40) - 20;
+				int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+				BlockPos p = new BlockPos(x, y, z);
+				BlockState below = level.getBlockState(p.below());
+				if (s == Season.WINTER) {
+					if (below.is(Blocks.WATER)) {
+						level.setBlock(p.below(), Blocks.ICE.defaultBlockState(), 2);
+					} else if (level.getBlockState(p).isAir() && below.isSolidRender() && !below.is(Blocks.ICE)) {
+						level.setBlock(p, Blocks.SNOW.defaultBlockState(), 2);
+					}
+				} else if (s == Season.SPRING) {
+					if (level.getBlockState(p).is(Blocks.SNOW)) {
+						level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+					} else if (below.is(Blocks.ICE) && age.getConfig().primaryBiome() != PrimaryBiome.GLACIAL_TUNDRA) {
+						level.setBlock(p.below(), Blocks.WATER.defaultBlockState(), 2);
+					}
+				}
+			}
+		}
+	}
+
+	private static void tickWeatherParticles(ServerLevel level, AgeState age, long gameTime) {
+		WeatherType w = age.getActiveWeather();
+		if (w == WeatherType.CLEAR) return;
+		for (ServerPlayer sp : level.players()) {
+			var particle = switch (w) {
+				case DUST_ASH -> ParticleTypes.WHITE_ASH;
+				case STARFALL -> ParticleTypes.END_ROD;
+				case SNOWFALL -> ParticleTypes.SNOWFLAKE;
+				case RAIN, THUNDERSTORM -> ParticleTypes.RAIN;
+				case THICK_FOG -> ParticleTypes.MYCELIUM;
+				default -> null;
+			};
+			if (particle != null) {
+				level.sendParticles(particle, sp.getX(), sp.getY() + 6.0, sp.getZ(), 18, 14.0, 5.0, 14.0, 0.02);
+			}
+		}
+	}
+
+	private static void announceStageShift(ServerLevel level, AgeState age, CollapseStage stage) {
+		String msg = switch (stage) {
+			case STRAINED -> "§e✦ A low tremor rolls beneath " + age.getConfig().name() + " — the Age feels strained.";
+			case FRACTURING -> "§6✦ Deep cracks echo across the land! " + age.getConfig().name() + " is fracturing!";
+			case CRITICAL -> "§c§l✦ CRITICAL COLLAPSE! Star Fissures are tearing " + age.getConfig().name() + " apart — reach your Linking Book!";
+			default -> null;
+		};
+		if (msg != null) {
+			for (ServerPlayer sp : level.players()) {
+				sp.sendSystemMessage(Component.literal(msg));
+			}
+		}
+	}
+}

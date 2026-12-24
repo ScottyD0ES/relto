@@ -1,0 +1,529 @@
+package com.relto.world;
+
+import com.relto.Relto;
+import com.relto.age.AgeConfig;
+import com.relto.age.AgeEnums;
+import com.relto.age.AgeState;
+import com.relto.age.ReltoSavedData;
+import com.relto.gameplay.CollapseEngine;
+import com.relto.gameplay.TribeManager;
+import com.relto.mixin.MinecraftServerAccessor;
+import com.relto.registry.BookDataHelper;
+import com.relto.registry.ReltoItems;
+import com.relto.registry.ReltoNetworking;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.biome.FixedBiomeSource;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.level.storage.DerivedLevelData;
+import net.minecraft.world.phys.Vec3;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+/**
+ * Manages the Relto sanctuary dimension, runtime dynamic Age creation/reloading,
+ * safe linking & Overworld return tracking, and permanent collapsed Age disk cleanup.
+ */
+public final class AgeManager {
+	public static final ResourceKey<Level> RELTO_DIM = ResourceKey.create(Registries.DIMENSION, Relto.id("relto"));
+
+	public static final ResourceKey<DimensionType> DT_RELTO = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("relto_sanctuary"));
+	public static final ResourceKey<DimensionType> DT_AGE_OVERWORLD = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("age_overworld"));
+	public static final ResourceKey<DimensionType> DT_AGE_WILD = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("age_wild"));
+	public static final ResourceKey<DimensionType> DT_AGE_NETHER = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("age_nether"));
+	public static final ResourceKey<DimensionType> DT_AGE_END = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("age_end"));
+
+	private AgeManager() {}
+
+	public static ResourceKey<Level> ageKey(int ageId) {
+		return ResourceKey.create(Registries.DIMENSION, Relto.id("age_" + ageId));
+	}
+
+	public static boolean isRelto(Level level) {
+		return level.dimension().equals(RELTO_DIM);
+	}
+
+	public static int extractAgeId(ResourceKey<Level> key) {
+		Identifier id = key.identifier();
+		if (!id.getNamespace().equals(Relto.MOD_ID)) return -1;
+		String p = id.getPath();
+		if (!p.startsWith("age_")) return -1;
+		try {
+			return Integer.parseInt(p.substring(4));
+		} catch (NumberFormatException e) {
+			return -1;
+		}
+	}
+
+	public static Optional<AgeState> getAgeForLevel(ServerLevel level) {
+		int id = extractAgeId(level.dimension());
+		if (id <= 0) return Optional.empty();
+		return ReltoSavedData.get(level.getServer()).getAge(id);
+	}
+
+	/**
+	 * Reloads all active (non-collapsed) player-created Ages when a save loads!
+	 */
+	public static void onServerStarted(MinecraftServer server) {
+		ReltoSavedData data = ReltoSavedData.get(server);
+		for (AgeState age : data.getAllAges()) {
+			if (!age.isCollapsed()) {
+				getOrCreateAgeLevel(server, age);
+			}
+		}
+	}
+
+	public static ServerLevel getOrCreateAgeLevel(MinecraftServer server, AgeState state) {
+		ResourceKey<Level> key = ageKey(state.getAgeId());
+		ServerLevel existing = server.getLevel(key);
+		if (existing != null) return existing;
+
+		AgeConfig cfg = state.getConfig();
+		Registry<DimensionType> dtReg = server.registryAccess().lookupOrThrow(Registries.DIMENSION_TYPE);
+		ResourceKey<DimensionType> dtKey = switch (cfg.worldStyle()) {
+			case NETHER -> DT_AGE_NETHER;
+			case END -> DT_AGE_END;
+			case OVERWORLD -> cfg.compassSpins() ? DT_AGE_WILD : DT_AGE_OVERWORLD;
+		};
+		Holder<DimensionType> dimType = dtReg.get(dtKey)
+			.or(() -> dtReg.get(DT_AGE_OVERWORLD))
+			.orElseThrow();
+
+		Registry<Biome> biomeReg = server.registryAccess().lookupOrThrow(Registries.BIOME);
+		Holder<Biome> baseBiome = biomeReg.get(pickVanillaBiomeKey(cfg))
+			.or(() -> biomeReg.get(Biomes.PLAINS))
+			.orElseThrow();
+
+		AgeChunkGenerator generator = new AgeChunkGenerator(new FixedBiomeSource(baseBiome), cfg);
+		LevelStem stem = new LevelStem(dimType, generator);
+
+		MinecraftServerAccessor acc = (MinecraftServerAccessor) server;
+		DerivedLevelData derivedData = new DerivedLevelData(acc.relto$getWorldData(), acc.relto$getWorldData().overworldData());
+
+		ServerLevel created = new ServerLevel(
+			server,
+			acc.relto$getExecutor(),
+			acc.relto$getStorageSource(),
+			derivedData,
+			key,
+			stem,
+			List.of(),
+			false
+		);
+		acc.relto$getLevels().put(key, created);
+		Relto.LOGGER.info("Loaded dynamic Relto Age {} ({})", state.getAgeId(), cfg.name());
+		return created;
+	}
+
+	private static ResourceKey<Biome> pickVanillaBiomeKey(AgeConfig cfg) {
+		return switch (cfg.primaryBiome()) {
+			case LUSH_FOREST -> Biomes.FOREST;
+			case HIGHLAND_PEAKS -> Biomes.MEADOW;
+			case AMBER_CANOPY -> Biomes.SWAMP;
+			case CRIMSON_SAVANNA -> Biomes.SAVANNA;
+			case LUMINOUS_GLADE -> Biomes.PALE_GARDEN;
+			case VIOLET_CANOPY -> Biomes.DARK_FOREST;
+			case RED_WASTELAND -> Biomes.BADLANDS;
+			case GLACIAL_TUNDRA -> Biomes.SNOWY_PLAINS;
+			case VOLCANIC_ASH -> Biomes.BASALT_DELTAS;
+		};
+	}
+
+	// =========================================================================
+	// BOOK OPENERS (S2C SCREEN LAUNCH)
+	// =========================================================================
+
+	public static void openBookBuilder(ServerPlayer player, boolean mainHand) {
+		ServerLevel sl = (ServerLevel) player.level();
+		String realm = sl.dimension().identifier().toString();
+		long time = sl.getGameTime() % 24000L;
+		BlockPos bp = player.blockPosition();
+		ServerPlayNetworking.send(player, new ReltoNetworking.OpenBookBuilderPayload(
+			mainHand, realm, time, bp.getX(), bp.getY(), bp.getZ()
+		));
+	}
+
+	public static void openBindLocation(ServerPlayer player, boolean mainHand) {
+		ServerLevel sl = (ServerLevel) player.level();
+		BlockPos bp = player.blockPosition();
+		String realmDisplay;
+		Optional<AgeState> age = getAgeForLevel(sl);
+		if (age.isPresent()) {
+			realmDisplay = age.get().getConfig().name();
+		} else if (isRelto(sl)) {
+			realmDisplay = "Relto Sanctuary";
+		} else if (sl.dimension().equals(Level.OVERWORLD)) {
+			realmDisplay = "Overworld";
+		} else if (sl.dimension().equals(Level.NETHER)) {
+			realmDisplay = "The Nether";
+		} else if (sl.dimension().equals(Level.END)) {
+			realmDisplay = "The End";
+		} else {
+			realmDisplay = sl.dimension().identifier().toString();
+		}
+		String defLabel = realmDisplay + " (" + bp.getX() + ", " + bp.getZ() + ")";
+		ServerPlayNetworking.send(player, new ReltoNetworking.OpenBindLocationPayload(
+			mainHand, realmDisplay, defLabel, bp.getX(), bp.getY(), bp.getZ()
+		));
+	}
+
+	public static void openBookFromStack(ServerPlayer player, ItemStack stack) {
+		MinecraftServer server = ((ServerLevel) player.level()).getServer();
+		ReltoSavedData data = ReltoSavedData.get(server);
+
+		if (stack.is(ReltoItems.RELTO_BOOK)) {
+			ServerPlayNetworking.send(player, new ReltoNetworking.OpenLinkingBookPayload(
+				0, -1, "Relto — Personal Sanctuary", RELTO_DIM.identifier().toString(),
+				false, 0, ReltoChunkGenerator.ISLAND_SURFACE_Y + 1, 0, 0, 0,
+				false, 100.0f, 1, false, null
+			));
+			return;
+		}
+		if (stack.is(ReltoItems.OVERWORLD_BOOK)) {
+			ServerPlayNetworking.send(player, new ReltoNetworking.OpenLinkingBookPayload(
+				1, -1, "Overworld — Return", Level.OVERWORLD.identifier().toString(),
+				false, 0, 80, 0, 0, 0,
+				false, 100.0f, 1, false, null
+			));
+			return;
+		}
+
+		int ageId = BookDataHelper.getAgeId(stack);
+		String title = BookDataHelper.getTitle(stack);
+		String dimId = BookDataHelper.getDimensionId(stack);
+		int kind = stack.is(ReltoItems.DESCRIPTIVE_BOOK) ? 2 : 3;
+		double[] pos = BookDataHelper.getExplicitPos(stack).orElse(new double[]{0, 80, 0, 0, 0});
+		boolean hasPos = BookDataHelper.hasExplicitPos(stack);
+
+		boolean collapsed = BookDataHelper.isCollapsed(stack);
+		float stability = 100.0f;
+		int seasonOrd = 1;
+		AgeConfig cfg = null;
+
+		if (ageId > 0) {
+			Optional<AgeState> opt = data.getAge(ageId);
+			if (opt.isEmpty() || opt.get().isCollapsed()) {
+				collapsed = true;
+				stability = 0.0f;
+				BookDataHelper.markCollapsed(stack);
+				if (opt.isPresent()) cfg = opt.get().getConfig();
+			} else {
+				AgeState st = opt.get();
+				// Apply offline catch-up preview so panel accurately warns of cracking Ages!
+				CollapseEngine.applyOfflineCatchup(st, server.overworld().getGameTime());
+				data.setDirty();
+				stability = st.getStability();
+				seasonOrd = st.getCurrentSeason().ordinal();
+				cfg = st.getConfig();
+			}
+		}
+
+		ServerPlayNetworking.send(player, new ReltoNetworking.OpenLinkingBookPayload(
+			kind, ageId, title, dimId, hasPos, pos[0], pos[1], pos[2], (float) pos[3], (float) pos[4],
+			collapsed, stability, seasonOrd, cfg != null, cfg
+		));
+	}
+
+	// =========================================================================
+	// BOOK WRITING & LOCATION BINDING (C2S HANDLERS)
+	// =========================================================================
+
+	public static void handleCreateAge(ServerPlayer player, ReltoNetworking.CreateAgePayload payload) {
+		InteractionHand hand = payload.mainHand() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+		ItemStack held = player.getItemInHand(hand);
+		if (!held.is(ReltoItems.BLANK_DESCRIPTIVE_BOOK)) return;
+
+		MinecraftServer server = ((ServerLevel) player.level()).getServer();
+		ReltoSavedData data = ReltoSavedData.get(server);
+		AgeConfig cfg = payload.config();
+		AgeState state = data.createAge(cfg, server.overworld().getGameTime());
+
+		// Eagerly spin up the dynamic dimension so linking is instant!
+		getOrCreateAgeLevel(server, state);
+
+		ItemStack bound = BookDataHelper.createDescriptiveBook(state.getAgeId(), cfg);
+		if (!player.getAbilities().instabuild) {
+			held.shrink(1);
+		}
+		if (held.isEmpty()) {
+			player.setItemInHand(hand, bound);
+		} else if (!player.getInventory().add(bound)) {
+			net.minecraft.world.Containers.dropItemStack(player.level(), player.getX(), player.getY() + 0.5, player.getZ(), bound);
+		}
+
+		player.level().playSound(null, player.blockPosition(), SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.9f, 1.15f);
+		player.sendSystemMessage(Component.literal("§6[Relto] §fWrote Age: §e" + cfg.name() + " §7(Initial Stability: " + Math.round(state.getStability()) + "%)"));
+	}
+
+	public static void handleBindLocation(ServerPlayer player, ReltoNetworking.BindLocationPayload payload) {
+		InteractionHand hand = payload.mainHand() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+		ItemStack held = player.getItemInHand(hand);
+		if (!held.is(ReltoItems.BLANK_LINKING_BOOK)) return;
+
+		ServerLevel sl = (ServerLevel) player.level();
+		int ageId = extractAgeId(sl.dimension());
+		String label = payload.label().isBlank() ? ("Link: " + sl.dimension().identifier().getPath()) : payload.label().trim();
+
+		ItemStack bound = BookDataHelper.createLocationLinkingBook(
+			label, sl.dimension().identifier().toString(), ageId,
+			player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()
+		);
+		if (!player.getAbilities().instabuild) {
+			held.shrink(1);
+		}
+		if (held.isEmpty()) {
+			player.setItemInHand(hand, bound);
+		} else if (!player.getInventory().add(bound)) {
+			net.minecraft.world.Containers.dropItemStack(sl, player.getX(), player.getY() + 0.5, player.getZ(), bound);
+		}
+
+		sl.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0f, 1.25f);
+		player.sendSystemMessage(Component.literal("§d[Relto] §fBound Linking Book to §e" + label));
+	}
+
+	// =========================================================================
+	// LINKING & TELEPORTATION
+	// =========================================================================
+
+	public static void handleLinkRequest(ServerPlayer player, ReltoNetworking.LinkRequestPayload req) {
+		MinecraftServer server = ((ServerLevel) player.level()).getServer();
+		ReltoSavedData data = ReltoSavedData.get(server);
+
+		// Save player's last Overworld location whenever leaving the Overworld!
+		if (player.level().dimension().equals(Level.OVERWORLD)) {
+			data.saveOverworldReturn(player.getStringUUID(), player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
+		}
+
+		// 0 = Relto Sanctuary
+		if (req.linkKindOrdinal() == 0) {
+			linkToRelto(player);
+			return;
+		}
+
+		// 1 = Overworld Return (returns to last saved Overworld position!)
+		if (req.linkKindOrdinal() == 1) {
+			linkToOverworld(player);
+			return;
+		}
+
+		// 2 = Descriptive Book (Age Arrival Dais at 0, Y, 0) or 3 = Location Linking Book
+		if (req.ageId() > 0) {
+			Optional<AgeState> opt = data.getAge(req.ageId());
+			if (opt.isEmpty() || opt.get().isCollapsed()) {
+				player.sendSystemMessage(Component.literal("§cThe Linking Panel is cold and shattered — that Age has collapsed into the Star Fissure."));
+				return;
+			}
+			AgeState state = opt.get();
+			CollapseEngine.applyOfflineCatchup(state, server.overworld().getGameTime());
+			data.setDirty();
+
+			ServerLevel target = getOrCreateAgeLevel(server, state);
+
+			// Build Arrival Dais (0, Y, 0) on first visit
+			int daisFloorY;
+			if (!state.isDaisBuilt()) {
+				daisFloorY = AgeStructureGenerator.buildArrivalDais(target, state);
+				state.setDaisBuilt(true);
+				data.setDirty();
+			} else {
+				daisFloorY = AgeStructureGenerator.computeSafeGroundY(target, 0, 0) + 3;
+			}
+
+			// Build Settlements, Ancient Ruins & Spawn Tribes on first visit
+			if (!state.areSettlementsBuilt()) {
+				AgeStructureGenerator.buildSettlementsAndRuins(target, state);
+				TribeManager.spawnInitialTribes(target, state);
+				state.setSettlementsBuilt(true);
+				data.setDirty();
+			}
+
+			Vec3 dest = req.hasExplicitPos()
+				? new Vec3(req.x(), req.y(), req.z())
+				: new Vec3(0.5, daisFloorY + 1.0, 0.5);
+			float yaw = req.hasExplicitPos() ? req.yaw() : 0.0f;
+			float pitch = req.hasExplicitPos() ? req.pitch() : 0.0f;
+
+			teleportWithChime(player, target, dest, yaw, pitch);
+			applyAgeGravity(player, state.getConfig().resolvedGravity());
+			syncAgeToPlayer(player, target, 0.0f);
+			return;
+		}
+
+		// Location Linking Book targeting a vanilla dimension (Overworld / Nether / End / Relto)
+		Identifier dimIdent = Identifier.tryParse(req.dimId());
+		if (dimIdent != null) {
+			ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, dimIdent);
+			ServerLevel target = server.getLevel(key);
+			if (target != null) {
+				teleportWithChime(player, target, new Vec3(req.x(), req.y(), req.z()), req.yaw(), req.pitch());
+				applyAgeGravity(player, 0.08f);
+				syncAgeToPlayer(player, target, 0.0f);
+			}
+		}
+	}
+
+	public static void linkToRelto(ServerPlayer player) {
+		MinecraftServer server = ((ServerLevel) player.level()).getServer();
+		ReltoSavedData data = ReltoSavedData.get(server);
+		if (player.level().dimension().equals(Level.OVERWORLD)) {
+			data.saveOverworldReturn(player.getStringUUID(), player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
+		}
+
+		ServerLevel relto = server.getLevel(RELTO_DIM);
+		if (relto == null) {
+			player.sendSystemMessage(Component.literal("§cRelto dimension could not be found!"));
+			return;
+		}
+		if (!data.isReltoInitialized()) {
+			AgeStructureGenerator.buildReltoPavilion(relto);
+			data.setReltoInitialized(true);
+		}
+		data.setVisitedRelto(true);
+
+		Vec3 dest = new Vec3(0.5, ReltoChunkGenerator.ISLAND_SURFACE_Y + 1.0, 2.5);
+		teleportWithChime(player, relto, dest, 180.0f, 0.0f);
+		applyAgeGravity(player, 0.08f);
+		syncAgeToPlayer(player, relto, 0.0f);
+	}
+
+	public static void linkToOverworld(ServerPlayer player) {
+		MinecraftServer server = ((ServerLevel) player.level()).getServer();
+		ReltoSavedData data = ReltoSavedData.get(server);
+		ServerLevel ow = server.overworld();
+
+		Vec3 dest;
+		float yaw = 0.0f, pitch = 0.0f;
+		Optional<ReltoSavedData.ReturnPoint> saved = data.getOverworldReturn(player.getStringUUID());
+		if (saved.isPresent()) {
+			ReltoSavedData.ReturnPoint rp = saved.get();
+			dest = new Vec3(rp.x(), rp.y(), rp.z());
+			yaw = rp.yaw();
+			pitch = rp.pitch();
+		} else {
+			BlockPos sp = ow.getRespawnData().pos();
+			dest = new Vec3(sp.getX() + 0.5, sp.getY() + 1.0, sp.getZ() + 0.5);
+		}
+
+		teleportWithChime(player, ow, dest, yaw, pitch);
+		applyAgeGravity(player, 0.08f);
+		syncAgeToPlayer(player, ow, 0.0f);
+	}
+
+	/**
+	 * Casts a player safely back to Relto (if visited) or Overworld when falling into a Star Fissure or collapsing Age!
+	 */
+	public static void castThroughStarFissure(ServerPlayer player) {
+		MinecraftServer server = ((ServerLevel) player.level()).getServer();
+		ReltoSavedData data = ReltoSavedData.get(server);
+		player.setDeltaMovement(Vec3.ZERO);
+		player.resetFallDistance();
+		player.sendSystemMessage(Component.literal("§b✦ You tumble through the Star Fissure and emerge safely back home..."));
+		if (data.hasVisitedRelto() && server.getLevel(RELTO_DIM) != null) {
+			linkToRelto(player);
+		} else {
+			linkToOverworld(player);
+		}
+	}
+
+	/**
+	 * Permanently collapses an Age (0% stability): evacuates players, closes & removes ServerLevel from memory,
+	 * and deletes its saved chunk/region files from disk!
+	 */
+	public static void collapseAndPurgeAge(MinecraftServer server, AgeState state) {
+		state.setCollapsed(true);
+		ReltoSavedData data = ReltoSavedData.get(server);
+		data.setDirty();
+
+		ResourceKey<Level> key = ageKey(state.getAgeId());
+		ServerLevel level = server.getLevel(key);
+		if (level != null) {
+			for (ServerPlayer sp : List.copyOf(level.players())) {
+				sp.sendSystemMessage(Component.literal("§c§l✦ " + state.getConfig().name() + " has collapsed into the Star Fissure!"));
+				castThroughStarFissure(sp);
+			}
+			try {
+				level.close();
+			} catch (IOException e) {
+				Relto.LOGGER.warn("Error closing collapsed Age {}: {}", state.getAgeId(), e.getMessage());
+			}
+			Map<ResourceKey<Level>, ServerLevel> levels = ((MinecraftServerAccessor) server).relto$getLevels();
+			levels.remove(key);
+		}
+
+		// Delete dimension folder from disk so Steam Deck storage stays completely clean!
+		Path dimFolder = ((MinecraftServerAccessor) server).relto$getStorageSource().getDimensionPath(key);
+		if (Files.exists(dimFolder)) {
+			try (Stream<Path> walk = Files.walk(dimFolder)) {
+				walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+					try { Files.deleteIfExists(p); } catch (IOException ignored) {}
+				});
+				Relto.LOGGER.info("Purged collapsed Age {} storage from disk: {}", state.getAgeId(), dimFolder);
+			} catch (IOException e) {
+				Relto.LOGGER.warn("Failed to purge collapsed Age folder {}: {}", dimFolder, e.getMessage());
+			}
+		}
+	}
+
+	public static void teleportWithChime(ServerPlayer player, ServerLevel target, Vec3 dest, float yaw, float pitch) {
+		player.level().playSound(null, player.blockPosition(), SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.45f, 1.45f);
+		player.teleport(new TeleportTransition(target, dest, Vec3.ZERO, yaw, pitch, TeleportTransition.DO_NOTHING));
+		target.playSound(null, BlockPos.containing(dest), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0f, 1.1f);
+		player.resetFallDistance();
+	}
+
+	public static void applyAgeGravity(ServerPlayer player, float gravity) {
+		AttributeInstance attr = player.getAttribute(Attributes.GRAVITY);
+		if (attr != null) {
+			attr.setBaseValue(gravity);
+		}
+	}
+
+	public static void syncAgeToPlayer(ServerPlayer player, ServerLevel level, float tremorIntensity) {
+		if (isRelto(level)) {
+			ServerPlayNetworking.send(player, new ReltoNetworking.AgeSyncPayload(
+				-1, true, false, null, 100.0f, 1, 6000L, AgeEnums.WeatherType.CLEAR.ordinal(), 0.0f
+			));
+			return;
+		}
+		Optional<AgeState> opt = getAgeForLevel(level);
+		if (opt.isPresent()) {
+			AgeState st = opt.get();
+			ServerPlayNetworking.send(player, new ReltoNetworking.AgeSyncPayload(
+				st.getAgeId(), false, true, st.getConfig(),
+				st.getStability(), st.getCurrentSeason().ordinal(),
+				st.getEffectiveSkyTime(), st.getActiveWeather().ordinal(), tremorIntensity
+			));
+		} else {
+			ServerPlayNetworking.send(player, new ReltoNetworking.AgeSyncPayload(
+				-1, false, false, null, 100.0f, 1, 6000L, AgeEnums.WeatherType.CLEAR.ordinal(), 0.0f
+			));
+		}
+	}
+}

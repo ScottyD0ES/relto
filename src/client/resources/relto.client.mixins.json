@@ -1,0 +1,17 @@
+{
+	"required": true,
+	"package": "com.relto.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"SkyRendererMixin",
+		"FogRendererMixin",
+		"ClientLevelMixin",
+		"CameraMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

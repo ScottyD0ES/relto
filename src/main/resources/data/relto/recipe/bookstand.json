@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PPP",
+    " S ",
+    "SSS"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "S": "minecraft:stone_bricks"
+  },
+  "result": {
+    "id": "relto:bookstand",
+    "count": 1
+  }
+}
