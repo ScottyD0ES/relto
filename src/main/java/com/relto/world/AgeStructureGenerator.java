@@ -369,19 +369,30 @@ public final class AgeStructureGenerator {
 			}
 		}
 
-		// Scatter 4 atmospheric Ancient Ruins around the planet!
+		// Scatter 4 biome-appropriate Ancient Ruins around the planet!
 		Random r = new Random(cfg.seed() ^ 0x4A91F2E3L);
+		boolean allowObservatoryDome = (cfg.primaryBiome() == PrimaryBiome.LUMINOUS_GLADE
+			|| cfg.primaryBiome() == PrimaryBiome.VIOLET_CANOPY
+			|| cfg.worldStyle() == WorldStyle.END
+			|| cfg.landscapeDrift() >= 55);
+
 		for (int i = 0; i < 4; i++) {
 			double angle = (i * Math.PI * 0.5) + r.nextDouble() * 0.5;
-			int dist = 48 + r.nextInt(70);
+			int dist = 54 + r.nextInt(72);
 			int rx = (int) Math.round(Math.cos(angle) * dist);
 			int rz = (int) Math.round(Math.sin(angle) * dist);
 			int ry = computeSafeGroundY(level, rx, rz);
 			if (ry > AgeChunkGenerator.SEA_LEVEL) {
 				switch (i % 4) {
 					case 0 -> buildOvergrownArchRuin(level, new BlockPos(rx, ry, rz), pal, r);
-					case 1 -> buildSteppedMonolithRuin(level, new BlockPos(rx, ry, rz), pal);
-					case 2 -> buildRibbedDomeRuin(level, new BlockPos(rx, ry, rz), pal, r);
+					case 1 -> buildSteppedMonolithRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
+					case 2 -> {
+						if (allowObservatoryDome) {
+							buildObservatoryDomeRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
+						} else {
+							buildWeatheredWatchtowerRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
+						}
+					}
 					case 3 -> buildRelicVaultRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
 				}
 			}
@@ -714,25 +725,37 @@ public final class AgeStructureGenerator {
 	private static void buildOvergrownArchRuin(ServerLevel level, BlockPos base, AgePalette.BlockPalette pal, Random r) {
 		BlockState stone = pal.buildStone().defaultBlockState();
 		BlockState moss = Blocks.MOSS_BLOCK.defaultBlockState();
-		for (int h = 0; h <= 9; h++) {
-			if (r.nextInt(7) != 0) level.setBlock(base.offset(-4, h, 0), stone, 2);
-			if (r.nextInt(7) != 0) level.setBlock(base.offset(4, h, 0), stone, 2);
+		for (int dx = -5; dx <= 5; dx++) {
+			for (int dz = -2; dz <= 2; dz++) {
+				fillFoundationDown(level, base.getX() + dx, base.getY(), base.getZ() + dz, pal.primaryStoneState(), 10);
+				level.setBlock(base.offset(dx, 0, dz), stone, 2);
+				for (int dy = 1; dy <= 10; dy++) level.setBlock(base.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 2);
+			}
+		}
+		for (int h = 1; h <= 9; h++) {
+			if (r.nextInt(8) != 0) level.setBlock(base.offset(-4, h, 0), stone, 2);
+			if (r.nextInt(8) != 0) level.setBlock(base.offset(4, h, 0), stone, 2);
 		}
 		for (int x = -4; x <= 4; x++) {
 			int y = 9 + (4 - Math.abs(x)) / 2;
-			if (r.nextInt(6) != 0) level.setBlock(base.offset(x, y, 0), r.nextInt(3) == 0 ? moss : stone, 2);
+			if (r.nextInt(7) != 0) level.setBlock(base.offset(x, y, 0), r.nextInt(3) == 0 ? moss : stone, 2);
 		}
 	}
 
-	private static void buildSteppedMonolithRuin(ServerLevel level, BlockPos base, AgePalette.BlockPalette pal) {
-		// Stepped stone pyramid temple (inspired by background of user's Dais photo!)
+	private static void buildSteppedMonolithRuin(ServerLevel level, BlockPos base, AgePalette.BlockPalette pal, AgeConfig cfg, Random r) {
+		// Stepped stone pyramid temple with flat foundation & glowing relic altar inside
 		BlockState stone = pal.buildStone().defaultBlockState();
 		BlockState polished = pal.buildPolished().defaultBlockState();
+		for (int dx = -7; dx <= 7; dx++) {
+			for (int dz = -7; dz <= 7; dz++) {
+				fillFoundationDown(level, base.getX() + dx, base.getY(), base.getZ() + dz, pal.primaryStoneState(), 12);
+			}
+		}
 		for (int tier = 0; tier <= 6; tier++) {
-			int r = 7 - tier;
-			for (int dx = -r; dx <= r; dx++) {
-				for (int dz = -r; dz <= r; dz++) {
-					boolean shell = Math.abs(dx) == r || Math.abs(dz) == r || tier == 0 || tier == 6;
+			int rad = 7 - tier;
+			for (int dx = -rad; dx <= rad; dx++) {
+				for (int dz = -rad; dz <= rad; dz++) {
+					boolean shell = Math.abs(dx) == rad || Math.abs(dz) == rad || tier == 0 || tier == 6;
 					if (shell) {
 						level.setBlock(base.offset(dx, tier, dz), tier == 6 ? polished : stone, 2);
 					} else {
@@ -747,41 +770,96 @@ public final class AgeStructureGenerator {
 			level.setBlock(base.offset(0, dy, 6), Blocks.AIR.defaultBlockState(), 2);
 		}
 		level.setBlock(base.offset(0, 1, 0), pal.lightBlock().defaultBlockState(), 2);
+		placeRuinLootChest(level, base.offset(0, 1, -2), cfg, r);
 	}
 
-	private static void buildRibbedDomeRuin(ServerLevel level, BlockPos base, AgePalette.BlockPalette pal, Random r) {
-		// Ribbed luminous dome (inspired by user's misty orb-forest photo!)
-		BlockState stone = pal.buildPolished().defaultBlockState();
-		BlockState glass = pal.glassBlock().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
-		int rad = 5;
-		for (int dx = -rad; dx <= rad; dx++) {
-			for (int dy = 0; dy <= rad; dy++) {
-				for (int dz = -rad; dz <= rad; dz++) {
-					double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-					if (d >= rad - 0.6 && d <= rad + 0.5) {
-						if (dy == 1 && dx == 0 && dz > 0) continue; // Entrance
-						boolean rib = (dx == 0 || dz == 0 || dy == 0);
-						level.setBlock(base.offset(dx, dy, dz), rib ? (dy == 0 && r.nextInt(3) == 0 ? light : stone) : glass, 2);
+	private static void buildWeatheredWatchtowerRuin(ServerLevel level, BlockPos base, AgePalette.BlockPalette pal, AgeConfig cfg, Random r) {
+		// Grounded weathered stone watchtower for Overworld / Forest / Highland / Mars / Glacial worlds
+		BlockState stone = pal.buildStone().defaultBlockState();
+		BlockState polished = pal.buildPolished().defaultBlockState();
+		BlockState pillar = pal.buildPillar().defaultBlockState();
+		int towerH = 10 + r.nextInt(4);
+
+		for (int dx = -3; dx <= 3; dx++) {
+			for (int dz = -3; dz <= 3; dz++) {
+				fillFoundationDown(level, base.getX() + dx, base.getY(), base.getZ() + dz, pal.primaryStoneState(), 12);
+				level.setBlock(base.offset(dx, 0, dz), polished, 2);
+				boolean wall = Math.abs(dx) == 3 || Math.abs(dz) == 3;
+				boolean corner = Math.abs(dx) == 3 && Math.abs(dz) == 3;
+				for (int dy = 1; dy <= towerH + 1; dy++) {
+					if (!wall) {
+						level.setBlock(base.offset(dx, dy, dz), (dy == 5) ? pal.plankBlock().defaultBlockState() : Blocks.AIR.defaultBlockState(), 2);
+					} else if (dy == towerH + 1) {
+						if (corner || ((dx + dz) & 1) == 0) level.setBlock(base.offset(dx, dy, dz), stone, 2);
+					} else if (dy == 1 || dy == 2) {
+						if (dx == 0 && dz == 3) level.setBlock(base.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 2);
+						else level.setBlock(base.offset(dx, dy, dz), corner ? pillar : stone, 2);
+					} else if (r.nextInt(14) != 0 || dy < towerH - 2) {
+						level.setBlock(base.offset(dx, dy, dz), corner ? pillar : stone, 2);
+					} else {
+						level.setBlock(base.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 2);
 					}
 				}
 			}
 		}
+		level.setBlock(base.offset(0, towerH, 0), pal.lightBlock().defaultBlockState(), 2);
+		placeRuinLootChest(level, base.offset(0, 1, -1), cfg, r);
+	}
+
+	private static void buildObservatoryDomeRuin(ServerLevel level, BlockPos base, AgePalette.BlockPalette pal, AgeConfig cfg, Random r) {
+		// Alien Star Observatory Dome (only on Luminous Glade, Violet Canopy, End, or High-Drift Ages!)
+		// Built on a flat circular foundation plinth with a glowing central Orrery pillar & Observatory Loot Chest
+		BlockState stone = pal.buildPolished().defaultBlockState();
+		BlockState glass = pal.glassBlock().defaultBlockState();
+		BlockState light = pal.lightBlock().defaultBlockState();
+		int rad = 5;
+
+		for (int dx = -rad; dx <= rad; dx++) {
+			for (int dz = -rad; dz <= rad; dz++) {
+				if (dx * dx + dz * dz > rad * rad + 2) continue;
+				fillFoundationDown(level, base.getX() + dx, base.getY(), base.getZ() + dz, pal.primaryStoneState(), 12);
+				level.setBlock(base.offset(dx, 0, dz), stone, 2);
+				for (int dy = 1; dy <= rad + 1; dy++) {
+					level.setBlock(base.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+		}
+
+		for (int dx = -rad; dx <= rad; dx++) {
+			for (int dy = 1; dy <= rad; dy++) {
+				for (int dz = -rad; dz <= rad; dz++) {
+					double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+					if (d >= rad - 0.55 && d <= rad + 0.45) {
+						if (dy <= 2 && Math.abs(dx) <= 1 && dz > 0) continue; // Wide clean entrance archway
+						boolean rib = (dx == 0 || dz == 0 || dy == 1);
+						level.setBlock(base.offset(dx, dy, dz), rib ? stone : glass, 2);
+					}
+				}
+			}
+		}
+		// Central glowing Star Orrery pedestal + treasure chest!
+		level.setBlock(base.offset(0, 1, 0), pal.buildPillar().defaultBlockState(), 2);
+		level.setBlock(base.offset(0, 2, 0), light, 2);
+		placeRuinLootChest(level, base.offset(0, 1, -2), cfg, r);
 	}
 
 	private static void buildRelicVaultRuin(ServerLevel level, BlockPos base, AgePalette.BlockPalette pal, AgeConfig cfg, Random r) {
 		BlockState stone = pal.buildStone().defaultBlockState();
 		for (int dx = -3; dx <= 3; dx++) {
 			for (int dz = -3; dz <= 3; dz++) {
-				fillFoundationDown(level, base.getX() + dx, base.getY(), base.getZ() + dz, pal.primaryStoneState(), 8);
+				fillFoundationDown(level, base.getX() + dx, base.getY(), base.getZ() + dz, pal.primaryStoneState(), 10);
 				level.setBlock(base.offset(dx, 0, dz), stone, 2);
+				for (int dy = 1; dy <= 5; dy++) level.setBlock(base.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 2);
 				if (Math.abs(dx) == 3 || Math.abs(dz) == 3) {
 					int h = 2 + r.nextInt(3);
 					for (int dy = 1; dy <= h; dy++) level.setBlock(base.offset(dx, dy, dz), stone, 2);
 				}
 			}
 		}
-		BlockPos chestPos = base.above();
+		placeRuinLootChest(level, base.above(), cfg, r);
+	}
+
+	private static void placeRuinLootChest(ServerLevel level, BlockPos chestPos, AgeConfig cfg, Random r) {
 		level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 3);
 		if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
 			chest.setItem(0, new ItemStack(Items.LAPIS_LAZULI, 4 + r.nextInt(6)));

@@ -31,22 +31,22 @@ import java.util.function.Function;
 
 public final class ReltoItems {
 	public static final Item RELTO_BOOK = registerItem("relto_book",
-		props -> new LinkBookItem(props.stacksTo(1).fireResistant(), LinkKind.RELTO));
+		props -> new LinkBookItem(props.stacksTo(1), LinkKind.RELTO));
 
 	public static final Item OVERWORLD_BOOK = registerItem("overworld_book",
-		props -> new LinkBookItem(props.stacksTo(1).fireResistant(), LinkKind.OVERWORLD));
+		props -> new LinkBookItem(props.stacksTo(1), LinkKind.OVERWORLD));
 
 	public static final Item BLANK_DESCRIPTIVE_BOOK = registerItem("blank_descriptive_book",
 		props -> new BlankDescriptiveBookItem(props.stacksTo(16)));
 
 	public static final Item DESCRIPTIVE_BOOK = registerItem("descriptive_book",
-		props -> new LinkBookItem(props.stacksTo(1).fireResistant(), LinkKind.DESCRIPTIVE));
+		props -> new LinkBookItem(props.stacksTo(1), LinkKind.DESCRIPTIVE));
 
 	public static final Item BLANK_LINKING_BOOK = registerItem("blank_linking_book",
 		props -> new BlankLinkingBookItem(props.stacksTo(16)));
 
 	public static final Item LINKING_BOOK = registerItem("linking_book",
-		props -> new LinkBookItem(props.stacksTo(1).fireResistant(), LinkKind.LOCATION));
+		props -> new LinkBookItem(props.stacksTo(1), LinkKind.LOCATION));
 
 	public static final Item SEISMOGRAPH_RESONATOR = registerItem("seismograph_resonator",
 		props -> new SeismographResonatorItem(props.stacksTo(1)));

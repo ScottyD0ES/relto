@@ -242,6 +242,8 @@ public final class AgeManager {
 				stability = st.getStability();
 				seasonOrd = st.getCurrentSeason().ordinal();
 				cfg = st.getConfig();
+				// Retroactively apply world-matched book cover art to books created in earlier builds!
+				BookDataHelper.applyWorldCover(stack, cfg);
 			}
 		}
 
@@ -289,10 +291,11 @@ public final class AgeManager {
 
 		ServerLevel sl = (ServerLevel) player.level();
 		int ageId = extractAgeId(sl.dimension());
+		AgeConfig cfgOrNull = getAgeForLevel(sl).map(AgeState::getConfig).orElse(null);
 		String label = payload.label().isBlank() ? ("Link: " + sl.dimension().identifier().getPath()) : payload.label().trim();
 
 		ItemStack bound = BookDataHelper.createLocationLinkingBook(
-			label, sl.dimension().identifier().toString(), ageId,
+			label, sl.dimension().identifier().toString(), ageId, cfgOrNull,
 			player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()
 		);
 		if (!player.getAbilities().instabuild) {

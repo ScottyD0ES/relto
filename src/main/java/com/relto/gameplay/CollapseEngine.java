@@ -123,7 +123,7 @@ public final class CollapseEngine {
 	public static void onServerTick(MinecraftServer server) {
 		long gameTime = server.overworld().getGameTime();
 
-		// 1. Relto Sanctuary Cliff Fall-Off Safety Net (classic Uru!)
+		// 1. Relto Sanctuary Cliff Fall-Off Safety Net + Hostile-Free Guarantee
 		ServerLevel relto = server.getLevel(AgeManager.RELTO_DIM);
 		if (relto != null && !relto.players().isEmpty()) {
 			for (ServerPlayer sp : List.copyOf(relto.players())) {
@@ -135,6 +135,10 @@ public final class CollapseEngine {
 				}
 				if (gameTime % 40L == 0L) {
 					AgeManager.syncAgeToPlayer(sp, relto, 0.0f);
+					// Silently clear any stray hostile mobs (including any from earlier saves)
+					for (var hostile : relto.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, sp.getBoundingBox().inflate(96.0), m -> m instanceof net.minecraft.world.entity.monster.Enemy)) {
+						hostile.discard();
+					}
 				}
 			}
 		}
