@@ -121,7 +121,31 @@ public final class AgeStructureGenerator {
 			case COLONNADE -> buildColonnadeDais(level, baseY, pal);
 			case CAVERN_SHRINE -> buildCavernShrineDais(level, baseY, pal, cfg);
 		}
+		if (cfg.lostAgePreset() == LostAgePreset.DIAMOND_HOLLOWS) {
+			buildDiamondHollowsDescent(level, baseY);
+		}
 		return baseY + 3;
+	}
+
+	private static void buildDiamondHollowsDescent(ServerLevel level, int y0) {
+		BlockState stone = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+		BlockState crystal = Blocks.AMETHYST_BLOCK.defaultBlockState();
+		BlockState light = Blocks.SEA_LANTERN.defaultBlockState();
+		int steps = Math.max(20, y0 - 34);
+		for (int i = 0; i <= steps; i++) {
+			int z = 10 + i;
+			int y = y0 - i;
+			for (int ox = -2; ox <= 2; ox++) {
+				level.setBlock(new BlockPos(ox, y, z), (Math.abs(ox) == 2 && i % 4 == 0) ? crystal : stone, 2);
+				for (int dy = 1; dy <= 4; dy++) {
+					level.setBlock(new BlockPos(ox, y + dy, z), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+			if (i % 6 == 0) {
+				level.setBlock(new BlockPos(-2, y + 2, z), light, 2);
+				level.setBlock(new BlockPos(2, y + 2, z), light, 2);
+			}
+		}
 	}
 
 	private static void buildCantileveredDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, boolean withPools) {
@@ -358,6 +382,10 @@ public final class AgeStructureGenerator {
 				}
 			}
 		}
+
+		// Build environment-matched Major Discovery (Castle / Ziggurat / Sea Bastion / Astral Keep / Vault)
+		// OR signature Lost Age treasure landmarks!
+		MajorDiscoveryGenerator.buildDiscoveryOrLostLandmarks(level, state);
 	}
 
 	/**
@@ -1311,6 +1339,10 @@ public final class AgeStructureGenerator {
 			if (cfg.resourceAbundance() >= 55) {
 				chest.setItem(3, new ItemStack(Items.AMETHYST_SHARD, 3 + r.nextInt(5)));
 				chest.setItem(4, new ItemStack(Items.DIAMOND, 1 + r.nextInt(2)));
+			}
+			AgeConfig.DiscoverySite disc = cfg.resolveMajorDiscovery();
+			if (disc != null && r.nextFloat() < 0.70f) {
+				chest.setItem(5, com.relto.registry.BookDataHelper.createExplorerNote(disc));
 			}
 		}
 	}

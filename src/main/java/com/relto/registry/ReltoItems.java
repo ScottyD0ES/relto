@@ -51,6 +51,9 @@ public final class ReltoItems {
 	public static final Item SEISMOGRAPH_RESONATOR = registerItem("seismograph_resonator",
 		props -> new SeismographResonatorItem(props.stacksTo(1)));
 
+	public static final Item STABILIZER_CRYSTAL = registerItem("stabilizer_crystal",
+		props -> new StabilizerCrystalItem(props.stacksTo(16)));
+
 	public static final Item BOOKSTAND_ITEM = registerItem("bookstand",
 		props -> new BlockItem(ReltoBlocks.BOOKSTAND, props));
 
@@ -70,6 +73,7 @@ public final class ReltoItems {
 				output.accept(BLANK_LINKING_BOOK);
 				output.accept(BOOKSTAND_ITEM);
 				output.accept(SEISMOGRAPH_RESONATOR);
+				output.accept(STABILIZER_CRYSTAL);
 				output.accept(OFFERING_SHRINE_ITEM);
 			})
 			.build()
@@ -113,7 +117,13 @@ public final class ReltoItems {
 					if (BookDataHelper.isCollapsed(stack)) {
 						tips.accept(Component.literal("Collapsed into the Star Fissure").withStyle(ChatFormatting.DARK_RED));
 					} else {
-						tips.accept(Component.literal("Descriptive Book — Links to Arrival Dais (0, Y, 0)").withStyle(ChatFormatting.GOLD));
+						AgeEnums.LostAgePreset lost = BookDataHelper.getLostAgePreset(stack);
+						if (lost != AgeEnums.LostAgePreset.NONE) {
+							tips.accept(Component.literal("✦ Mythic Lost Age — Discovered in an Ancient Vault").withStyle(ChatFormatting.AQUA));
+							tips.accept(Component.literal(lost.subtitle).withStyle(ChatFormatting.GOLD));
+						} else {
+							tips.accept(Component.literal("Descriptive Book — Links to Arrival Dais (0, Y, 0)").withStyle(ChatFormatting.GOLD));
+						}
 					}
 				}
 				case LOCATION -> {
@@ -161,6 +171,46 @@ public final class ReltoItems {
 		}
 	}
 
+	public static final class StabilizerCrystalItem extends Item {
+		public StabilizerCrystalItem(Properties props) { super(props); }
+
+		@Override
+		public InteractionResult use(Level level, Player player, InteractionHand hand) {
+			ItemStack stack = player.getItemInHand(hand);
+			if (!level.isClientSide() && player instanceof ServerPlayer sp && level instanceof ServerLevel sl) {
+				Optional<AgeState> opt = AgeManager.getAgeForLevel(sl);
+				if (opt.isEmpty()) {
+					sp.sendSystemMessage(Component.literal("§7[Stabilizer] §fUse this crystal inside a written Age to mend its failing Stability."));
+					return InteractionResult.FAIL;
+				}
+				AgeState age = opt.get();
+				if (age.getStability() >= 99.5f) {
+					sp.sendSystemMessage(Component.literal("§a[Stabilizer] §f" + age.getConfig().name() + " is already at full Stability (100%)."));
+					return InteractionResult.FAIL;
+				}
+				float before = age.getStability();
+				age.setStability(Math.min(100.0f, before + 35.0f));
+				ReltoSavedData.get(sl.getServer()).setDirty();
+				if (!sp.getAbilities().instabuild) {
+					stack.shrink(1);
+				}
+				sl.playSound(null, sp.blockPosition(), net.minecraft.sounds.SoundEvents.BEACON_ACTIVATE, net.minecraft.sounds.SoundSource.PLAYERS, 0.9f, 1.3f);
+				sl.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD, sp.getX(), sp.getY() + 1.2, sp.getZ(), 28, 0.8, 0.8, 0.8, 0.06);
+				AgeManager.syncAgeToPlayer(sp, sl, 0.0f);
+				sp.sendSystemMessage(Component.literal(
+					"§b✦ [Stabilizer] §fResonant crystal mended §e" + age.getConfig().name()
+					+ "§f! Stability: §a" + String.format("%.1f%%", before) + " → " + String.format("%.1f%%", age.getStability())
+				));
+			}
+			return InteractionResult.SUCCESS;
+		}
+
+		@Override
+		public void appendHoverText(ItemStack stack, TooltipContext ctx, TooltipDisplay display, Consumer<Component> tips, TooltipFlag flag) {
+			tips.accept(Component.literal("Rare vault relic — Restores +35% Stability to a decaying Age").withStyle(ChatFormatting.AQUA));
+		}
+	}
+
 	public static final class SeismographResonatorItem extends Item {
 		public SeismographResonatorItem(Properties props) { super(props); }
 
@@ -196,6 +246,9 @@ public final class ReltoItems {
 						sp.sendSystemMessage(Component.literal(
 							"  §7• " + t.name() + " §f(" + t.emblem().displayName + ") — Standing: " + label + " §8(" + stand + ")"
 						));
+					}
+					if (state.getConfig().resolveMajorDiscovery() != null) {
+						sp.sendSystemMessage(Component.literal("  §d✦ Faint ancient resonance detected somewhere in this Age... (Search ruins or shrines for clues!)"));
 					}
 				}
 			}

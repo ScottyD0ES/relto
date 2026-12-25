@@ -63,6 +63,10 @@ public final class CollapseEngine {
 
 		float drain = getExtractionDrain(state.getBlock());
 		if (drain <= 0.0f) return;
+		if (age.getConfig().lostAgePreset() == LostAgePreset.EVERBLOOM_SANCTUARY) return;
+		if (age.getConfig().lostAgePreset() == LostAgePreset.DIAMOND_HOLLOWS) {
+			drain *= 1.65f; // Rich diamond hollows are extra fragile — pure Riven risk/reward!
+		}
 
 		CollapseStage before = age.getCollapseStage();
 		age.drainStability(drain);

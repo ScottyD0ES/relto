@@ -29,6 +29,7 @@ public final class BookDataHelper {
 	public static final String KEY_PITCH = "relto_pitch";
 	public static final String KEY_HAS_POS = "relto_has_pos";
 	public static final String KEY_COLLAPSED = "relto_collapsed";
+	public static final String KEY_LOST_PRESET = "relto_lost_preset";
 
 	public static CompoundTag getTag(ItemStack stack) {
 		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
@@ -40,10 +41,13 @@ public final class BookDataHelper {
 	}
 
 	/**
-	 * Resolves a distinct, art-directed book cover variant based on the world's makeup!
+	 * Resolves a distinct, art-directed book cover variant based on the world's makeup (or bespoke Lost Age cover)!
 	 */
 	public static Identifier resolveBookCoverModel(AgeConfig cfg) {
 		if (cfg == null) return Relto.id("descriptive_book");
+		if (cfg.isLostAge()) {
+			return Relto.id(cfg.lostAgePreset().coverModel);
+		}
 		if (cfg.worldStyle() == WorldStyle.END && cfg.primaryBiome() != PrimaryBiome.VIOLET_CANOPY && cfg.primaryBiome() != PrimaryBiome.LUMINOUS_GLADE) {
 			return Relto.id("descriptive_book_end");
 		}
@@ -86,8 +90,12 @@ public final class BookDataHelper {
 		tag.putString(KEY_DIM, "relto:age_" + ageId);
 		tag.putBoolean(KEY_HAS_POS, false); // Descriptive books always link to Arrival Dais (0, Y, 0)
 		tag.putBoolean(KEY_COLLAPSED, false);
+		tag.putInt(KEY_LOST_PRESET, config.lostAgePreset().ordinal());
 		setTag(stack, tag);
-		stack.set(DataComponents.CUSTOM_NAME, Component.literal(config.name()));
+		Component titleComp = config.isLostAge()
+			? Component.literal("✦ " + config.name()).withStyle(net.minecraft.ChatFormatting.AQUA)
+			: Component.literal(config.name());
+		stack.set(DataComponents.CUSTOM_NAME, titleComp);
 		stack.set(DataComponents.ITEM_MODEL, resolveBookCoverModel(config));
 		return stack;
 	}
@@ -118,6 +126,31 @@ public final class BookDataHelper {
 		return stack;
 	}
 
+	/**
+	 * Creates a Torn Explorer's Note pointing toward a rare Major Discovery hidden in this Age!
+	 */
+	public static ItemStack createExplorerNote(AgeConfig.DiscoverySite site) {
+		ItemStack note = new ItemStack(net.minecraft.world.item.Items.PAPER);
+		String dir = compassBearing(site.x(), site.z());
+		int dist = (int) Math.round(Math.hypot(site.x(), site.z()));
+		note.set(DataComponents.CUSTOM_NAME, Component.literal("Torn Explorer's Note: " + site.type().displayName)
+			.withStyle(net.minecraft.ChatFormatting.GOLD));
+		note.set(DataComponents.LORE, new net.minecraft.world.item.component.ItemLore(java.util.List.of(
+			Component.literal("§7\"We sighted the §e" + site.type().displayName + " §7~" + dist + "m " + dir + " of the Dais...\""),
+			Component.literal("§bApprox. Coordinates: X " + site.x() + ", Z " + site.z()),
+			Component.literal("§dRumored Vault Relic: §fA Forgotten Lost Age Book")
+		)));
+		return note;
+	}
+
+	private static String compassBearing(int x, int z) {
+		double deg = Math.toDegrees(Math.atan2(z, x));
+		if (deg < 0) deg += 360.0;
+		// Minecraft: +X = East (0°), +Z = South (90°), -X = West (180°), -Z = North (270°)
+		String[] dirs = {"East", "Southeast", "South", "Southwest", "West", "Northwest", "North", "Northeast"};
+		return dirs[(int) Math.round(deg / 45.0) % 8];
+	}
+
 	public static int getAgeId(ItemStack stack) {
 		return getTag(stack).getIntOr(KEY_AGE_ID, -1);
 	}
@@ -136,6 +169,10 @@ public final class BookDataHelper {
 
 	public static boolean isCollapsed(ItemStack stack) {
 		return getTag(stack).getBooleanOr(KEY_COLLAPSED, false);
+	}
+
+	public static LostAgePreset getLostAgePreset(ItemStack stack) {
+		return LostAgePreset.byOrdinal(getTag(stack).getIntOr(KEY_LOST_PRESET, 0));
 	}
 
 	public static void markCollapsed(ItemStack stack) {

@@ -57,6 +57,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	private final SimplexNoise subBiomeNoise;
 	private final List<AgeConfig.TribeInfo> tribes;
 	private final SubterraneanType resolvedSub;
+	private final AgeConfig.DiscoverySite discoverySite;
 
 	public AgeChunkGenerator(BiomeSource biomeSource, AgeConfig config) {
 		super(biomeSource);
@@ -68,6 +69,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		this.subBiomeNoise = new SimplexNoise(config.seed() ^ 0x3C6EF372FE94F82BL);
 		this.tribes = config.resolveTribes();
 		this.resolvedSub = config.resolvedSubterranean();
+		this.discoverySite = config.resolveMajorDiscovery();
 	}
 
 	public AgeConfig getAgeConfig() { return config; }
@@ -146,7 +148,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	/**
-	 * Final surface height with Dais (0,0) flattening and Settlement hillside terrace sculpting!
+	 * Final surface height with Dais (0,0), Settlement terraces, and Major Discovery Citadel plateau sculpting!
 	 */
 	public int computeSurfaceY(int x, int z) {
 		int raw = computeRawSurfaceY(x, z);
@@ -159,6 +161,18 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			double t = (dSpawn - 14.0) / 14.0;
 			double s = t * t * (3.0 - 2.0 * t);
 			return (int) Math.round(daisY * (1.0 - s) + raw * s);
+		}
+
+		// Smoothly flatten plateau under a rare Major Discovery (Castle / Ziggurat / Vault) so it sits grounded!
+		if (discoverySite != null && discoverySite.type() != MajorDiscoveryType.SEA_BASTION) {
+			double dd = Math.hypot(x - discoverySite.x(), z - discoverySite.z());
+			if (dd < 36.0) {
+				int siteY = Math.max(SEA_LEVEL + 5, computeRawSurfaceY(discoverySite.x(), discoverySite.z()));
+				if (dd <= 21.0) return siteY;
+				double t = (dd - 21.0) / 15.0;
+				double s = t * t * (3.0 - 2.0 * t);
+				return (int) Math.round(siteY * (1.0 - s) + raw * s);
+			}
 		}
 
 		// Smoothly sculpt gentle habitable terraces around every expansive surface Settlement center
@@ -190,6 +204,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	private boolean isFloatingIslandPresent(int x, int z) {
 		double dSpawn = Math.hypot(x, z);
 		if (dSpawn < 44.0) return true; // Main arrival sky-island guaranteed!
+		if (discoverySite != null && Math.hypot(x - discoverySite.x(), z - discoverySite.z()) < 24.0) return true;
 		for (AgeConfig.TribeInfo tribe : tribes) {
 			if (Math.hypot(x - tribe.centerX(), z - tribe.centerZ()) < 34.0) return true;
 		}
@@ -384,16 +399,26 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		int minX = cp.getMinBlockX();
 		int minZ = cp.getMinBlockZ();
 		Random rand = new Random(config.seed() ^ (cp.x() * 341873128712L + cp.z() * 132897987541L));
-		int veins = 4 + (config.resourceAbundance() / 6); // 4..20 veins per chunk!
+		int veins = switch (config.lostAgePreset()) {
+			case DIAMOND_HOLLOWS -> 38;
+			case GILDED_REACH -> 32;
+			case ASTRAL_FORGE -> 28;
+			case SUNKEN_TREASURY -> 26;
+			default -> 4 + (config.resourceAbundance() / 6); // 4..20 veins per chunk!
+		};
 
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		for (int i = 0; i < veins; i++) {
 			int ox = minX + rand.nextInt(16);
 			int oz = minZ + rand.nextInt(16);
-			int oy = -48 + rand.nextInt(120);
+			int oy = (config.lostAgePreset() == LostAgePreset.ASTRAL_FORGE)
+				? (60 + rand.nextInt(60))
+				: (-48 + rand.nextInt(135));
 			BlockState ore = pickOreForWorld(oy, rand);
 			if (ore == null) continue;
-			int size = 3 + rand.nextInt(3 + config.resourceAbundance() / 30);
+			int size = config.isLostAge()
+				? (5 + rand.nextInt(5))
+				: (3 + rand.nextInt(3 + config.resourceAbundance() / 30));
 			for (int s = 0; s < size; s++) {
 				int px = ox + rand.nextInt(3) - 1;
 				int py = oy + rand.nextInt(3) - 1;
@@ -402,7 +427,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				if (py <= chunk.getMinY() + 2 || py >= chunk.getMaxY() - 2) continue;
 				pos.set(px, py, pz);
 				BlockState existing = chunk.getBlockState(pos);
-				if (existing.is(palette.primaryStone()) || existing.is(palette.deepStone())) {
+				if (existing.is(palette.primaryStone()) || existing.is(palette.deepStone()) || existing.is(palette.subsurface())) {
 					chunk.setBlockState(pos, ore);
 				}
 			}
@@ -412,6 +437,36 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	private BlockState pickOreForWorld(int y, Random rand) {
 		int rich = config.resourceAbundance();
 		float roll = rand.nextFloat();
+
+		// Bespoke Treasure Veins for Pre-Defined Mythic Lost Ages!
+		switch (config.lostAgePreset()) {
+			case DIAMOND_HOLLOWS -> {
+				if (roll < 0.42f) return (y < 16 ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.DIAMOND_ORE).defaultBlockState();
+				if (roll < 0.65f) return Blocks.AMETHYST_BLOCK.defaultBlockState();
+				if (roll < 0.80f) return Blocks.LAPIS_ORE.defaultBlockState();
+				if (roll < 0.92f) return Blocks.EMERALD_ORE.defaultBlockState();
+				return Blocks.SEA_LANTERN.defaultBlockState();
+			}
+			case GILDED_REACH -> {
+				if (roll < 0.45f) return Blocks.GOLD_ORE.defaultBlockState();
+				if (roll < 0.68f) return Blocks.GILDED_BLACKSTONE.defaultBlockState();
+				if (roll < 0.84f) return Blocks.RAW_GOLD_BLOCK.defaultBlockState();
+				return Blocks.GOLD_BLOCK.defaultBlockState();
+			}
+			case ASTRAL_FORGE -> {
+				if (roll < 0.24f) return Blocks.ANCIENT_DEBRIS.defaultBlockState();
+				if (roll < 0.56f) return Blocks.NETHER_GOLD_ORE.defaultBlockState();
+				if (roll < 0.80f) return Blocks.GILDED_BLACKSTONE.defaultBlockState();
+				return Blocks.CRYING_OBSIDIAN.defaultBlockState();
+			}
+			case SUNKEN_TREASURY -> {
+				if (roll < 0.36f) return Blocks.EMERALD_ORE.defaultBlockState();
+				if (roll < 0.60f) return Blocks.DIAMOND_ORE.defaultBlockState();
+				if (roll < 0.82f) return Blocks.PRISMARINE_BRICKS.defaultBlockState();
+				return Blocks.SEA_LANTERN.defaultBlockState();
+			}
+			default -> {}
+		}
 
 		if (config.worldStyle() == WorldStyle.NETHER || config.primaryBiome() == PrimaryBiome.VOLCANIC_ASH) {
 			if (rich >= 70 && y < 12 && roll < 0.08f) return Blocks.ANCIENT_DEBRIS.defaultBlockState();
@@ -475,6 +530,11 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			BlockState ground = level.getBlockState(base.below());
 			if (ground.isAir() || ground.is(Blocks.WATER) || ground.is(Blocks.LAVA)) continue;
 
+			if (config.lostAgePreset() == LostAgePreset.EVERBLOOM_SANCTUARY) {
+				placeClassicTree(level, base, Blocks.CHERRY_LOG, rand.nextBoolean() ? Blocks.CHERRY_LEAVES : Blocks.FLOWERING_AZALEA_LEAVES, rand);
+				continue;
+			}
+
 			switch (config.primaryBiome()) {
 				case AMBER_CANOPY -> {
 					placeAmberUmbrellaTree(level, base, rand);
@@ -506,6 +566,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 
 	private boolean isNearSettlementOrDais(int x, int z) {
 		if (Math.hypot(x, z) < 24.0) return true;
+		if (discoverySite != null && Math.hypot(x - discoverySite.x(), z - discoverySite.z()) < 26.0) return true;
 		for (AgeConfig.TribeInfo t : tribes) {
 			if (!t.underground() && Math.hypot(x - t.centerX(), z - t.centerZ()) < 46.0) return true;
 		}

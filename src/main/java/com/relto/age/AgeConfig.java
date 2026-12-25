@@ -41,7 +41,8 @@ public record AgeConfig(
 	long writingTimeOfDay,
 	int writingX,
 	int writingY,
-	int writingZ
+	int writingZ,
+	LostAgePreset lostAgePreset
 ) {
 	public record TribeInfo(
 		int tribeId,
@@ -52,6 +53,13 @@ public record AgeConfig(
 		int centerZ,
 		boolean underground,
 		boolean treetop
+	) {}
+
+	public record DiscoverySite(
+		MajorDiscoveryType type,
+		int x,
+		int z,
+		LostAgePreset rewardBook
 	) {}
 
 	public static final Codec<AgeConfig> CODEC = CompoundTag.CODEC.xmap(AgeConfig::fromTag, AgeConfig::toTag);
@@ -85,6 +93,7 @@ public record AgeConfig(
 		t.putInt("wx", writingX);
 		t.putInt("wy", writingY);
 		t.putInt("wz", writingZ);
+		t.putInt("lost_age_preset", lostAgePreset.ordinal());
 		return t;
 	}
 
@@ -116,7 +125,8 @@ public record AgeConfig(
 			t.getLongOr("writing_time", 6000L),
 			t.getIntOr("wx", 0),
 			t.getIntOr("wy", 70),
-			t.getIntOr("wz", 0)
+			t.getIntOr("wz", 0),
+			LostAgePreset.byOrdinal(t.getIntOr("lost_age_preset", 0))
 		);
 	}
 
@@ -153,6 +163,7 @@ public record AgeConfig(
 		buf.writeInt(c.writingX);
 		buf.writeInt(c.writingY);
 		buf.writeInt(c.writingZ);
+		buf.writeVarInt(c.lostAgePreset.ordinal());
 	}
 
 	public static AgeConfig readBuf(FriendlyByteBuf buf) {
@@ -183,7 +194,8 @@ public record AgeConfig(
 			buf.readLong(),
 			buf.readInt(),
 			buf.readInt(),
-			buf.readInt()
+			buf.readInt(),
+			LostAgePreset.byOrdinal(buf.readVarInt())
 		);
 	}
 
@@ -270,12 +282,166 @@ public record AgeConfig(
 	}
 
 	public float initialStability() {
+		if (lostAgePreset == LostAgePreset.DIAMOND_HOLLOWS) return 72.0f; // Rich but fragile — pure Riven tension!
+		if (lostAgePreset == LostAgePreset.EVERBLOOM_SANCTUARY) return 100.0f;
+		if (lostAgePreset == LostAgePreset.ASTRAL_FORGE) return 78.0f;
+		if (lostAgePreset == LostAgePreset.GILDED_REACH || lostAgePreset == LostAgePreset.SUNKEN_TREASURY) return 85.0f;
+
 		float driftAvg = (landscapeDrift + cosmosDrift + climateDrift) / 3.0f;
 		float stab = 100.0f - (driftAvg * 0.24f + resourceAbundance * 0.34f);
 		if (worldStyle == WorldStyle.NETHER) stab -= 5.0f;
 		if (worldStyle == WorldStyle.END) stab -= 6.0f;
 		if (developmentTier == DevelopmentTier.INDUSTRIAL_CITY && indigenousType != IndigenousType.NONE) stab -= 6.0f;
 		return Math.max(30.0f, Math.min(100.0f, stab));
+	}
+
+	public boolean isLostAge() {
+		return lostAgePreset != LostAgePreset.NONE;
+	}
+
+	/**
+	 * Deterministically decides whether this Age's environment presents a rare Major Discovery
+	 * (Forsaken Citadel, Sunken Ziggurat, Sea Bastion, Astral Keep, or Abandoned Scribe's Vault).
+	 * Returns null when the roll doesn't trigger so discoveries feel genuinely earned and unexpected!
+	 */
+	public DiscoverySite resolveMajorDiscovery() {
+		if (isLostAge()) return null;
+
+		Random r = new Random(seed ^ 0x5F3759DF1234ABCDL);
+		// Higher hostility worlds present higher odds of a fortified dungeon (~62% Perilous, ~48% Wild/Nocturnal, ~36% Sanctuary Vault)
+		float chance = switch (hostilityLevel) {
+			case PERILOUS -> 0.62f;
+			case WILD -> 0.50f;
+			case NOCTURNAL -> 0.44f;
+			case SANCTUARY -> 0.36f;
+		};
+		if (r.nextFloat() > chance) return null;
+
+		MajorDiscoveryType type;
+		if (hostilityLevel == HostilityLevel.SANCTUARY) {
+			type = MajorDiscoveryType.SCRIBES_VAULT;
+		} else if (worldStyle == WorldStyle.END || terrainRelief == TerrainRelief.FLOATING_ISLES || cosmosDrift >= 68) {
+			type = MajorDiscoveryType.ASTRAL_KEEP;
+		} else if (landWaterRatio <= 32 && worldStyle == WorldStyle.OVERWORLD) {
+			type = MajorDiscoveryType.SEA_BASTION;
+		} else if (primaryBiome == PrimaryBiome.RED_WASTELAND || primaryBiome == PrimaryBiome.VOLCANIC_ASH || worldStyle == WorldStyle.NETHER) {
+			type = MajorDiscoveryType.SUNKEN_ZIGGURAT;
+		} else {
+			type = MajorDiscoveryType.FORSAKEN_CITADEL;
+		}
+
+		// Pick an expedition site 170..235 blocks from Dais, angled away from existing settlements
+		List<TribeInfo> existingTribes = resolveTribes();
+		double bestAngle = r.nextDouble() * Math.PI * 2.0;
+		for (int attempt = 0; attempt < 8; attempt++) {
+			double cand = r.nextDouble() * Math.PI * 2.0;
+			int dist = (worldScope == WorldScope.SINGLE_ISLAND) ? (135 + r.nextInt(35)) : (175 + r.nextInt(55));
+			int cx = (int) Math.round(Math.cos(cand) * dist);
+			int cz = (int) Math.round(Math.sin(cand) * dist);
+			boolean clear = true;
+			for (TribeInfo t : existingTribes) {
+				if (Math.hypot(cx - t.centerX(), cz - t.centerZ()) < 85.0) {
+					clear = false;
+					break;
+				}
+			}
+			if (clear) {
+				bestAngle = cand;
+				break;
+			}
+		}
+
+		int dist = (worldScope == WorldScope.SINGLE_ISLAND) ? (135 + r.nextInt(35)) : (175 + r.nextInt(55));
+		int dx = (int) Math.round(Math.cos(bestAngle) * dist);
+		int dz = (int) Math.round(Math.sin(bestAngle) * dist);
+
+		// Match the hidden Lost Age reward book to the dungeon's character (with variety!)
+		LostAgePreset reward = switch (type) {
+			case SCRIBES_VAULT -> r.nextFloat() < 0.55f ? LostAgePreset.EVERBLOOM_SANCTUARY : LostAgePreset.DIAMOND_HOLLOWS;
+			case SEA_BASTION -> r.nextFloat() < 0.65f ? LostAgePreset.SUNKEN_TREASURY : LostAgePreset.randomLost(r);
+			case SUNKEN_ZIGGURAT -> r.nextFloat() < 0.65f ? LostAgePreset.GILDED_REACH : LostAgePreset.DIAMOND_HOLLOWS;
+			case ASTRAL_KEEP -> r.nextFloat() < 0.65f ? LostAgePreset.ASTRAL_FORGE : LostAgePreset.DIAMOND_HOLLOWS;
+			case FORSAKEN_CITADEL -> {
+				int pick = r.nextInt(4);
+				yield switch (pick) {
+					case 0 -> LostAgePreset.DIAMOND_HOLLOWS;
+					case 1 -> LostAgePreset.GILDED_REACH;
+					case 2 -> LostAgePreset.ASTRAL_FORGE;
+					default -> LostAgePreset.EVERBLOOM_SANCTUARY;
+				};
+			}
+			case NONE -> LostAgePreset.DIAMOND_HOLLOWS;
+		};
+
+		return new DiscoverySite(type, dx, dz, reward);
+	}
+
+	/**
+	 * Constructs one of the 5 hand-authored Pre-Defined "Lost Age" blueprints discovered inside ancient vaults!
+	 */
+	public static AgeConfig createLostAge(LostAgePreset preset, long seed) {
+		return switch (preset) {
+			case DIAMOND_HOLLOWS -> new AgeConfig(
+				preset.title, seed,
+				WorldStyle.OVERWORLD, WorldScope.SINGLE_BIOME_PLANET, TerrainRelief.HOLLOW_CAVERNS,
+				PrimaryBiome.LUMINOUS_GLADE, SubterraneanType.CRYSTAL_HOLLOWS,
+				DayLength.ETERNAL_NIGHT, 1, 3,
+				WeatherType.STARFALL, WeatherType.THICK_FOG, WeatherType.CLEAR,
+				IndigenousType.NONE, DevelopmentTier.TRIBAL, VillageStyle.UNDERGROUND_CAVERN,
+				HostilityLevel.WILD,
+				82, 45, 50, 25, 96,
+				"relto:lost_vault", 18000L, 0, 40, 0,
+				LostAgePreset.DIAMOND_HOLLOWS
+			);
+			case GILDED_REACH -> new AgeConfig(
+				preset.title, seed,
+				WorldStyle.OVERWORLD, WorldScope.MULTI_BIOME_PLANET, TerrainRelief.CANYONS_MESAS,
+				PrimaryBiome.AMBER_CANOPY, SubterraneanType.STANDARD_CAVES,
+				DayLength.ETERNAL_DAY, 3, 2,
+				WeatherType.CLEAR, WeatherType.DUST_ASH, WeatherType.CLEAR,
+				IndigenousType.PIGLINS_HOGLINS, DevelopmentTier.TOWN, VillageStyle.MEDIEVAL_STONE,
+				HostilityLevel.WILD,
+				76, 35, 30, 20, 95,
+				"relto:lost_vault", 6000L, 0, 80, 0,
+				LostAgePreset.GILDED_REACH
+			);
+			case ASTRAL_FORGE -> new AgeConfig(
+				preset.title, seed,
+				WorldStyle.END, WorldScope.MULTI_BIOME_PLANET, TerrainRelief.FLOATING_ISLES,
+				PrimaryBiome.VOLCANIC_ASH, SubterraneanType.MAGMA_DEPTHS,
+				DayLength.ETERNAL_DUSK, 2, 4,
+				WeatherType.STARFALL, WeatherType.DUST_ASH, WeatherType.CLEAR,
+				IndigenousType.NONE, DevelopmentTier.TRIBAL, VillageStyle.MEDIEVAL_STONE,
+				HostilityLevel.PERILOUS,
+				58, 60, 72, 40, 95,
+				"relto:lost_vault", 12650L, 0, 100, 0,
+				LostAgePreset.ASTRAL_FORGE
+			);
+			case SUNKEN_TREASURY -> new AgeConfig(
+				preset.title, seed,
+				WorldStyle.OVERWORLD, WorldScope.SINGLE_BIOME_PLANET, TerrainRelief.ROLLING_VALLEYS,
+				PrimaryBiome.LUMINOUS_GLADE, SubterraneanType.CRYSTAL_HOLLOWS,
+				DayLength.LONG, 2, 3,
+				WeatherType.CLEAR, WeatherType.RAIN, WeatherType.THICK_FOG,
+				IndigenousType.NONE, DevelopmentTier.TRIBAL, VillageStyle.CLASSIC_VILLAGE,
+				HostilityLevel.WILD,
+				18, 35, 35, 20, 92,
+				"relto:lost_vault", 4000L, 0, 64, 0,
+				LostAgePreset.SUNKEN_TREASURY
+			);
+			case EVERBLOOM_SANCTUARY, NONE -> new AgeConfig(
+				LostAgePreset.EVERBLOOM_SANCTUARY.title, seed,
+				WorldStyle.OVERWORLD, WorldScope.MULTI_BIOME_PLANET, TerrainRelief.ROLLING_VALLEYS,
+				PrimaryBiome.LUSH_FOREST, SubterraneanType.LUSH_OASIS,
+				DayLength.ETERNAL_DUSK, 2, 2,
+				WeatherType.CLEAR, WeatherType.STARFALL, WeatherType.CLEAR,
+				IndigenousType.VILLAGERS, DevelopmentTier.TOWN, VillageStyle.CLASSIC_VILLAGE,
+				HostilityLevel.SANCTUARY,
+				64, 30, 22, 15, 70,
+				"relto:lost_vault", 12650L, 0, 72, 0,
+				LostAgePreset.EVERBLOOM_SANCTUARY
+			);
+		};
 	}
 
 	public TribeRelation resolvedTribeRelation() {

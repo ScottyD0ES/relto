@@ -292,4 +292,50 @@ public final class AgeEnums {
 			return v[Math.floorMod(idx, v.length)];
 		}
 	}
+
+	public enum LostAgePreset {
+		NONE("Standard Age", "", ""),
+		DIAMOND_HOLLOWS("The Diamond Hollows", "Fragile crystalline caverns overflowing with diamonds", "descriptive_book_lost_diamond"),
+		GILDED_REACH("Aurelia, The Gilded Reach", "Sun-drenched mesas of gold guarded by fierce Brutes", "descriptive_book_lost_gold"),
+		ASTRAL_FORGE("The Astral Forge", "Floating obsidian sky-spires veined with ancient debris", "descriptive_book_lost_astral"),
+		SUNKEN_TREASURY("The Sunken Treasury", "Luminous crystal seas hiding emerald & prismarine vaults", "descriptive_book_lost_sunken"),
+		EVERBLOOM_SANCTUARY("The Everbloom Sanctuary", "A tranquil, eternal golden-hour paradise of scholars", "descriptive_book_lost_everbloom");
+
+		public final String title;
+		public final String subtitle;
+		public final String coverModel;
+
+		LostAgePreset(String title, String subtitle, String coverModel) {
+			this.title = title;
+			this.subtitle = subtitle;
+			this.coverModel = coverModel;
+		}
+
+		public static LostAgePreset byOrdinal(int idx) {
+			LostAgePreset[] v = values();
+			return v[Math.floorMod(idx, v.length)];
+		}
+
+		public static LostAgePreset randomLost(java.util.Random r) {
+			LostAgePreset[] pool = { DIAMOND_HOLLOWS, GILDED_REACH, ASTRAL_FORGE, SUNKEN_TREASURY, EVERBLOOM_SANCTUARY };
+			return pool[r.nextInt(pool.length)];
+		}
+	}
+
+	public enum MajorDiscoveryType {
+		NONE("None"),
+		FORSAKEN_CITADEL("Forsaken Citadel"),
+		SUNKEN_ZIGGURAT("Sunken Ziggurat"),
+		SEA_BASTION("Sea Bastion"),
+		ASTRAL_KEEP("Astral Keep"),
+		SCRIBES_VAULT("Abandoned Scribe's Vault");
+
+		public final String displayName;
+		MajorDiscoveryType(String displayName) { this.displayName = displayName; }
+
+		public static MajorDiscoveryType byOrdinal(int idx) {
+			MajorDiscoveryType[] v = values();
+			return v[Math.floorMod(idx, v.length)];
+		}
+	}
 }

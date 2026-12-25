@@ -242,6 +242,41 @@ public final class AgePalette {
 			fog = blendRgb(fog, 0x231638, 0.50f);
 		}
 
+		// Bespoke Art-Directed Atmospheres for Pre-Defined Mythic Lost Ages!
+		switch (cfg.lostAgePreset()) {
+			case DIAMOND_HOLLOWS -> {
+				sky = 0x0C223B; horizon = 0x2688A8; fog = 0x185B78;
+				grass = 0x2BB5B8; foliage = 0x32C4D4; water = 0x28D4E6;
+				sun = 0xC4FAFF; moon = 0xA8F2FF;
+				fogStart = 0.16f; fogEnd = 0.62f;
+			}
+			case GILDED_REACH -> {
+				sky = 0xD99826; horizon = 0xFFE27A; fog = 0xE8B84A;
+				grass = 0xC8962A; foliage = 0xD4A22E; water = 0xC89C3A;
+				sun = 0xFFF5B8; moon = 0xFFE699;
+				fogStart = 0.25f; fogEnd = 0.78f;
+			}
+			case ASTRAL_FORGE -> {
+				sky = 0x1C112B; horizon = 0xC24C28; fog = 0x3D1E3B;
+				grass = 0x6E3038; foliage = 0x993E28; water = 0xE65C1C;
+				sun = 0xFFB066; moon = 0xE0C8FF;
+				fogStart = 0.22f; fogEnd = 0.72f;
+			}
+			case SUNKEN_TREASURY -> {
+				sky = 0x268C9E; horizon = 0x7CE6DE; fog = 0x4EC4BE;
+				grass = 0x2FA88E; foliage = 0x36B89C; water = 0x1CC8BE;
+				sun = 0xE8FFF8; moon = 0xC8FAF2;
+				fogStart = 0.28f; fogEnd = 0.80f;
+			}
+			case EVERBLOOM_SANCTUARY -> {
+				sky = 0xE89BB4; horizon = 0xFFD9A6; fog = 0xF5C2BE;
+				grass = 0x64B86E; foliage = 0xF09BB8; water = 0x4EA6D8;
+				sun = 0xFFF2C2; moon = 0xFFE8F0;
+				fogStart = 0.34f; fogEnd = 0.88f;
+			}
+			case NONE -> {}
+		}
+
 		// Harmonious Drift shifts (hue rotation guided by seed, keeping saturation/value tasteful)
 		float cDrift = cfg.cosmosDrift() / 100.0f;
 		float lDrift = cfg.landscapeDrift() / 100.0f;

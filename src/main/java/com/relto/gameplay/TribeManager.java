@@ -312,6 +312,10 @@ public final class TribeManager {
 	}
 
 	private static ItemStack rollLocalTribute(AgeConfig cfg, Random r) {
+		AgeConfig.DiscoverySite disc = cfg.resolveMajorDiscovery();
+		if (disc != null && r.nextInt(5) == 0) {
+			return com.relto.registry.BookDataHelper.createExplorerNote(disc);
+		}
 		int rich = cfg.resourceAbundance();
 		if (cfg.worldStyle() == WorldStyle.NETHER || cfg.primaryBiome() == PrimaryBiome.VOLCANIC_ASH) {
 			if (rich >= 75 && r.nextInt(10) == 0) return new ItemStack(Items.NETHERITE_SCRAP, 1);

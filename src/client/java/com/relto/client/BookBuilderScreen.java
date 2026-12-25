@@ -81,7 +81,8 @@ public final class BookBuilderScreen extends Screen {
 			dayLength, sunsChoice, moonsChoice, w1, w2, w3,
 			indigenous, devTier, villageStyle, hostility,
 			landWater, landscapeDrift, cosmosDrift, climateDrift, resources,
-			ctx.writingRealm(), ctx.writingTimeOfDay(), ctx.writingX(), ctx.writingY(), ctx.writingZ()
+			ctx.writingRealm(), ctx.writingTimeOfDay(), ctx.writingX(), ctx.writingY(), ctx.writingZ(),
+			LostAgePreset.NONE
 		);
 	}
 
