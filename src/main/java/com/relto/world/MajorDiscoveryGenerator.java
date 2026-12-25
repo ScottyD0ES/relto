@@ -27,6 +27,7 @@ import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 import java.util.Random;
@@ -224,6 +225,13 @@ public final class MajorDiscoveryGenerator {
 					Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, ladderFace), 2);
 			}
 			level.setBlock(new BlockPos(lx, y0 + 12, lz), Blocks.AIR.defaultBlockState(), 2);
+
+			// Give every corner watchtower real guardroom purpose (guard supply barrels, firing bench, hanging lantern & roof brazier!)
+			level.setBlock(new BlockPos(cx + c[0] + inX, y0 + 1, cz + c[1] - inZ), Blocks.BARREL.defaultBlockState(), 2);
+			level.setBlock(new BlockPos(cx + c[0], y0 + 4, cz + c[1]), lantern, 2);
+			level.setBlock(new BlockPos(cx + c[0] + inX, y0 + 7, cz + c[1] - inZ), Blocks.BARREL.defaultBlockState(), 2);
+			level.setBlock(new BlockPos(cx + c[0], y0 + 9, cz + c[1]), lantern, 2);
+			level.setBlock(new BlockPos(cx + c[0], y0 + 12, cz + c[1]), Blocks.SOUL_CAMPFIRE.defaultBlockState(), 2);
 		}
 
 		// Ensure unbroken wall-walk passage above the South Gatehouse (dz == 13, y0 + 7..8)
@@ -269,9 +277,8 @@ public final class MajorDiscoveryGenerator {
 			}
 		}
 
-		// Keep Double Entrance Doors facing South toward Gatehouse!
-		placeDoor(level, new BlockPos(cx, y0 + 1, cz + 5), Direction.NORTH, pal.doorBlock());
-		placeDoor(level, new BlockPos(cx + 1, y0 + 1, cz + 5), Direction.NORTH, pal.doorBlock());
+		// Properly Mirrored Keep Double Entrance Doors (LEFT + RIGHT hinges!) facing South toward Gatehouse!
+		placeDoubleDoor(level, new BlockPos(cx, y0 + 1, cz + 5), Direction.NORTH, pal.doorBlock());
 		level.setBlock(new BlockPos(cx - 2, y0 + 3, cz + 6), banner, 2);
 		level.setBlock(new BlockPos(cx + 3, y0 + 3, cz + 6), banner, 2);
 
@@ -306,10 +313,36 @@ public final class MajorDiscoveryGenerator {
 		level.setBlock(new BlockPos(cx, y0 + 9, cz), lantern, 2);
 		level.setBlock(new BlockPos(cx, y0 + 13, cz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
 
-		// Floor 2 Throne Accents
+		// Floor 1 Furnished Great Hall (red carpet runner, banquet table with stair benches, hearth & armory barrels!)
+		for (int dz = -3; dz <= 4; dz++) {
+			level.setBlock(new BlockPos(cx, y0 + 1, cz + dz), Blocks.CARPET.red().defaultBlockState(), 2);
+		}
+		for (int dz = -2; dz <= 1; dz++) {
+			level.setBlock(new BlockPos(cx + 2, y0 + 1, cz + dz), pal.fenceBlock().defaultBlockState(), 2);
+			level.setBlock(new BlockPos(cx + 2, y0 + 2, cz + dz), Blocks.CARPET.brown().defaultBlockState(), 2);
+			level.setBlock(new BlockPos(cx + 3, y0 + 1, cz + dz), pal.woodStairBlock().defaultBlockState().setValue(StairBlock.FACING, Direction.WEST), 2);
+		}
+		level.setBlock(new BlockPos(cx, y0 + 1, cz - 4), Blocks.CAMPFIRE.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx - 1, y0 + 1, cz - 4), polished, 2);
+		level.setBlock(new BlockPos(cx + 1, y0 + 1, cz - 4), polished, 2);
+		level.setBlock(new BlockPos(cx + 4, y0 + 1, cz - 4), Blocks.BARREL.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 4, y0 + 1, cz - 3), Blocks.ANVIL.defaultBlockState(), 2);
+
+		// Floor 2 Furnished Warlord Throne Room (carpet aisle, raised stair throne, flanking bookshelves & banners!)
+		for (int dz = -2; dz <= 3; dz++) {
+			level.setBlock(new BlockPos(cx, y0 + 6, cz + dz), Blocks.CARPET.red().defaultBlockState(), 2);
+		}
 		level.setBlock(new BlockPos(cx, y0 + 6, cz - 4), Blocks.GOLD_BLOCK.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx, y0 + 7, cz - 4), pal.buildStair().defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH), 2);
 		level.setBlock(new BlockPos(cx - 1, y0 + 6, cz - 4), polished, 2);
 		level.setBlock(new BlockPos(cx + 1, y0 + 6, cz - 4), polished, 2);
+		level.setBlock(new BlockPos(cx - 2, y0 + 7, cz - 4), banner, 2);
+		level.setBlock(new BlockPos(cx + 2, y0 + 7, cz - 4), banner, 2);
+		for (int dz = -2; dz <= 1; dz++) {
+			level.setBlock(new BlockPos(cx - 4, y0 + 6, cz + dz), Blocks.BOOKSHELF.defaultBlockState(), 2);
+			level.setBlock(new BlockPos(cx - 4, y0 + 7, cz + dz), Blocks.BOOKSHELF.defaultBlockState(), 2);
+		}
+		level.setBlock(new BlockPos(cx - 2, y0 + 6, cz + 2), Blocks.CARTOGRAPHY_TABLE.defaultBlockState(), 2);
 
 		// Floor 3 Vault Sanctum: Ornate Pedestal with Pre-Defined Lost Age Book + Boss Treasury Chest!
 		level.setBlock(new BlockPos(cx, y0 + 10, cz), Blocks.GOLD_BLOCK.defaultBlockState(), 2);
@@ -623,9 +656,8 @@ public final class MajorDiscoveryGenerator {
 				level.setBlock(new BlockPos(cx + 7, y0 + dy, cz + dz), Blocks.BOOKSHELF.defaultBlockState(), 2);
 			}
 		}
-		// Double Entrance Doors + Moss accents
-		placeDoor(level, new BlockPos(cx, y0 + 1, cz + 8), Direction.NORTH, pal.doorBlock());
-		placeDoor(level, new BlockPos(cx + 1, y0 + 1, cz + 8), Direction.NORTH, pal.doorBlock());
+		// Properly Mirrored Double Entrance Doors + Moss accents
+		placeDoubleDoor(level, new BlockPos(cx, y0 + 1, cz + 8), Direction.NORTH, pal.doorBlock());
 		for (int[] l : new int[][]{{-4, -4}, {4, -4}, {-4, 4}, {4, 4}}) {
 			level.setBlock(new BlockPos(cx + l[0], y0, cz + l[1]), light, 2);
 		}
@@ -637,14 +669,14 @@ public final class MajorDiscoveryGenerator {
 	}
 
 	// =========================================================================
-	// 6. SIGNATURE TREASURE LANDMARKS INSIDE PRE-DEFINED LOST AGES!
+	// 6. SIGNATURE TREASURE LANDMARKS INSIDE PRE-DEFINED POCKET VAULT LOST AGES!
 	// =========================================================================
 
 	private static void buildLostAgeSignatureLandmarks(ServerLevel level, AgeConfig cfg, AgePalette.BlockPalette pal) {
 		Random r = new Random(cfg.seed() ^ 0x55AA99BB33CCL);
 		for (int i = 0; i < 3; i++) {
 			double ang = (i * (Math.PI * 2.0 / 3.0)) + r.nextDouble() * 0.5;
-			int dist = 85 + r.nextInt(50);
+			int dist = 42 + r.nextInt(24); // Tightly nested inside the compact ~92-block Pocket Vault deposit!
 			int lx = (int) Math.round(Math.cos(ang) * dist);
 			int lz = (int) Math.round(Math.sin(ang) * dist);
 
@@ -855,6 +887,24 @@ public final class MajorDiscoveryGenerator {
 		BlockState base = doorBlock.defaultBlockState().setValue(DoorBlock.FACING, facing);
 		level.setBlock(lowerPos, base.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 2);
 		level.setBlock(lowerPos.above(), base.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 2);
+	}
+
+	/**
+	 * Places a true mirrored double door (LEFT hinge on leftPos, RIGHT hinge on leftPos.relative(facing.getClockWise()))
+	 * so both handles meet in the middle and swing open symmetrically!
+	 */
+	private static void placeDoubleDoor(ServerLevel level, BlockPos leftPos, Direction facing, Block doorBlock) {
+		BlockPos rightPos = leftPos.relative(facing.getClockWise());
+		BlockState left = doorBlock.defaultBlockState()
+			.setValue(DoorBlock.FACING, facing)
+			.setValue(DoorBlock.HINGE, DoorHingeSide.LEFT);
+		BlockState right = doorBlock.defaultBlockState()
+			.setValue(DoorBlock.FACING, facing)
+			.setValue(DoorBlock.HINGE, DoorHingeSide.RIGHT);
+		level.setBlock(leftPos, left.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 2);
+		level.setBlock(leftPos.above(), left.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 2);
+		level.setBlock(rightPos, right.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 2);
+		level.setBlock(rightPos.above(), right.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 2);
 	}
 
 	private static void fillDown(ServerLevel level, int x, int topY, int z, BlockState fill, int maxDepth) {

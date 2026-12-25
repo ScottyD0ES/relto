@@ -107,10 +107,11 @@ public final class AgeState {
 
 	public void drainStability(float amount) {
 		if (collapsed || amount <= 0.0f) return;
-		// Fragility multiplier: higher resource abundance & drift accelerate degradation
-		float fragility = 0.75f + (config.resourceAbundance() / 100.0f) * 0.9f
+		// Fragility multiplier: higher resource abundance, forced rare ores & drift accelerate degradation
+		float focusMod = Math.max(-0.20f, config.resourceFocus().stabilityPenalty / 60.0f);
+		float fragility = 0.75f + (config.resourceAbundance() / 100.0f) * 0.9f + focusMod
 			+ ((config.landscapeDrift() + config.cosmosDrift() + config.climateDrift()) / 300.0f) * 0.5f;
-		setStability(this.stability - amount * fragility);
+		setStability(this.stability - amount * Math.max(0.45f, fragility));
 	}
 
 	public void setCollapsed(boolean collapsed) {

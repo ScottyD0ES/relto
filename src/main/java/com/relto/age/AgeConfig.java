@@ -42,7 +42,9 @@ public record AgeConfig(
 	int writingX,
 	int writingY,
 	int writingZ,
-	LostAgePreset lostAgePreset
+	LostAgePreset lostAgePreset,
+	CivilizationEra civilizationEra,
+	ResourceFocus resourceFocus
 ) {
 	public record TribeInfo(
 		int tribeId,
@@ -94,10 +96,16 @@ public record AgeConfig(
 		t.putInt("wy", writingY);
 		t.putInt("wz", writingZ);
 		t.putInt("lost_age_preset", lostAgePreset.ordinal());
+		t.putInt("civ_era", civilizationEra.ordinal());
+		t.putInt("resource_focus", resourceFocus.ordinal());
 		return t;
 	}
 
 	public static AgeConfig fromTag(CompoundTag t) {
+		IndigenousType ind = IndigenousType.byOrdinal(t.getIntOr("indigenous", 0));
+		int defaultEra = (ind == IndigenousType.NONE)
+			? CivilizationEra.UNINHABITED.ordinal()
+			: CivilizationEra.FRONTIER.ordinal();
 		return new AgeConfig(
 			t.getStringOr("name", "Age"),
 			t.getLongOr("seed", 1L),
@@ -112,7 +120,7 @@ public record AgeConfig(
 			WeatherType.byOrdinal(t.getIntOr("w1", 0)),
 			WeatherType.byOrdinal(t.getIntOr("w2", 1)),
 			WeatherType.byOrdinal(t.getIntOr("w3", 3)),
-			IndigenousType.byOrdinal(t.getIntOr("indigenous", 0)),
+			ind,
 			DevelopmentTier.byOrdinal(t.getIntOr("dev_tier", 1)),
 			VillageStyle.byOrdinal(t.getIntOr("village_style", 0)),
 			HostilityLevel.byOrdinal(t.getIntOr("hostility", 1)),
@@ -126,7 +134,9 @@ public record AgeConfig(
 			t.getIntOr("wx", 0),
 			t.getIntOr("wy", 70),
 			t.getIntOr("wz", 0),
-			LostAgePreset.byOrdinal(t.getIntOr("lost_age_preset", 0))
+			LostAgePreset.byOrdinal(t.getIntOr("lost_age_preset", 0)),
+			CivilizationEra.byOrdinal(t.getIntOr("civ_era", defaultEra)),
+			ResourceFocus.byOrdinal(t.getIntOr("resource_focus", 0))
 		);
 	}
 
@@ -164,6 +174,8 @@ public record AgeConfig(
 		buf.writeInt(c.writingY);
 		buf.writeInt(c.writingZ);
 		buf.writeVarInt(c.lostAgePreset.ordinal());
+		buf.writeVarInt(c.civilizationEra.ordinal());
+		buf.writeVarInt(c.resourceFocus.ordinal());
 	}
 
 	public static AgeConfig readBuf(FriendlyByteBuf buf) {
@@ -195,7 +207,9 @@ public record AgeConfig(
 			buf.readInt(),
 			buf.readInt(),
 			buf.readInt(),
-			LostAgePreset.byOrdinal(buf.readVarInt())
+			LostAgePreset.byOrdinal(buf.readVarInt()),
+			CivilizationEra.byOrdinal(buf.readVarInt()),
+			ResourceFocus.byOrdinal(buf.readVarInt())
 		);
 	}
 
@@ -232,8 +246,58 @@ public record AgeConfig(
 		return SubterraneanType.STANDARD_CAVES;
 	}
 
+	public boolean hasLivingInhabitants() {
+		if (isLostAge()) return false;
+		return (civilizationEra == CivilizationEra.LIVING_SOCIETY || civilizationEra == CivilizationEra.FRONTIER)
+			&& indigenousType != IndigenousType.NONE;
+	}
+
+	public boolean isRuinedCivilization() {
+		return !isLostAge() && civilizationEra == CivilizationEra.POST_CIVILIZATION;
+	}
+
+	public boolean hasCivilizationStructures() {
+		return hasLivingInhabitants() || isRuinedCivilization();
+	}
+
+	public boolean shouldGenerateWildRuins() {
+		if (isLostAge()) return false;
+		return civilizationEra == CivilizationEra.POST_CIVILIZATION || civilizationEra == CivilizationEra.FRONTIER;
+	}
+
+	public boolean isSeafaringWorld() {
+		return worldStyle == WorldStyle.OVERWORLD
+			&& terrainRelief != TerrainRelief.FLOATING_ISLES
+			&& (landWaterRatio <= 42 || primaryBiome == PrimaryBiome.TELEDAHN_LAGOON || worldScope == WorldScope.SINGLE_ISLAND);
+	}
+
+	public IndustryType resolvedIndustry() {
+		if (resourceFocus == ResourceFocus.IRON_COAL || resourceFocus == ResourceFocus.GOLD_EMERALD
+			|| resourceFocus == ResourceFocus.DIAMOND_RICH || resourceFocus == ResourceFocus.ANCIENT_DEBRIS) {
+			return IndustryType.MINEHEAD;
+		}
+		if (resourceFocus == ResourceFocus.CRYSTAL_LAPIS) return IndustryType.CRYSTAL_QUARRY;
+		if (resourceFocus == ResourceFocus.TIMBER_HARVEST) {
+			return (primaryBiome == PrimaryBiome.OPEN_MEADOW || primaryBiome == PrimaryBiome.GOLDEN_DESERT)
+				? IndustryType.WINDMILL_GRANARY : IndustryType.LUMBER_MILL;
+		}
+		// Auto (match the planet!)
+		if (isSeafaringWorld()) return IndustryType.HARBOR_FISHERY;
+		return switch (primaryBiome) {
+			case HIGHLAND_PEAKS, STONY_BARRENS, RED_WASTELAND, VOLCANIC_ASH, CRIMSON_SPIRES -> IndustryType.MINEHEAD;
+			case LUMINOUS_GLADE, SPIRAL_FEN, ROSE_CHASM -> IndustryType.CRYSTAL_QUARRY;
+			case LUSH_FOREST, AMBER_CANOPY, VIOLET_CANOPY, KADISH_TITANWOOD, TELEDAHN_LAGOON -> IndustryType.LUMBER_MILL;
+			case OPEN_MEADOW, GOLDEN_DESERT, CRIMSON_SAVANNA -> IndustryType.WINDMILL_GRANARY;
+			case GLACIAL_TUNDRA -> IndustryType.MINEHEAD;
+		};
+	}
+
 	public VillageStyle resolvedVillageStyle() {
 		if (villageStyle != VillageStyle.AUTO) return villageStyle;
+		if (primaryBiome == PrimaryBiome.KADISH_TITANWOOD || primaryBiome == PrimaryBiome.ROSE_CHASM
+			|| primaryBiome == PrimaryBiome.LUMINOUS_GLADE || primaryBiome == PrimaryBiome.SPIRAL_FEN) {
+			return VillageStyle.DNI_MONOLITHIC;
+		}
 		if (resolvedSubterranean() == SubterraneanType.LUSH_OASIS && primaryBiome.harshSurface) {
 			return VillageStyle.UNDERGROUND_CAVERN;
 		}
@@ -252,7 +316,9 @@ public record AgeConfig(
 	public DaisStyle resolvedDaisStyle() {
 		if (resolvedVillageStyle() == VillageStyle.UNDERGROUND_CAVERN) return DaisStyle.CAVERN_SHRINE;
 		if (primaryBiome == PrimaryBiome.RED_WASTELAND || primaryBiome == PrimaryBiome.VOLCANIC_ASH) return DaisStyle.ZIGGURAT;
-		if (primaryBiome == PrimaryBiome.LUMINOUS_GLADE || primaryBiome == PrimaryBiome.VIOLET_CANOPY || terrainRelief == TerrainRelief.FLOATING_ISLES) {
+		if (primaryBiome == PrimaryBiome.LUMINOUS_GLADE || primaryBiome == PrimaryBiome.VIOLET_CANOPY
+			|| primaryBiome == PrimaryBiome.KADISH_TITANWOOD || primaryBiome == PrimaryBiome.TELEDAHN_LAGOON
+			|| terrainRelief == TerrainRelief.FLOATING_ISLES) {
 			return DaisStyle.COLONNADE;
 		}
 		return DaisStyle.CANTILEVERED;
@@ -282,17 +348,19 @@ public record AgeConfig(
 	}
 
 	public float initialStability() {
-		if (lostAgePreset == LostAgePreset.DIAMOND_HOLLOWS) return 72.0f; // Rich but fragile — pure Riven tension!
+		if (lostAgePreset == LostAgePreset.DIAMOND_HOLLOWS) return 70.0f; // Rich pocket vault — pure Riven tension!
 		if (lostAgePreset == LostAgePreset.EVERBLOOM_SANCTUARY) return 100.0f;
-		if (lostAgePreset == LostAgePreset.ASTRAL_FORGE) return 78.0f;
-		if (lostAgePreset == LostAgePreset.GILDED_REACH || lostAgePreset == LostAgePreset.SUNKEN_TREASURY) return 85.0f;
+		if (lostAgePreset == LostAgePreset.ASTRAL_FORGE) return 76.0f;
+		if (lostAgePreset == LostAgePreset.GILDED_REACH || lostAgePreset == LostAgePreset.SUNKEN_TREASURY) return 82.0f;
 
 		float driftAvg = (landscapeDrift + cosmosDrift + climateDrift) / 3.0f;
-		float stab = 100.0f - (driftAvg * 0.24f + resourceAbundance * 0.34f);
+		float stab = 100.0f - (driftAvg * 0.22f + resourceAbundance * 0.28f + resourceFocus.stabilityPenalty);
 		if (worldStyle == WorldStyle.NETHER) stab -= 5.0f;
 		if (worldStyle == WorldStyle.END) stab -= 6.0f;
-		if (developmentTier == DevelopmentTier.INDUSTRIAL_CITY && indigenousType != IndigenousType.NONE) stab -= 6.0f;
-		return Math.max(30.0f, Math.min(100.0f, stab));
+		if (developmentTier == DevelopmentTier.INDUSTRIAL_CITY && hasLivingInhabitants()) stab -= 6.0f;
+		// Post-Civilization Ages that forced rare ores already bear the scars of past over-extraction!
+		if (isRuinedCivilization() && resourceFocus.stabilityPenalty >= 20.0f) stab -= 10.0f;
+		return Math.max(24.0f, Math.min(100.0f, stab));
 	}
 
 	public boolean isLostAge() {
@@ -302,19 +370,19 @@ public record AgeConfig(
 	/**
 	 * Deterministically decides whether this Age's environment presents a rare Major Discovery
 	 * (Forsaken Citadel, Sunken Ziggurat, Sea Bastion, Astral Keep, or Abandoned Scribe's Vault).
-	 * Returns null when the roll doesn't trigger so discoveries feel genuinely earned and unexpected!
+	 * Returns null on pure Uninhabited worlds or when the roll doesn't trigger.
 	 */
 	public DiscoverySite resolveMajorDiscovery() {
-		if (isLostAge()) return null;
+		if (isLostAge() || civilizationEra == CivilizationEra.UNINHABITED) return null;
 
 		Random r = new Random(seed ^ 0x5F3759DF1234ABCDL);
-		// Higher hostility worlds present higher odds of a fortified dungeon (~62% Perilous, ~48% Wild/Nocturnal, ~36% Sanctuary Vault)
 		float chance = switch (hostilityLevel) {
-			case PERILOUS -> 0.62f;
-			case WILD -> 0.50f;
-			case NOCTURNAL -> 0.44f;
-			case SANCTUARY -> 0.36f;
+			case PERILOUS -> 0.65f;
+			case WILD -> 0.54f;
+			case NOCTURNAL -> 0.46f;
+			case SANCTUARY -> 0.38f;
 		};
+		if (civilizationEra == CivilizationEra.POST_CIVILIZATION) chance += 0.18f;
 		if (r.nextFloat() > chance) return null;
 
 		MajorDiscoveryType type;
@@ -356,7 +424,6 @@ public record AgeConfig(
 		int dx = (int) Math.round(Math.cos(bestAngle) * dist);
 		int dz = (int) Math.round(Math.sin(bestAngle) * dist);
 
-		// Match the hidden Lost Age reward book to the dungeon's character (with variety!)
 		LostAgePreset reward = switch (type) {
 			case SCRIBES_VAULT -> r.nextFloat() < 0.55f ? LostAgePreset.EVERBLOOM_SANCTUARY : LostAgePreset.DIAMOND_HOLLOWS;
 			case SEA_BASTION -> r.nextFloat() < 0.65f ? LostAgePreset.SUNKEN_TREASURY : LostAgePreset.randomLost(r);
@@ -378,87 +445,89 @@ public record AgeConfig(
 	}
 
 	/**
-	 * Constructs one of the 5 hand-authored Pre-Defined "Lost Age" blueprints discovered inside ancient vaults!
+	 * Constructs one of the 5 hand-authored Pre-Defined "Pocket Vault" Lost Ages discovered inside ancient vaults!
+	 * Always UNINHABITED and compact SINGLE_ISLAND scale — literal ore/treasure deposits by design!
 	 */
 	public static AgeConfig createLostAge(LostAgePreset preset, long seed) {
 		return switch (preset) {
 			case DIAMOND_HOLLOWS -> new AgeConfig(
 				preset.title, seed,
-				WorldStyle.OVERWORLD, WorldScope.SINGLE_BIOME_PLANET, TerrainRelief.HOLLOW_CAVERNS,
+				WorldStyle.OVERWORLD, WorldScope.SINGLE_ISLAND, TerrainRelief.HOLLOW_CAVERNS,
 				PrimaryBiome.LUMINOUS_GLADE, SubterraneanType.CRYSTAL_HOLLOWS,
 				DayLength.ETERNAL_NIGHT, 1, 3,
 				WeatherType.STARFALL, WeatherType.THICK_FOG, WeatherType.CLEAR,
 				IndigenousType.NONE, DevelopmentTier.TRIBAL, VillageStyle.UNDERGROUND_CAVERN,
 				HostilityLevel.WILD,
-				82, 45, 50, 25, 96,
+				65, 45, 50, 25, 100,
 				"relto:lost_vault", 18000L, 0, 40, 0,
-				LostAgePreset.DIAMOND_HOLLOWS
+				LostAgePreset.DIAMOND_HOLLOWS, CivilizationEra.UNINHABITED, ResourceFocus.DIAMOND_RICH
 			);
 			case GILDED_REACH -> new AgeConfig(
 				preset.title, seed,
-				WorldStyle.OVERWORLD, WorldScope.MULTI_BIOME_PLANET, TerrainRelief.CANYONS_MESAS,
+				WorldStyle.OVERWORLD, WorldScope.SINGLE_ISLAND, TerrainRelief.CANYONS_MESAS,
 				PrimaryBiome.AMBER_CANOPY, SubterraneanType.STANDARD_CAVES,
 				DayLength.ETERNAL_DAY, 3, 2,
 				WeatherType.CLEAR, WeatherType.DUST_ASH, WeatherType.CLEAR,
-				IndigenousType.PIGLINS_HOGLINS, DevelopmentTier.TOWN, VillageStyle.MEDIEVAL_STONE,
+				IndigenousType.NONE, DevelopmentTier.TRIBAL, VillageStyle.MEDIEVAL_STONE,
 				HostilityLevel.WILD,
-				76, 35, 30, 20, 95,
+				62, 35, 30, 20, 100,
 				"relto:lost_vault", 6000L, 0, 80, 0,
-				LostAgePreset.GILDED_REACH
+				LostAgePreset.GILDED_REACH, CivilizationEra.UNINHABITED, ResourceFocus.GOLD_EMERALD
 			);
 			case ASTRAL_FORGE -> new AgeConfig(
 				preset.title, seed,
-				WorldStyle.END, WorldScope.MULTI_BIOME_PLANET, TerrainRelief.FLOATING_ISLES,
+				WorldStyle.END, WorldScope.SINGLE_ISLAND, TerrainRelief.FLOATING_ISLES,
 				PrimaryBiome.VOLCANIC_ASH, SubterraneanType.MAGMA_DEPTHS,
 				DayLength.ETERNAL_DUSK, 2, 4,
 				WeatherType.STARFALL, WeatherType.DUST_ASH, WeatherType.CLEAR,
 				IndigenousType.NONE, DevelopmentTier.TRIBAL, VillageStyle.MEDIEVAL_STONE,
 				HostilityLevel.PERILOUS,
-				58, 60, 72, 40, 95,
+				55, 60, 72, 40, 100,
 				"relto:lost_vault", 12650L, 0, 100, 0,
-				LostAgePreset.ASTRAL_FORGE
+				LostAgePreset.ASTRAL_FORGE, CivilizationEra.UNINHABITED, ResourceFocus.ANCIENT_DEBRIS
 			);
 			case SUNKEN_TREASURY -> new AgeConfig(
 				preset.title, seed,
-				WorldStyle.OVERWORLD, WorldScope.SINGLE_BIOME_PLANET, TerrainRelief.ROLLING_VALLEYS,
+				WorldStyle.OVERWORLD, WorldScope.SINGLE_ISLAND, TerrainRelief.ROLLING_VALLEYS,
 				PrimaryBiome.LUMINOUS_GLADE, SubterraneanType.CRYSTAL_HOLLOWS,
 				DayLength.LONG, 2, 3,
 				WeatherType.CLEAR, WeatherType.RAIN, WeatherType.THICK_FOG,
 				IndigenousType.NONE, DevelopmentTier.TRIBAL, VillageStyle.CLASSIC_VILLAGE,
 				HostilityLevel.WILD,
-				18, 35, 35, 20, 92,
+				22, 35, 35, 20, 100,
 				"relto:lost_vault", 4000L, 0, 64, 0,
-				LostAgePreset.SUNKEN_TREASURY
+				LostAgePreset.SUNKEN_TREASURY, CivilizationEra.UNINHABITED, ResourceFocus.CRYSTAL_LAPIS
 			);
 			case EVERBLOOM_SANCTUARY, NONE -> new AgeConfig(
 				LostAgePreset.EVERBLOOM_SANCTUARY.title, seed,
-				WorldStyle.OVERWORLD, WorldScope.MULTI_BIOME_PLANET, TerrainRelief.ROLLING_VALLEYS,
+				WorldStyle.OVERWORLD, WorldScope.SINGLE_ISLAND, TerrainRelief.ROLLING_VALLEYS,
 				PrimaryBiome.LUSH_FOREST, SubterraneanType.LUSH_OASIS,
 				DayLength.ETERNAL_DUSK, 2, 2,
 				WeatherType.CLEAR, WeatherType.STARFALL, WeatherType.CLEAR,
-				IndigenousType.VILLAGERS, DevelopmentTier.TOWN, VillageStyle.CLASSIC_VILLAGE,
+				IndigenousType.NONE, DevelopmentTier.TRIBAL, VillageStyle.CLASSIC_VILLAGE,
 				HostilityLevel.SANCTUARY,
-				64, 30, 22, 15, 70,
+				58, 30, 22, 15, 85,
 				"relto:lost_vault", 12650L, 0, 72, 0,
-				LostAgePreset.EVERBLOOM_SANCTUARY
+				LostAgePreset.EVERBLOOM_SANCTUARY, CivilizationEra.UNINHABITED, ResourceFocus.TIMBER_HARVEST
 			);
 		};
 	}
 
 	public TribeRelation resolvedTribeRelation() {
-		if (indigenousType == IndigenousType.NONE) return TribeRelation.COOPERATIVE;
+		if (!hasCivilizationStructures()) return TribeRelation.COOPERATIVE;
 		Random r = new Random(seed ^ 0x51A7BEEFL);
-		if (developmentTier == DevelopmentTier.TRIBAL && r.nextFloat() < 0.70f) return TribeRelation.WARRING;
-		if (indigenousType == IndigenousType.PIGLINS_HOGLINS && r.nextFloat() < 0.65f) return TribeRelation.WARRING;
-		return r.nextFloat() < 0.45f ? TribeRelation.WARRING : TribeRelation.COOPERATIVE;
+		float warChance = 0.42f + resourceFocus.unrestBonus;
+		if (developmentTier == DevelopmentTier.TRIBAL) warChance += 0.25f;
+		if (indigenousType == IndigenousType.PIGLINS_HOGLINS) warChance += 0.22f;
+		return r.nextFloat() < Math.min(0.95f, Math.max(0.10f, warChance)) ? TribeRelation.WARRING : TribeRelation.COOPERATIVE;
 	}
 
 	/**
-	 * Deterministically plans 1–2 distinct settlements/tribes around the arrival Dais.
+	 * Deterministically plans 1–2 distinct settlements (Living OR Post-Civilization Ruined) around the arrival Dais.
 	 */
 	public List<TribeInfo> resolveTribes() {
 		List<TribeInfo> result = new ArrayList<>();
-		if (indigenousType == IndigenousType.NONE) return result;
+		if (!hasCivilizationStructures()) return result;
 
 		Random r = new Random(seed ^ 0x7A1B3C4DL);
 		VillageStyle vStyle = resolvedVillageStyle();
@@ -475,14 +544,10 @@ public record AgeConfig(
 
 		for (int i = 0; i < tribeCount; i++) {
 			TribeEmblem emblem = emblems[i == 0 ? e1 : e2];
-			TribeDisposition disp;
-			if (indigenousType == IndigenousType.PIGLINS_HOGLINS) {
-				disp = (r.nextFloat() < 0.72f) ? TribeDisposition.TERRITORIAL_HOSTILE : TribeDisposition.WARY_AFRAID;
-			} else {
-				disp = (r.nextFloat() < 0.30f) ? TribeDisposition.TERRITORIAL_HOSTILE : TribeDisposition.WARY_AFRAID;
-			}
-			// Place primary settlement ~72 blocks from (0, 0) Dais, secondary ~145 blocks opposite
-			double angle = (i == 0) ? (r.nextDouble() * Math.PI * 2.0) : (r.nextDouble() * Math.PI * 2.0);
+			float hostileOdds = (indigenousType == IndigenousType.PIGLINS_HOGLINS ? 0.68f : 0.25f) + resourceFocus.unrestBonus;
+			TribeDisposition disp = (r.nextFloat() < Math.max(0.08f, Math.min(0.92f, hostileOdds)))
+				? TribeDisposition.TERRITORIAL_HOSTILE : TribeDisposition.WARY_AFRAID;
+			double angle = r.nextDouble() * Math.PI * 2.0;
 			if (i == 1 && !result.isEmpty()) {
 				angle = Math.atan2(result.get(0).centerZ(), result.get(0).centerX()) + Math.PI * (0.85 + r.nextDouble() * 0.3);
 			}
@@ -496,8 +561,8 @@ public record AgeConfig(
 	}
 
 	public static String generateAutoName(long seed, PrimaryBiome biome) {
-		String[] p1 = {"Vel", "Kor", "Sel", "Tal", "Riv", "Aet", "Ben", "Och", "Dar", "Lyr", "Mir", "Zel"};
-		String[] p2 = {"ora", "en", "is", "ar", "eth", "um", "ia", "an", "os", "in", "ul", "ae"};
+		String[] p1 = {"Vel", "Kor", "Sel", "Tal", "Riv", "Aet", "Ben", "Och", "Dar", "Lyr", "Mir", "Zel", "Kad", "Tel"};
+		String[] p2 = {"ora", "en", "is", "ar", "eth", "um", "ia", "an", "os", "in", "ul", "ae", "ish", "ahn"};
 		Random r = new Random(seed ^ 0x1337C0DEL);
 		return p1[r.nextInt(p1.length)] + p2[r.nextInt(p2.length)] + " (" + biome.displayName + ")";
 	}

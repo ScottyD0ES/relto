@@ -181,6 +181,20 @@ public final class AgePalette {
 				Blocks.CRIMSON_STEM, Blocks.PEARLESCENT_FROGLIGHT, Blocks.CRIMSON_STEM, Blocks.CRIMSON_PLANKS, Blocks.CRIMSON_FENCE,
 				Blocks.CRIMSON_DOOR, Blocks.CRIMSON_STAIRS,
 				Blocks.CHERRY_LEAVES, Blocks.PEARLESCENT_FROGLIGHT, Blocks.STAINED_GLASS.pink());
+
+			case KADISH_TITANWOOD -> new BlockPalette(
+				Blocks.TUFF, Blocks.DEEPSLATE, Blocks.MOSS_BLOCK, Blocks.MOSSY_COBBLESTONE, fluid,
+				Blocks.TUFF_BRICKS, Blocks.POLISHED_TUFF, Blocks.TUFF_BRICK_SLAB, Blocks.TUFF_BRICK_STAIRS, Blocks.TUFF_BRICK_WALL,
+				Blocks.CHISELED_TUFF_BRICKS, Blocks.COPPER_BLOCK.waxed().unaffected(), Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_PLANKS, Blocks.DARK_OAK_FENCE,
+				Blocks.DARK_OAK_DOOR, Blocks.DARK_OAK_STAIRS,
+				Blocks.DARK_OAK_LEAVES, Blocks.LANTERN, Blocks.STAINED_GLASS.purple());
+
+			case TELEDAHN_LAGOON -> new BlockPalette(
+				Blocks.TUFF, Blocks.DEEPSLATE, Blocks.MUD, Blocks.MOSS_BLOCK, fluid,
+				Blocks.TUFF_BRICKS, Blocks.POLISHED_TUFF, Blocks.TUFF_BRICK_SLAB, Blocks.TUFF_BRICK_STAIRS, Blocks.TUFF_BRICK_WALL,
+				Blocks.STRIPPED_OAK_LOG, Blocks.COPPER_BLOCK.waxed().weathered(), Blocks.OAK_LOG, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_FENCE,
+				Blocks.SPRUCE_DOOR, Blocks.SPRUCE_STAIRS,
+				Blocks.OAK_LEAVES, Blocks.SOUL_LANTERN, Blocks.STAINED_GLASS.cyan());
 		};
 	}
 
@@ -243,6 +257,20 @@ public final class AgePalette {
 				grass = 0x8F4062; foliage = 0xB8567E; water = 0xC46A94;
 				sun = 0xFFE6F2; moon = 0xFAD8EC;
 				fogStart = 0.05f; fogEnd = 0.38f;
+			}
+			case KADISH_TITANWOOD -> {
+				// Uru's Kadish Tolesa: soft mystical lavender-violet haze between skyscraper-tall ancient trunks!
+				sky = 0x5B4A86; horizon = 0xA28EC4; fog = 0x806EA8;
+				grass = 0x5C7A4E; foliage = 0x4E6A44; water = 0x4D427E;
+				sun = 0xFFE4B4; moon = 0xEADCF8;
+				fogStart = 0.06f; fogEnd = 0.44f;
+			}
+			case TELEDAHN_LAGOON -> {
+				// Uru's Teledahn: moody dusk blue-steel sky fading into golden-ochre mist over giant toadstool lagoon!
+				sky = 0x5C759E; horizon = 0xB8A06C; fog = 0x9B8D62;
+				grass = 0x7A783C; foliage = 0x6B6D38; water = 0x786A3C;
+				sun = 0xFFE2A0; moon = 0xDCE6F8;
+				fogStart = 0.09f; fogEnd = 0.50f;
 			}
 			case HIGHLAND_PEAKS -> {
 				sky = 0x6C9BF0; horizon = 0xC8DCFA; fog = 0xB8D0F2;

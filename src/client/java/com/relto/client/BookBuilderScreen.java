@@ -38,6 +38,8 @@ public final class BookBuilderScreen extends Screen {
 	private DevelopmentTier devTier = DevelopmentTier.TOWN;
 	private VillageStyle villageStyle = VillageStyle.AUTO;
 	private HostilityLevel hostility = HostilityLevel.NOCTURNAL;
+	private CivilizationEra civilizationEra = CivilizationEra.FRONTIER;
+	private ResourceFocus resourceFocus = ResourceFocus.AUTO;
 
 	// 5 Right-Page Sliders (0..100)
 	private int landWater = 55;
@@ -82,7 +84,7 @@ public final class BookBuilderScreen extends Screen {
 			indigenous, devTier, villageStyle, hostility,
 			landWater, landscapeDrift, cosmosDrift, climateDrift, resources,
 			ctx.writingRealm(), ctx.writingTimeOfDay(), ctx.writingX(), ctx.writingY(), ctx.writingZ(),
-			LostAgePreset.NONE
+			LostAgePreset.NONE, civilizationEra, resourceFocus
 		);
 	}
 
@@ -107,7 +109,7 @@ public final class BookBuilderScreen extends Screen {
 		).bounds(lx, top + 24, (lw / 2) - 2, 18).build());
 
 		addRenderableWidget(Button.builder(
-			Component.literal(leftTab == 1 ? "§e▶ Sky & Tribes" : "Sky & Tribes"),
+			Component.literal(leftTab == 1 ? "§e▶ Sky & Society" : "Sky & Society"),
 			b -> { leftTab = 1; init(); }
 		).bounds(lx + (lw / 2) + 2, top + 24, (lw / 2) - 2, 18).build());
 
@@ -172,18 +174,25 @@ public final class BookBuilderScreen extends Screen {
 			}).bounds(lx + (wThird + 2) * 2, rowY, lw - (wThird + 2) * 2, 20).build());
 			rowY += rowStep;
 
-			addRenderableWidget(Button.builder(Component.literal("People: " + indigenous.displayName), b -> {
+			addRenderableWidget(Button.builder(Component.literal("Era: " + shortEra(civilizationEra)), b -> {
+				civilizationEra = CivilizationEra.byOrdinal(civilizationEra.ordinal() + 1); init();
+			}).bounds(lx, rowY, (lw / 2) - 2, 20).build());
+			addRenderableWidget(Button.builder(Component.literal("Folk: " + shortFolk(indigenous)), b -> {
 				indigenous = IndigenousType.byOrdinal(indigenous.ordinal() + 1); init();
-			}).bounds(lx, rowY, lw, 20).build());
+			}).bounds(lx + (lw / 2) + 2, rowY, (lw / 2) - 2, 20).build());
 			rowY += rowStep;
 
-			addRenderableWidget(Button.builder(Component.literal("Tier: " + devTier.displayName), b -> {
+			addRenderableWidget(Button.builder(Component.literal("Tier: " + shortTier(devTier)), b -> {
 				devTier = DevelopmentTier.byOrdinal(devTier.ordinal() + 1); init();
-			}).bounds(lx, rowY, lw, 20).build());
+			}).bounds(lx, rowY, (lw / 2) - 2, 20).build());
+			addRenderableWidget(Button.builder(Component.literal("Arch: " + shortStyle(villageStyle)), b -> {
+				villageStyle = VillageStyle.byOrdinal(villageStyle.ordinal() + 1); init();
+			}).bounds(lx + (lw / 2) + 2, rowY, (lw / 2) - 2, 20).build());
 			rowY += rowStep;
 
-			addRenderableWidget(Button.builder(Component.literal("Town Style: " + villageStyle.displayName), b -> {
-				villageStyle = VillageStyle.byOrdinal(villageStyle.ordinal() + 1); init();
+			String focusColor = (resourceFocus.stabilityPenalty >= 25.0f) ? "§c" : (resourceFocus == ResourceFocus.TIMBER_HARVEST ? "§a" : "§f");
+			addRenderableWidget(Button.builder(Component.literal("Focus: " + focusColor + resourceFocus.displayName), b -> {
+				resourceFocus = ResourceFocus.byOrdinal(resourceFocus.ordinal() + 1); init();
 			}).bounds(lx, rowY, lw, 20).build());
 		}
 
@@ -200,9 +209,9 @@ public final class BookBuilderScreen extends Screen {
 		// Bottom Action Row: Quick Preset + Surprise Me + Write Descriptive Book!
 		int btnY = top + bookH - 28;
 		addRenderableWidget(Button.builder(Component.literal("§bPreset: " + PRESET_NAMES[presetIdx]), b -> applyNextPreset())
-			.bounds(lx, btnY, (lw / 2) + 8, 20).build());
+			.bounds(lx, btnY, (lw / 2) + 12, 20).build());
 		addRenderableWidget(Button.builder(Component.literal("Random"), b -> randomize())
-			.bounds(lx + (lw / 2) + 10, btnY, lw - ((lw / 2) + 10), 20).build());
+			.bounds(lx + (lw / 2) + 14, btnY, lw - ((lw / 2) + 14), 20).build());
 
 		addRenderableWidget(Button.builder(Component.literal("§6Write Descriptive Book"), b -> {
 			ClientPlayNetworking.send(new ReltoNetworking.CreateAgePayload(ctx.mainHand(), buildCurrentConfig()));
@@ -210,9 +219,47 @@ public final class BookBuilderScreen extends Screen {
 		}).bounds(rx, btnY, rw, 20).build());
 	}
 
+	private static String shortEra(CivilizationEra e) {
+		return switch (e) {
+			case LIVING_SOCIETY -> "Living";
+			case POST_CIVILIZATION -> "Ruined";
+			case FRONTIER -> "Frontier";
+			case UNINHABITED -> "Wild";
+		};
+	}
+
+	private static String shortFolk(IndigenousType t) {
+		return switch (t) {
+			case VILLAGERS -> "Villagers";
+			case PIGLINS_HOGLINS -> "Piglins";
+			case NONE -> "None";
+		};
+	}
+
+	private static String shortTier(DevelopmentTier d) {
+		return switch (d) {
+			case TRIBAL -> "Tribal";
+			case TOWN -> "Town";
+			case INDUSTRIAL_CITY -> "City";
+		};
+	}
+
+	private static String shortStyle(VillageStyle s) {
+		return switch (s) {
+			case AUTO -> "Auto";
+			case PRIMITIVE_SHANTY -> "Shanty";
+			case CLASSIC_VILLAGE -> "Classic";
+			case MEDIEVAL_STONE -> "Medieval";
+			case MOUNTAIN_CUT -> "Cliff";
+			case TREE_FORT -> "Tree-Fort";
+			case UNDERGROUND_CAVERN -> "Cavern";
+			case DNI_MONOLITHIC -> "D'ni";
+		};
+	}
+
 	private static final String[] PRESET_NAMES = {
-		"Custom", "Crimson Spires", "Spiral-Fen", "Rose Chasm", "Violet Forest",
-		"Red Badlands", "Flat Meadow", "Ocean Isles", "Sky Isles", "Dark Citadel", "Desert Oasis"
+		"Custom", "Kadish Titan", "Teledahn", "D'ni Monolith", "Ruined Mine", "Island Harbor",
+		"Crimson Spires", "Spiral-Fen", "Rose Chasm", "Violet Forest", "Red Badlands", "Flat Meadow", "Sky Isles"
 	};
 	private int presetIdx = 0;
 
@@ -220,95 +267,125 @@ public final class BookBuilderScreen extends Screen {
 		presetIdx = (presetIdx + 1) % PRESET_NAMES.length;
 		seedSalt = new Random().nextLong();
 		switch (presetIdx) {
-			case 1 -> { // Crimson Spire Highlands (Photo 4!)
+			case 1 -> { // URU Kadish Titanwood (Gigantic Trees + D'ni Monoliths!)
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
-				terrainRelief = TerrainRelief.MOUNTAIN_SPIRES; primaryBiome = PrimaryBiome.CRIMSON_SPIRES;
-				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.ETERNAL_DAY;
-				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
-				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.MEDIEVAL_STONE;
-				landWater = 76; landscapeDrift = 55; cosmosDrift = 30; climateDrift = 25; resources = 60;
-				w1 = WeatherType.CLEAR; w2 = WeatherType.RAIN; w3 = WeatherType.THICK_FOG;
-			}
-			case 2 -> { // Bioluminescent Spiral-Fen (Photo 5!)
-				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
-				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.SPIRAL_FEN;
-				subterranean = SubterraneanType.CRYSTAL_HOLLOWS; dayLength = DayLength.ETERNAL_NIGHT;
-				hostility = HostilityLevel.SANCTUARY; indigenous = IndigenousType.VILLAGERS;
-				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.PRIMITIVE_SHANTY;
-				landWater = 62; landscapeDrift = 70; cosmosDrift = 80; climateDrift = 65; resources = 65;
-				w1 = WeatherType.THICK_FOG; w2 = WeatherType.STARFALL; w3 = WeatherType.RAIN;
-			}
-			case 3 -> { // Rose-Mist Coral Chasm (Photo 6!)
-				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
-				terrainRelief = TerrainRelief.CANYONS_MESAS; primaryBiome = PrimaryBiome.ROSE_CHASM;
+				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.KADISH_TITANWOOD;
 				subterranean = SubterraneanType.CRYSTAL_HOLLOWS; dayLength = DayLength.ETERNAL_DUSK;
-				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
-				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.MOUNTAIN_CUT;
-				landWater = 84; landscapeDrift = 75; cosmosDrift = 70; climateDrift = 60; resources = 55;
+				hostility = HostilityLevel.NOCTURNAL; indigenous = IndigenousType.VILLAGERS;
+				civilizationEra = CivilizationEra.FRONTIER; resourceFocus = ResourceFocus.CRYSTAL_LAPIS;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.DNI_MONOLITHIC;
+				landWater = 78; landscapeDrift = 55; cosmosDrift = 60; climateDrift = 40; resources = 65;
 				w1 = WeatherType.THICK_FOG; w2 = WeatherType.CLEAR; w3 = WeatherType.STARFALL;
 			}
-			case 4 -> { // Violet Mega-Canopy Rainforest (Photo 3!)
+			case 2 -> { // URU Teledahn Fungal Lagoon (Colossal Speckled Toadstools + Cyan Catwalks!)
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
-				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.VIOLET_CANOPY;
-				subterranean = SubterraneanType.LUSH_OASIS; dayLength = DayLength.LONG;
-				hostility = HostilityLevel.NOCTURNAL; indigenous = IndigenousType.VILLAGERS;
-				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.TREE_FORT;
-				landWater = 70; landscapeDrift = 60; cosmosDrift = 55; climateDrift = 55; resources = 65;
+				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.TELEDAHN_LAGOON;
+				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.ETERNAL_DUSK;
+				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
+				civilizationEra = CivilizationEra.POST_CIVILIZATION; resourceFocus = ResourceFocus.AUTO;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.DNI_MONOLITHIC;
+				landWater = 32; landscapeDrift = 60; cosmosDrift = 50; climateDrift = 45; resources = 65;
 				w1 = WeatherType.THICK_FOG; w2 = WeatherType.RAIN; w3 = WeatherType.CLEAR;
 			}
-			case 5 -> { // Red Badlands & Benthusi Monoliths (Photos 1 & 2!)
+			case 3 -> { // D'ni Monolithic Society (Brutalist Slit-Towers + Courtyards!)
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
-				terrainRelief = TerrainRelief.CANYONS_MESAS; primaryBiome = PrimaryBiome.RED_WASTELAND;
-				subterranean = SubterraneanType.LUSH_OASIS; dayLength = DayLength.LONG;
+				terrainRelief = TerrainRelief.MOUNTAIN_SPIRES; primaryBiome = PrimaryBiome.HIGHLAND_PEAKS;
+				subterranean = SubterraneanType.CRYSTAL_HOLLOWS; dayLength = DayLength.LONG;
+				hostility = HostilityLevel.NOCTURNAL; indigenous = IndigenousType.VILLAGERS;
+				civilizationEra = CivilizationEra.LIVING_SOCIETY; resourceFocus = ResourceFocus.CRYSTAL_LAPIS;
+				devTier = DevelopmentTier.INDUSTRIAL_CITY; villageStyle = VillageStyle.DNI_MONOLITHIC;
+				landWater = 68; landscapeDrift = 40; cosmosDrift = 45; climateDrift = 25; resources = 72;
+				w1 = WeatherType.CLEAR; w2 = WeatherType.THICK_FOG; w3 = WeatherType.RAIN;
+			}
+			case 4 -> { // Post-Civ Ruined Diamond Colony (Riven Over-Mined Collapse Story!)
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.CANYONS_MESAS; primaryBiome = PrimaryBiome.STONY_BARRENS;
+				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.ETERNAL_DUSK;
 				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
-				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.UNDERGROUND_CAVERN;
-				landWater = 92; landscapeDrift = 68; cosmosDrift = 60; climateDrift = 55; resources = 50;
-				w1 = WeatherType.DUST_ASH; w2 = WeatherType.CLEAR; w3 = WeatherType.THICK_FOG;
+				civilizationEra = CivilizationEra.POST_CIVILIZATION; resourceFocus = ResourceFocus.DIAMOND_RICH;
+				devTier = DevelopmentTier.INDUSTRIAL_CITY; villageStyle = VillageStyle.MEDIEVAL_STONE;
+				landWater = 76; landscapeDrift = 50; cosmosDrift = 55; climateDrift = 40; resources = 82;
+				w1 = WeatherType.THICK_FOG; w2 = WeatherType.DUST_ASH; w3 = WeatherType.THUNDERSTORM;
 			}
-			case 6 -> { // Flat Meadow Builder
-				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
-				terrainRelief = TerrainRelief.FLAT_EXPANSE; primaryBiome = PrimaryBiome.OPEN_MEADOW;
-				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.ETERNAL_DAY;
-				hostility = HostilityLevel.SANCTUARY; indigenous = IndigenousType.VILLAGERS;
-				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.CLASSIC_VILLAGE;
-				landWater = 78; landscapeDrift = 15; cosmosDrift = 15; climateDrift = 10; resources = 60;
-				w1 = WeatherType.CLEAR; w2 = WeatherType.RAIN; w3 = WeatherType.CLEAR;
-			}
-			case 7 -> { // Ocean Archipelago
+			case 5 -> { // Seafaring Island Harbor (Arched Bridges, Boathouses, Boats & Lighthouse!)
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
 				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.LUSH_FOREST;
 				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.NORMAL;
 				hostility = HostilityLevel.NOCTURNAL; indigenous = IndigenousType.VILLAGERS;
-				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.TREE_FORT;
-				landWater = 16; landscapeDrift = 30; cosmosDrift = 25; climateDrift = 25; resources = 55;
-				w1 = WeatherType.RAIN; w2 = WeatherType.CLEAR; w3 = WeatherType.THUNDERSTORM;
+				civilizationEra = CivilizationEra.LIVING_SOCIETY; resourceFocus = ResourceFocus.AUTO;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.CLASSIC_VILLAGE;
+				landWater = 26; landscapeDrift = 25; cosmosDrift = 20; climateDrift = 20; resources = 65;
+				w1 = WeatherType.CLEAR; w2 = WeatherType.RAIN; w3 = WeatherType.THUNDERSTORM;
 			}
-			case 8 -> { // Floating Sky-Isles
+			case 6 -> { // Crimson Spire Highlands
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.MOUNTAIN_SPIRES; primaryBiome = PrimaryBiome.CRIMSON_SPIRES;
+				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.ETERNAL_DAY;
+				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
+				civilizationEra = CivilizationEra.FRONTIER; resourceFocus = ResourceFocus.IRON_COAL;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.MEDIEVAL_STONE;
+				landWater = 76; landscapeDrift = 55; cosmosDrift = 30; climateDrift = 25; resources = 60;
+				w1 = WeatherType.CLEAR; w2 = WeatherType.RAIN; w3 = WeatherType.THICK_FOG;
+			}
+			case 7 -> { // Bioluminescent Spiral-Fen
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.SPIRAL_FEN;
+				subterranean = SubterraneanType.CRYSTAL_HOLLOWS; dayLength = DayLength.ETERNAL_NIGHT;
+				hostility = HostilityLevel.SANCTUARY; indigenous = IndigenousType.VILLAGERS;
+				civilizationEra = CivilizationEra.FRONTIER; resourceFocus = ResourceFocus.CRYSTAL_LAPIS;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.DNI_MONOLITHIC;
+				landWater = 62; landscapeDrift = 70; cosmosDrift = 80; climateDrift = 65; resources = 65;
+				w1 = WeatherType.THICK_FOG; w2 = WeatherType.STARFALL; w3 = WeatherType.RAIN;
+			}
+			case 8 -> { // Rose-Mist Coral Chasm
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.CANYONS_MESAS; primaryBiome = PrimaryBiome.ROSE_CHASM;
+				subterranean = SubterraneanType.CRYSTAL_HOLLOWS; dayLength = DayLength.ETERNAL_DUSK;
+				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
+				civilizationEra = CivilizationEra.FRONTIER; resourceFocus = ResourceFocus.CRYSTAL_LAPIS;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.DNI_MONOLITHIC;
+				landWater = 84; landscapeDrift = 75; cosmosDrift = 70; climateDrift = 60; resources = 55;
+				w1 = WeatherType.THICK_FOG; w2 = WeatherType.CLEAR; w3 = WeatherType.STARFALL;
+			}
+			case 9 -> { // Violet Mega-Canopy Rainforest
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.VIOLET_CANOPY;
+				subterranean = SubterraneanType.LUSH_OASIS; dayLength = DayLength.LONG;
+				hostility = HostilityLevel.NOCTURNAL; indigenous = IndigenousType.VILLAGERS;
+				civilizationEra = CivilizationEra.LIVING_SOCIETY; resourceFocus = ResourceFocus.TIMBER_HARVEST;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.TREE_FORT;
+				landWater = 70; landscapeDrift = 60; cosmosDrift = 55; climateDrift = 55; resources = 65;
+				w1 = WeatherType.THICK_FOG; w2 = WeatherType.RAIN; w3 = WeatherType.CLEAR;
+			}
+			case 10 -> { // Red Badlands & Benthusi Monoliths
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.CANYONS_MESAS; primaryBiome = PrimaryBiome.RED_WASTELAND;
+				subterranean = SubterraneanType.LUSH_OASIS; dayLength = DayLength.LONG;
+				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
+				civilizationEra = CivilizationEra.FRONTIER; resourceFocus = ResourceFocus.GOLD_EMERALD;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.UNDERGROUND_CAVERN;
+				landWater = 92; landscapeDrift = 68; cosmosDrift = 60; climateDrift = 55; resources = 60;
+				w1 = WeatherType.DUST_ASH; w2 = WeatherType.CLEAR; w3 = WeatherType.THICK_FOG;
+			}
+			case 11 -> { // Flat Meadow Builder
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.FLAT_EXPANSE; primaryBiome = PrimaryBiome.OPEN_MEADOW;
+				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.ETERNAL_DAY;
+				hostility = HostilityLevel.SANCTUARY; indigenous = IndigenousType.VILLAGERS;
+				civilizationEra = CivilizationEra.LIVING_SOCIETY; resourceFocus = ResourceFocus.TIMBER_HARVEST;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.CLASSIC_VILLAGE;
+				landWater = 78; landscapeDrift = 15; cosmosDrift = 15; climateDrift = 10; resources = 60;
+				w1 = WeatherType.CLEAR; w2 = WeatherType.RAIN; w3 = WeatherType.CLEAR;
+			}
+			case 12 -> { // Floating Sky-Isles
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
 				terrainRelief = TerrainRelief.FLOATING_ISLES; primaryBiome = PrimaryBiome.LUMINOUS_GLADE;
 				subterranean = SubterraneanType.CRYSTAL_HOLLOWS; dayLength = DayLength.ETERNAL_DUSK;
 				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
-				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.CLASSIC_VILLAGE;
+				civilizationEra = CivilizationEra.FRONTIER; resourceFocus = ResourceFocus.CRYSTAL_LAPIS;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.DNI_MONOLITHIC;
 				landWater = 58; landscapeDrift = 50; cosmosDrift = 70; climateDrift = 35; resources = 65;
 				w1 = WeatherType.STARFALL; w2 = WeatherType.CLEAR; w3 = WeatherType.THICK_FOG;
-			}
-			case 9 -> { // Dark Medieval Citadel Frontier
-				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
-				terrainRelief = TerrainRelief.MOUNTAIN_SPIRES; primaryBiome = PrimaryBiome.HIGHLAND_PEAKS;
-				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.NORMAL;
-				hostility = HostilityLevel.PERILOUS; indigenous = IndigenousType.VILLAGERS;
-				devTier = DevelopmentTier.INDUSTRIAL_CITY; villageStyle = VillageStyle.MEDIEVAL_STONE;
-				landWater = 70; landscapeDrift = 35; cosmosDrift = 40; climateDrift = 30; resources = 70;
-				w1 = WeatherType.THICK_FOG; w2 = WeatherType.RAIN; w3 = WeatherType.THUNDERSTORM;
-			}
-			case 10 -> { // Golden Desert Oasis
-				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
-				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.GOLDEN_DESERT;
-				subterranean = SubterraneanType.LUSH_OASIS; dayLength = DayLength.ETERNAL_DAY;
-				hostility = HostilityLevel.NOCTURNAL; indigenous = IndigenousType.VILLAGERS;
-				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.AUTO;
-				landWater = 84; landscapeDrift = 20; cosmosDrift = 20; climateDrift = 15; resources = 55;
-				w1 = WeatherType.CLEAR; w2 = WeatherType.DUST_ASH; w3 = WeatherType.CLEAR;
 			}
 			default -> {}
 		}
@@ -327,7 +404,10 @@ public final class BookBuilderScreen extends Screen {
 		w1 = WeatherType.byOrdinal(r.nextInt(WeatherType.values().length));
 		w2 = WeatherType.byOrdinal(r.nextInt(WeatherType.values().length));
 		indigenous = IndigenousType.byOrdinal(r.nextInt(IndigenousType.values().length));
+		civilizationEra = CivilizationEra.byOrdinal(r.nextInt(CivilizationEra.values().length));
+		resourceFocus = ResourceFocus.byOrdinal(r.nextInt(ResourceFocus.values().length));
 		devTier = DevelopmentTier.byOrdinal(r.nextInt(DevelopmentTier.values().length));
+		villageStyle = VillageStyle.AUTO;
 		landWater = 15 + r.nextInt(80);
 		landscapeDrift = r.nextInt(101);
 		cosmosDrift = r.nextInt(101);

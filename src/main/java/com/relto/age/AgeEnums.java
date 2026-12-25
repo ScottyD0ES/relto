@@ -72,7 +72,9 @@ public final class AgeEnums {
 		STONY_BARRENS("Stony Barrens (Rock)", ClimateFamily.TEMPERATE, true),
 		CRIMSON_SPIRES("Crimson Spire Highlands", ClimateFamily.TEMPERATE, false),
 		SPIRAL_FEN("Bioluminescent Spiral-Fen", ClimateFamily.EXOTIC_MIST, false),
-		ROSE_CHASM("Rose-Mist Coral Chasm", ClimateFamily.EXOTIC_MIST, false);
+		ROSE_CHASM("Rose-Mist Coral Chasm", ClimateFamily.EXOTIC_MIST, false),
+		KADISH_TITANWOOD("Kadish Titanwood", ClimateFamily.EXOTIC_MIST, false),
+		TELEDAHN_LAGOON("Teledahn Fungal Lagoon", ClimateFamily.EXOTIC_MIST, false);
 
 		public final String displayName;
 		public final ClimateFamily climate;
@@ -181,7 +183,8 @@ public final class AgeEnums {
 		MEDIEVAL_STONE("Medieval Stone"),
 		MOUNTAIN_CUT("Mountain-Cut Cliffs"),
 		TREE_FORT("Tree-Fort Canopy"),
-		UNDERGROUND_CAVERN("Underground Cavern");
+		UNDERGROUND_CAVERN("Underground Cavern"),
+		DNI_MONOLITHIC("D'ni Monolithic");
 
 		public final String displayName;
 		VillageStyle(String displayName) { this.displayName = displayName; }
@@ -374,5 +377,60 @@ public final class AgeEnums {
 			ReltoPageType[] v = values();
 			return v[r.nextInt(v.length)];
 		}
+	}
+
+	/**
+	 * World history / state of civilization across the Age.
+	 */
+	public enum CivilizationEra {
+		LIVING_SOCIETY("Living Society"),
+		POST_CIVILIZATION("Post-Civ (Ruined)"),
+		FRONTIER("Frontier (+Old Ruins)"),
+		UNINHABITED("Uninhabited (Wild)");
+
+		public final String displayName;
+		CivilizationEra(String displayName) { this.displayName = displayName; }
+
+		public static CivilizationEra byOrdinal(int idx) {
+			CivilizationEra[] v = values();
+			return v[Math.floorMod(idx, v.length)];
+		}
+	}
+
+	/**
+	 * Optional specialized resource richness — rare forced deposits boost real Minecraft veins
+	 * AND drive Riven-style ecological instability & societal unrest!
+	 */
+	public enum ResourceFocus {
+		AUTO("Auto (Natural)", 0.0f, 0.0f),
+		TIMBER_HARVEST("Timber & Harvest", -8.0f, -0.15f),
+		IRON_COAL("Iron & Coal", 10.0f, 0.08f),
+		CRYSTAL_LAPIS("Crystal & Lapis", 15.0f, 0.14f),
+		GOLD_EMERALD("Gold & Emerald", 25.0f, 0.30f),
+		DIAMOND_RICH("Diamond-Rich", 36.0f, 0.48f),
+		ANCIENT_DEBRIS("Ancient Debris", 42.0f, 0.55f);
+
+		public final String displayName;
+		public final float stabilityPenalty;
+		public final float unrestBonus;
+
+		ResourceFocus(String displayName, float stabilityPenalty, float unrestBonus) {
+			this.displayName = displayName;
+			this.stabilityPenalty = stabilityPenalty;
+			this.unrestBonus = unrestBonus;
+		}
+
+		public static ResourceFocus byOrdinal(int idx) {
+			ResourceFocus[] v = values();
+			return v[Math.floorMod(idx, v.length)];
+		}
+	}
+
+	public enum IndustryType {
+		MINEHEAD,
+		LUMBER_MILL,
+		CRYSTAL_QUARRY,
+		HARBOR_FISHERY,
+		WINDMILL_GRANARY
 	}
 }

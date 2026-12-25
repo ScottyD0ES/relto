@@ -73,6 +73,10 @@ public final class CollapseEngine {
 		CollapseStage after = age.getCollapseStage();
 		ReltoSavedData.get(level.getServer()).setDirty();
 
+		if (drain >= 0.9f && age.getConfig().hasLivingInhabitants()) {
+			TribeManager.onStripMineUnrest(level, age, player, pos);
+		}
+
 		if (after != before) {
 			announceStageShift(level, age, after);
 		}

@@ -71,6 +71,8 @@ public final class BookDataHelper {
 			case CRIMSON_SPIRES -> Relto.id("descriptive_book_crimson_spires");
 			case SPIRAL_FEN -> Relto.id("descriptive_book_spiral_fen");
 			case ROSE_CHASM -> Relto.id("descriptive_book_rose_chasm");
+			case KADISH_TITANWOOD -> Relto.id("descriptive_book_kadish");
+			case TELEDAHN_LAGOON -> Relto.id("descriptive_book_teledahn");
 		};
 	}
 

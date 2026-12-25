@@ -138,14 +138,21 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			} else if (config.primaryBiome() == PrimaryBiome.SPIRAL_FEN) {
 				// Soft undulating misty bioluminescent basins with dark mossy knolls!
 				h = SEA_LEVEL + 5.0 + landBias * 0.35 + cont * 12.0 + hills * 6.0;
+			} else if (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD) {
+				// Gentle ancient mossy cathedral forest floor so 60-block titanic trunks & D'ni arches shine!
+				h = SEA_LEVEL + 8.0 + landBias * 0.25 + cont * 9.0 + hills * 4.5;
+			} else if (config.primaryBiome() == PrimaryBiome.TELEDAHN_LAGOON) {
+				// Moody shallow golden lagoon with mossy islets & giant toadstool flats (Uru photo-1!)
+				h = SEA_LEVEL - 1.0 + landBias * 0.22 + cont * 8.5 + hills * 3.5;
 			}
 		}
 
-		// Singular Island radial falloff (classic Myst Island surrounded by infinite ocean/lava/sky!)
+		// Singular Island radial falloff (compact ~92-block Pocket Vault for Lost Ages; grand Myst Island otherwise!)
 		if (config.worldScope() == WorldScope.SINGLE_ISLAND) {
 			double dist = Math.hypot(x, z);
-			double islandR = 190.0 + (config.landWaterRatio() * 0.75)
-				+ continentNoise.noise2(Math.atan2(z, x) * 2.0, 1.5) * 24.0;
+			double islandR = config.isLostAge()
+				? (90.0 + continentNoise.noise2(Math.atan2(z, x) * 2.0, 1.5) * 14.0)
+				: (190.0 + (config.landWaterRatio() * 0.75) + continentNoise.noise2(Math.atan2(z, x) * 2.0, 1.5) * 24.0);
 			if (dist > islandR * 0.65) {
 				double t = Math.min(1.0, (dist - islandR * 0.65) / (islandR * 0.45));
 				double drop = t * t * 56.0;
@@ -294,6 +301,23 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				case 2 -> Blocks.TERRACOTTA.defaultBlockState();
 				default -> Blocks.RED_NETHER_BRICKS.defaultBlockState();
 			};
+		}
+
+		if (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD) {
+			// Ancient mossy stone & root-threaded forest floor (Uru photo-7!)
+			double n = detailNoise.fbm2(x * 0.055, z * 0.055, 2);
+			if (n > 0.34) return Blocks.MOSSY_COBBLESTONE.defaultBlockState();
+			if (n < -0.32) return Blocks.PODZOL.defaultBlockState();
+			if (n > 0.12) return Blocks.ROOTED_DIRT.defaultBlockState();
+			return Blocks.MOSS_BLOCK.defaultBlockState();
+		}
+
+		if (config.primaryBiome() == PrimaryBiome.TELEDAHN_LAGOON) {
+			double n = detailNoise.fbm2(x * 0.05, z * 0.05, 2);
+			if (topY <= SEA_LEVEL) return n > 0.15 ? Blocks.CLAY.defaultBlockState() : Blocks.MUD.defaultBlockState();
+			if (n > 0.25) return Blocks.MOSS_BLOCK.defaultBlockState();
+			if (n < -0.25) return Blocks.PODZOL.defaultBlockState();
+			return Blocks.MUD.defaultBlockState();
 		}
 
 		if (config.primaryBiome() == PrimaryBiome.RED_WASTELAND) {
@@ -519,11 +543,17 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		int minZ = cp.getMinBlockZ();
 		Random rand = new Random(config.seed() ^ (cp.x() * 341873128712L + cp.z() * 132897987541L));
 		int veins = switch (config.lostAgePreset()) {
-			case DIAMOND_HOLLOWS -> 38;
-			case GILDED_REACH -> 32;
-			case ASTRAL_FORGE -> 28;
-			case SUNKEN_TREASURY -> 26;
-			default -> 4 + (config.resourceAbundance() / 6); // 4..20 veins per chunk!
+			case DIAMOND_HOLLOWS -> 52;
+			case GILDED_REACH -> 46;
+			case ASTRAL_FORGE -> 44;
+			case SUNKEN_TREASURY -> 42;
+			default -> {
+				int base = 5 + (config.resourceAbundance() / 6); // 5..21 veins per chunk!
+				if (config.resourceFocus() != ResourceFocus.AUTO && config.resourceFocus() != ResourceFocus.TIMBER_HARVEST) {
+					base += 8;
+				}
+				yield base;
+			}
 		};
 
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -531,13 +561,13 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			int ox = minX + rand.nextInt(16);
 			int oz = minZ + rand.nextInt(16);
 			int oy = (config.lostAgePreset() == LostAgePreset.ASTRAL_FORGE)
-				? (60 + rand.nextInt(60))
-				: (-48 + rand.nextInt(135));
+				? (56 + rand.nextInt(64))
+				: (config.isLostAge() ? (-40 + rand.nextInt(155)) : (-48 + rand.nextInt(135)));
 			BlockState ore = pickOreForWorld(oy, rand);
 			if (ore == null) continue;
 			int size = config.isLostAge()
-				? (5 + rand.nextInt(5))
-				: (3 + rand.nextInt(3 + config.resourceAbundance() / 30));
+				? (6 + rand.nextInt(7))
+				: (3 + rand.nextInt(3 + config.resourceAbundance() / 28));
 			for (int s = 0; s < size; s++) {
 				int px = ox + rand.nextInt(3) - 1;
 				int py = oy + rand.nextInt(3) - 1;
@@ -546,7 +576,11 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				if (py <= chunk.getMinY() + 2 || py >= chunk.getMaxY() - 2) continue;
 				pos.set(px, py, pz);
 				BlockState existing = chunk.getBlockState(pos);
-				if (existing.is(palette.primaryStone()) || existing.is(palette.deepStone()) || existing.is(palette.subsurface())) {
+				boolean replaceable = existing.is(palette.primaryStone()) || existing.is(palette.deepStone()) || existing.is(palette.subsurface());
+				if (config.isLostAge() && !existing.isAir() && !existing.is(Blocks.BEDROCK) && !existing.is(Blocks.WATER) && !existing.is(Blocks.LAVA)) {
+					replaceable = true; // Pocket Vault Lost Ages visibly gleam with exposed ore seams!
+				}
+				if (replaceable) {
 					chunk.setBlockState(pos, ore);
 				}
 			}
@@ -557,49 +591,89 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		int rich = config.resourceAbundance();
 		float roll = rand.nextFloat();
 
-		// Bespoke Treasure Veins for Pre-Defined Mythic Lost Ages!
+		// 1. Bespoke Ridiculously Rich Veins for Compact Pocket Vault Lost Ages!
 		switch (config.lostAgePreset()) {
 			case DIAMOND_HOLLOWS -> {
-				if (roll < 0.42f) return (y < 16 ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.DIAMOND_ORE).defaultBlockState();
-				if (roll < 0.65f) return Blocks.AMETHYST_BLOCK.defaultBlockState();
-				if (roll < 0.80f) return Blocks.LAPIS_ORE.defaultBlockState();
-				if (roll < 0.92f) return Blocks.EMERALD_ORE.defaultBlockState();
+				if (roll < 0.56f) return (y < 16 ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.DIAMOND_ORE).defaultBlockState();
+				if (roll < 0.72f) return Blocks.AMETHYST_BLOCK.defaultBlockState();
+				if (roll < 0.85f) return Blocks.LAPIS_ORE.defaultBlockState();
+				if (roll < 0.94f) return Blocks.EMERALD_ORE.defaultBlockState();
 				return Blocks.SEA_LANTERN.defaultBlockState();
 			}
 			case GILDED_REACH -> {
-				if (roll < 0.45f) return Blocks.GOLD_ORE.defaultBlockState();
-				if (roll < 0.68f) return Blocks.GILDED_BLACKSTONE.defaultBlockState();
-				if (roll < 0.84f) return Blocks.RAW_GOLD_BLOCK.defaultBlockState();
+				if (roll < 0.48f) return Blocks.GOLD_ORE.defaultBlockState();
+				if (roll < 0.72f) return Blocks.RAW_GOLD_BLOCK.defaultBlockState();
+				if (roll < 0.88f) return Blocks.GILDED_BLACKSTONE.defaultBlockState();
 				return Blocks.GOLD_BLOCK.defaultBlockState();
 			}
 			case ASTRAL_FORGE -> {
-				if (roll < 0.24f) return Blocks.ANCIENT_DEBRIS.defaultBlockState();
-				if (roll < 0.56f) return Blocks.NETHER_GOLD_ORE.defaultBlockState();
-				if (roll < 0.80f) return Blocks.GILDED_BLACKSTONE.defaultBlockState();
+				if (roll < 0.34f) return Blocks.ANCIENT_DEBRIS.defaultBlockState();
+				if (roll < 0.65f) return Blocks.NETHER_GOLD_ORE.defaultBlockState();
+				if (roll < 0.85f) return Blocks.GILDED_BLACKSTONE.defaultBlockState();
 				return Blocks.CRYING_OBSIDIAN.defaultBlockState();
 			}
 			case SUNKEN_TREASURY -> {
-				if (roll < 0.36f) return Blocks.EMERALD_ORE.defaultBlockState();
-				if (roll < 0.60f) return Blocks.DIAMOND_ORE.defaultBlockState();
-				if (roll < 0.82f) return Blocks.PRISMARINE_BRICKS.defaultBlockState();
+				if (roll < 0.44f) return Blocks.EMERALD_ORE.defaultBlockState();
+				if (roll < 0.68f) return Blocks.DIAMOND_ORE.defaultBlockState();
+				if (roll < 0.86f) return Blocks.PRISMARINE_BRICKS.defaultBlockState();
 				return Blocks.SEA_LANTERN.defaultBlockState();
 			}
 			default -> {}
 		}
 
+		// 2. Player-chosen Resource Focus (real usable Minecraft ores; rare choices destabilize the Age!)
+		switch (config.resourceFocus()) {
+			case DIAMOND_RICH -> {
+				if (roll < 0.36f && y < 44) return (y < 12 ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.DIAMOND_ORE).defaultBlockState();
+				if (roll < 0.55f) return Blocks.LAPIS_ORE.defaultBlockState();
+				if (roll < 0.75f) return Blocks.IRON_ORE.defaultBlockState();
+				if (roll < 0.90f) return Blocks.COAL_ORE.defaultBlockState();
+				return Blocks.REDSTONE_ORE.defaultBlockState();
+			}
+			case GOLD_EMERALD -> {
+				if (roll < 0.38f) return (y < 12 ? Blocks.DEEPSLATE_GOLD_ORE : Blocks.GOLD_ORE).defaultBlockState();
+				if (roll < 0.60f) return (y < 12 ? Blocks.DEEPSLATE_EMERALD_ORE : Blocks.EMERALD_ORE).defaultBlockState();
+				if (roll < 0.78f) return Blocks.IRON_ORE.defaultBlockState();
+				return Blocks.COPPER_ORE.defaultBlockState();
+			}
+			case ANCIENT_DEBRIS -> {
+				if (roll < 0.16f && y < 38) return Blocks.ANCIENT_DEBRIS.defaultBlockState();
+				if (roll < 0.52f) return Blocks.NETHER_GOLD_ORE.defaultBlockState();
+				if (roll < 0.78f) return Blocks.NETHER_QUARTZ_ORE.defaultBlockState();
+				return Blocks.GILDED_BLACKSTONE.defaultBlockState();
+			}
+			case CRYSTAL_LAPIS -> {
+				if (roll < 0.30f) return Blocks.AMETHYST_BLOCK.defaultBlockState();
+				if (roll < 0.56f) return Blocks.LAPIS_ORE.defaultBlockState();
+				if (roll < 0.76f) return Blocks.NETHER_QUARTZ_ORE.defaultBlockState();
+				if (roll < 0.90f) return Blocks.EMERALD_ORE.defaultBlockState();
+				return Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState();
+			}
+			case IRON_COAL -> {
+				if (roll < 0.42f) return Blocks.IRON_ORE.defaultBlockState();
+				if (roll < 0.70f) return Blocks.COAL_ORE.defaultBlockState();
+				if (roll < 0.88f) return Blocks.COPPER_ORE.defaultBlockState();
+				return Blocks.REDSTONE_ORE.defaultBlockState();
+			}
+			default -> {}
+		}
+
+		// 3. Natural Biome Ore Mix
 		if (config.worldStyle() == WorldStyle.NETHER || config.primaryBiome() == PrimaryBiome.VOLCANIC_ASH) {
 			if (rich >= 70 && y < 12 && roll < 0.08f) return Blocks.ANCIENT_DEBRIS.defaultBlockState();
 			if (roll < 0.35f) return Blocks.NETHER_QUARTZ_ORE.defaultBlockState();
 			if (roll < 0.70f) return Blocks.NETHER_GOLD_ORE.defaultBlockState();
 			return Blocks.GILDED_BLACKSTONE.defaultBlockState();
 		}
-		if (config.worldStyle() == WorldStyle.END || config.primaryBiome() == PrimaryBiome.VIOLET_CANOPY || config.primaryBiome() == PrimaryBiome.LUMINOUS_GLADE) {
+		if (config.worldStyle() == WorldStyle.END || config.primaryBiome() == PrimaryBiome.VIOLET_CANOPY
+			|| config.primaryBiome() == PrimaryBiome.LUMINOUS_GLADE || config.primaryBiome() == PrimaryBiome.SPIRAL_FEN
+			|| config.primaryBiome() == PrimaryBiome.ROSE_CHASM) {
 			if (rich >= 60 && y < 20 && roll < 0.14f) return Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState();
 			if (roll < 0.45f) return Blocks.AMETHYST_BLOCK.defaultBlockState();
 			if (roll < 0.75f) return Blocks.LAPIS_ORE.defaultBlockState();
 			return Blocks.GOLD_ORE.defaultBlockState();
 		}
-		// Overworld / Mars / Glacial
+		// Overworld / Mars / Glacial / Kadish / Teledahn
 		if (y < 10 && roll < (0.04f + rich * 0.0018f)) return Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState();
 		if (y < 32 && roll < (0.14f + rich * 0.0018f)) return Blocks.GOLD_ORE.defaultBlockState();
 		if (roll < 0.35f) return Blocks.IRON_ORE.defaultBlockState();
@@ -622,42 +696,58 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		int cx = minX + 8, cz = minZ + 8;
 		boolean centerFree = !isNearSettlementOrDais(cx, cz) && hasSolidGroundAt(cx, cz);
 
-		// 1. Monumental Planetary Landmarks (colossal alien geology & giant sculptural flora!)
+		// 1. Monumental Planetary Landmarks & URU Colossal Flora!
 		if (!isFloatingWorld() && centerFree) {
 			int cy = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, cx, cz);
-			if (cy > SEA_LEVEL + 2 && cy < 185) {
-				// 1a. Benthusi Colossal Twisting Monoliths (32–52 blocks tall! Photo 1!)
+			int oceanFloor = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, cx, cz);
+
+			// 1a. URU Teledahn Giant Speckled Toadstools rising straight out of the golden lagoon water (Photo 1!)
+			if (config.primaryBiome() == PrimaryBiome.TELEDAHN_LAGOON && rand.nextInt(3) == 0) {
+				int baseY = Math.max(SEA_LEVEL - 5, Math.min(cy, oceanFloor));
+				if (baseY < 160) {
+					placeTeledahnGiantToadstool(level, new BlockPos(cx, baseY - 1, cz), rand);
+				}
+			}
+			// 1b. URU Kadish Titanwood: Skyscraper-tall 5–7 block wide ancient trunks + embedded D'ni stone arches (Photos 5–7!)
+			else if (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD && cy > SEA_LEVEL + 1 && cy < 165) {
+				if (rand.nextInt(2) == 0) {
+					placeKadishTitanTree(level, new BlockPos(cx, cy, cz), rand);
+				} else if (rand.nextInt(4) == 0 && config.civilizationEra() != CivilizationEra.UNINHABITED) {
+					placeKadishRingArch(level, new BlockPos(cx, cy, cz), rand);
+				}
+			} else if (cy > SEA_LEVEL + 2 && cy < 185) {
+				// 1c. Benthusi Colossal Twisting Monoliths (32–52 blocks tall!)
 				if ((config.primaryBiome() == PrimaryBiome.RED_WASTELAND && (config.landscapeDrift() >= 55 || config.terrainRelief() == TerrainRelief.MOUNTAIN_SPIRES) && rand.nextInt(10) == 0)
 					|| (config.primaryBiome() == PrimaryBiome.VOLCANIC_ASH && rand.nextInt(14) == 0)
 					|| (config.landscapeDrift() >= 82 && rand.nextInt(18) == 0)) {
 					placeBenthusiArch(level, new BlockPos(cx, cy - 3, cz), rand);
 				}
-				// 1b. Red Badlands Sculpted Hoodoo Spires with Glowing Cyan Alien Cliff-Runes (Photo 2!)
+				// 1d. Red Badlands Sculpted Hoodoo Spires with Glowing Cyan Alien Cliff-Runes!
 				else if (config.primaryBiome() == PrimaryBiome.RED_WASTELAND && rand.nextInt(6) == 0) {
 					placeTieredHoodooSpire(level, new BlockPos(cx, cy - 2, cz), rand);
 				}
-				// 1c. Colossal 30–50 Block Branching Rose-Coral Tendrils rising out of the pink chasm mist (Photo 6!)
+				// 1e. Colossal 30–50 Block Branching Rose-Coral Tendrils rising out of the pink chasm mist!
 				else if (config.primaryBiome() == PrimaryBiome.ROSE_CHASM && rand.nextInt(5) == 0) {
 					placeColossalCoralTendril(level, new BlockPos(cx, cy - 3, cz), rand);
 				}
-				// 1d. Giant Parametric 3D Curling Spiral Fiddlehead Ferns with Glowing Orange Core (Photo 5!)
+				// 1f. Giant Parametric 3D Curling Spiral Fiddlehead Ferns with Glowing Orange Core!
 				else if (config.primaryBiome() == PrimaryBiome.SPIRAL_FEN && rand.nextInt(4) == 0) {
 					placeGiantSpiralFern(level, new BlockPos(cx, cy - 1, cz), rand);
 				}
-				// 1e. Natural Dark Charcoal Stone Bridges spanning valleys in Crimson Spires (Photo 4!)
+				// 1g. Natural Dark Charcoal Stone Bridges spanning valleys in Crimson Spires!
 				else if (config.primaryBiome() == PrimaryBiome.CRIMSON_SPIRES && cy <= SEA_LEVEL + 24 && rand.nextInt(12) == 0) {
 					placeStoneValleyBridge(level, new BlockPos(cx, cy - 1, cz), rand);
 				}
 			}
 		}
 
-		// 2. Signature Biome Flora (OPEN_MEADOW, GOLDEN_DESERT, STONY_BARRENS stay cleanly treeless!)
+		// 2. Rich Signature & Vanilla-Style Mega-Flora (Giant Mushrooms, 2x2 Mega Trees, Swooping Acacias, Umbrella Bonsai!)
+		int timberBonus = (config.resourceFocus() == ResourceFocus.TIMBER_HARVEST) ? 2 : 0;
 		int treeAttempts = switch (config.primaryBiome()) {
-			case LUSH_FOREST, AMBER_CANOPY -> 3 + (config.resourceAbundance() / 35);
-			case VIOLET_CANOPY -> 3 + (config.resourceAbundance() / 40);
-			case LUMINOUS_GLADE, CRIMSON_SPIRES -> 2;
-			case CRIMSON_SAVANNA, HIGHLAND_PEAKS, SPIRAL_FEN -> 2;
-			case GLACIAL_TUNDRA, ROSE_CHASM -> 1;
+			case LUSH_FOREST, AMBER_CANOPY -> 3 + (config.resourceAbundance() / 35) + timberBonus;
+			case VIOLET_CANOPY -> 3 + (config.resourceAbundance() / 40) + timberBonus;
+			case LUMINOUS_GLADE, CRIMSON_SPIRES, CRIMSON_SAVANNA, HIGHLAND_PEAKS, SPIRAL_FEN -> 2 + timberBonus / 2;
+			case GLACIAL_TUNDRA, ROSE_CHASM, KADISH_TITANWOOD, TELEDAHN_LAGOON -> 2;
 			case RED_WASTELAND, VOLCANIC_ASH, OPEN_MEADOW, GOLDEN_DESERT, STONY_BARRENS -> 0;
 		};
 
@@ -677,41 +767,107 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				continue;
 			}
 
+			int subBiome = getSubBiomeVariant(tx, tz);
 			switch (config.primaryBiome()) {
 				case AMBER_CANOPY -> {
-					placeAmberUmbrellaTree(level, base, rand);
-					placeReedCluster(level, base.offset(rand.nextInt(5) - 2, 0, rand.nextInt(5) - 2), rand);
+					if (rand.nextInt(4) == 0) {
+						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
+					} else if (rand.nextInt(4) == 0) {
+						placeLayeredUmbrellaBonsai(level, base, rand);
+					} else {
+						placeAmberUmbrellaTree(level, base, rand);
+						placeReedCluster(level, base.offset(rand.nextInt(5) - 2, 0, rand.nextInt(5) - 2), rand);
+					}
 				}
-				case CRIMSON_SAVANNA -> placeCrimsonAcacia(level, base, rand);
-				case LUMINOUS_GLADE -> placeLuminousOrbTree(level, base, rand);
-				case VIOLET_CANOPY -> placeVioletMegaTree(level, base, rand);
+				case CRIMSON_SAVANNA -> {
+					// Iconic swooping, crooked multi-branch savanna acacias!
+					if (rand.nextInt(3) != 0) {
+						placeSwoopingSavannaAcacia(level, base, true, rand);
+					} else {
+						placeCrimsonAcacia(level, base, rand);
+					}
+				}
+				case LUMINOUS_GLADE -> {
+					if (rand.nextInt(4) == 0) {
+						placeGiantMushroom(level, base, false, rand);
+					} else {
+						placeLuminousOrbTree(level, base, rand);
+					}
+				}
+				case VIOLET_CANOPY -> {
+					if (rand.nextInt(5) == 0) {
+						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
+					} else {
+						placeVioletMegaTree(level, base, rand);
+					}
+				}
+				case KADISH_TITANWOOD -> {
+					// Understory between titanic trunks: giant mushrooms & sculptural Eder Gira umbrella bonsai!
+					if (rand.nextInt(3) == 0) {
+						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
+					} else {
+						placeLayeredUmbrellaBonsai(level, base, rand);
+					}
+				}
+				case TELEDAHN_LAGOON -> {
+					// Smaller red & brown giant mushrooms + twisted swamp reeds on lagoon islets!
+					if (rand.nextInt(3) != 0) {
+						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
+					} else {
+						placeLayeredUmbrellaBonsai(level, base, rand);
+					}
+				}
 				case CRIMSON_SPIRES -> {
-					// Stark white-bark trees with blazing scarlet foliage grow in crimson valleys (not on steep dark spires!)
 					if (ground.is(Blocks.CRIMSON_NYLIUM) || ground.is(Blocks.NETHER_WART_BLOCK)) {
 						placeCrimsonSpireTree(level, base, rand);
 					}
 				}
 				case SPIRAL_FEN -> {
-					if (rand.nextInt(3) == 0) {
-						placeIndigoShrubMound(level, base, rand);
-					} else {
-						placeLanternReed(level, base, rand);
-					}
+					int roll = rand.nextInt(5);
+					if (roll == 0) placeGiantMushroom(level, base, false, rand);
+					else if (roll == 1) placeIndigoShrubMound(level, base, rand);
+					else placeLanternReed(level, base, rand);
 				}
 				case ROSE_CHASM -> placeUmbrellaPalm(level, base, rand);
 				case LUSH_FOREST -> {
-					if (config.landscapeDrift() >= 55) {
-						placeCobaltColumnarTree(level, base, rand); // User's iconic blue columnar cypress!
+					// True Multi-Biome diversity: Giant Mushrooms, 2x2 Mega Trees, Swooping Acacias, Umbrella Bonsai & Classic Trees!
+					if (subBiome == 1 && rand.nextInt(3) == 0) {
+						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
+					} else if (subBiome == 2 && rand.nextInt(3) == 0) {
+						placeMega2x2Tree(level, base, Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_LEAVES, true, rand);
+					} else if (subBiome == 3 && rand.nextInt(3) == 0) {
+						placeSwoopingSavannaAcacia(level, base, false, rand);
+					} else if (rand.nextInt(5) == 0) {
+						placeLayeredUmbrellaBonsai(level, base, rand);
+					} else if (config.landscapeDrift() >= 55) {
+						placeCobaltColumnarTree(level, base, rand);
+					} else if (rand.nextInt(5) == 0) {
+						placeMega2x2Tree(level, base, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, false, rand);
 					} else {
 						placeClassicTree(level, base, palette.logBlock(), palette.leavesBlock(), rand);
 					}
 				}
-				case HIGHLAND_PEAKS, GLACIAL_TUNDRA -> placePineTree(level, base, rand);
+				case HIGHLAND_PEAKS -> {
+					if (rand.nextInt(4) == 0) {
+						placeMega2x2Tree(level, base, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, false, rand);
+					} else if (rand.nextInt(5) == 0) {
+						placeLayeredUmbrellaBonsai(level, base, rand);
+					} else {
+						placePineTree(level, base, rand);
+					}
+				}
+				case GLACIAL_TUNDRA -> {
+					if (rand.nextInt(4) == 0) {
+						placeMega2x2Tree(level, base, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, false, rand);
+					} else {
+						placePineTree(level, base, rand);
+					}
+				}
 				default -> {}
 			}
 		}
 
-		// 3. Ground undergrowth (tall savanna grass, amber reeds, violet glow stalks, crimson/warped roots)
+		// 3. Ground undergrowth (tall savanna grass, amber reeds, violet glow stalks, crimson/warped roots, fallen red leaves)
 		decorateUndergrowth(level, minX, minZ, rand);
 
 		// 4. Hidden Lush Oasis Cavern ceiling glow-berries & azalea flora!
@@ -1315,6 +1471,300 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		}
 	}
 
+	private void placeKadishTitanTree(WorldGenLevel level, BlockPos base, Random rand) {
+		// URU Kadish Tolesa: Colossal 5–7 block diameter ancient trunk soaring 46–64 blocks into violet mist (Photos 6 & 7!)
+		int trunkR = 2 + rand.nextInt(2); // radius 2..3 (5..7 blocks wide!)
+		int totalH = 44 + rand.nextInt(20);
+		BlockState bark = Blocks.DARK_OAK_LOG.defaultBlockState();
+		BlockState barkAlt = Blocks.SPRUCE_LOG.defaultBlockState();
+		BlockState moss = Blocks.MOSS_BLOCK.defaultBlockState();
+		BlockState leaves = Blocks.DARK_OAK_LEAVES.defaultBlockState();
+
+		// 1. Massive flared buttress roots + walkable hollow root archways at ground level (Photo 7!)
+		for (int y = -3; y <= totalH; y++) {
+			double flare = (y < 9) ? (1.0 + ((9 - Math.max(0, y)) / 9.0) * 0.72) : 1.0;
+			double rNow = trunkR * flare;
+			int ri = (int) Math.ceil(rNow);
+			for (int dx = -ri; dx <= ri; dx++) {
+				for (int dz = -ri; dz <= ri; dz++) {
+					double d = Math.hypot(dx, dz);
+					if (d > rNow + 0.35) continue;
+					// Carve dramatic vertical root flutes / hollow arch alcoves at base (y = 0..6)!
+					if (y >= 0 && y <= 6 && d >= trunkR - 0.3 && (Math.abs(dx) <= 1 || Math.abs(dz) <= 1)) {
+						if (y <= 4 && d <= rNow - 0.35) continue; // Hollow root tunnel arch!
+					}
+					boolean mossyRoot = (y <= 3 && d >= rNow - 0.8 && rand.nextInt(3) == 0);
+					BlockState st = mossyRoot ? moss : (((y + dx + dz) % 7 == 0) ? barkAlt : bark);
+					safeSetBlock(level, base.offset(dx, y, dz), st);
+				}
+			}
+		}
+
+		// 2. High cathedral canopy crown far overhead in the purple mist
+		for (int dy = totalH - 4; dy <= totalH + 3; dy++) {
+			int cr = (dy >= totalH + 2) ? 4 : 7;
+			for (int dx = -cr; dx <= cr; dx++) {
+				for (int dz = -cr; dz <= cr; dz++) {
+					double d = Math.hypot(dx, dz);
+					if (d > cr + 0.3 || (d > cr - 0.6 && rand.nextInt(3) == 0)) continue;
+					safeSetIfAir(level, base.offset(dx, dy, dz), leaves);
+				}
+			}
+		}
+
+		// 3. 38% chance (when not pristine wild): Mysterious D'ni stone arch wedged right into the giant bark with warm lantern (Photo 7!)
+		if (config.civilizationEra() != CivilizationEra.UNINHABITED && rand.nextInt(10) < 4) {
+			int side = rand.nextBoolean() ? 1 : -1;
+			int ax = trunkR + 2;
+			BlockState stone = Blocks.TUFF_BRICKS.defaultBlockState();
+			BlockState trim = Blocks.POLISHED_TUFF.defaultBlockState();
+			for (int y = 0; y <= 6; y++) {
+				safeSetBlock(level, base.offset(side * (ax + 2), y, 0), y == 6 ? trim : stone);
+				if (y == 4) {
+					safeSetBlock(level, base.offset(side * (ax + 2), y, 1), Blocks.LANTERN.defaultBlockState());
+				}
+			}
+			for (int dx = 0; dx <= 3; dx++) {
+				int ay = (dx == 1 || dx == 2) ? 7 : 6;
+				safeSetBlock(level, base.offset(side * (ax + dx - 1), ay, 0), trim);
+			}
+			safeSetIfAir(level, base.offset(side * (ax + 1), 6, 0), Blocks.LANTERN.defaultBlockState());
+		}
+	}
+
+	private void placeKadishRingArch(WorldGenLevel level, BlockPos base, Random rand) {
+		// URU Kadish Tolesa: Iconic giant circular D'ni stone ring-archway with hanging warm spotlights (Photo 5!)
+		BlockState stone = Blocks.TUFF_BRICKS.defaultBlockState();
+		BlockState trim = Blocks.POLISHED_TUFF.defaultBlockState();
+		BlockState accent = Blocks.CHISELED_TUFF_BRICKS.defaultBlockState();
+		boolean broken = config.isRuinedCivilization() || rand.nextBoolean();
+		boolean alongX = rand.nextBoolean();
+		int rad = 6;
+		int centerY = rad + 1;
+
+		for (int a = 0; a < 48; a++) {
+			double ang = (a / 48.0) * Math.PI * 2.0;
+			// If broken/weathered, leave a dramatic jagged gap near the top-right curve like Photo 5!
+			if (broken && ang > 0.65 && ang < 1.55) continue;
+			int ox = (int) Math.round(Math.cos(ang) * rad);
+			int oy = centerY + (int) Math.round(Math.sin(ang) * rad);
+			if (oy < 0) continue;
+			for (int thick = -1; thick <= 1; thick++) {
+				BlockPos p = alongX ? base.offset(ox, oy, thick) : base.offset(thick, oy, ox);
+				safeSetBlock(level, p, (a % 4 == 0) ? accent : (thick == 0 ? trim : stone));
+			}
+		}
+		// Ground piers & warm hanging lanterns inside the stone ring curve!
+		for (int s : new int[]{-rad, rad}) {
+			for (int dy = -3; dy <= 3; dy++) {
+				BlockPos p = alongX ? base.offset(s, dy, 0) : base.offset(0, dy, s);
+				safeSetBlock(level, p, stone);
+			}
+		}
+		BlockPos lampL = alongX ? base.offset(-rad + 2, centerY + 3, 0) : base.offset(0, centerY + 3, -rad + 2);
+		BlockPos lampR = alongX ? base.offset(rad - 2, centerY + 3, 0) : base.offset(0, centerY + 3, rad - 2);
+		safeSetBlock(level, lampL, Blocks.LANTERN.defaultBlockState());
+		if (!broken) safeSetBlock(level, lampR, Blocks.LANTERN.defaultBlockState());
+	}
+
+	private void placeTeledahnGiantToadstool(WorldGenLevel level, BlockPos base, Random rand) {
+		// URU Teledahn: Colossal 18–30 block giant speckled mushroom rising out of the lagoon with suspended cyan-lantern catwalk (Photo 1!)
+		int stemH = 14 + rand.nextInt(12);
+		int stemR = 2;
+		int capR = 6 + rand.nextInt(3);
+		BlockState stem = Blocks.MUSHROOM_STEM.defaultBlockState();
+		BlockState stemRib = Blocks.STRIPPED_OAK_LOG.defaultBlockState();
+		BlockState cap = Blocks.BROWN_MUSHROOM_BLOCK.defaultBlockState();
+		BlockState speckle = Blocks.SMOOTH_SANDSTONE.defaultBlockState();
+		BlockState gill = Blocks.DARK_OAK_PLANKS.defaultBlockState();
+
+		// 1. Thick ribbed fungal trunk rising straight out of water/mud
+		for (int y = -3; y <= stemH; y++) {
+			int r = (y <= 3) ? stemR + 1 : stemR;
+			for (int dx = -r; dx <= r; dx++) {
+				for (int dz = -r; dz <= r; dz++) {
+					if (dx * dx + dz * dz > r * r + 1) continue;
+					safeSetBlock(level, base.offset(dx, y, dz), ((dx + dz + y) % 5 == 0) ? stemRib : stem);
+				}
+			}
+		}
+
+		// 2. Massive conical speckled mushroom cap with dark radial underside gills!
+		for (int dy = 0; dy <= capR; dy++) {
+			double t = dy / (double) capR;
+			int r = Math.max(1, (int) Math.round(capR * Math.pow(1.0 - t, 0.72)));
+			for (int dx = -r; dx <= r; dx++) {
+				for (int dz = -r; dz <= r; dz++) {
+					double d = Math.hypot(dx, dz);
+					if (d > r + 0.35) continue;
+					if (dy == 0 && d < r - 1.2) {
+						safeSetBlock(level, base.offset(dx, stemH + dy, dz), gill); // Underside gills!
+					} else if (dy == 0 || d >= r - 1.3 || dy >= capR - 1) {
+						boolean spot = ((dx * 13 + dz * 29 + dy * 7) & 7) == 0;
+						safeSetBlock(level, base.offset(dx, stemH + dy, dz), spot ? speckle : cap);
+					}
+				}
+			}
+		}
+
+		// 3. Elevated wooden ring balcony & glowing cyan-lantern Teledahn catwalk stub (when inhabited/post-civ!)
+		if (config.civilizationEra() != CivilizationEra.UNINHABITED && rand.nextInt(3) != 0) {
+			int deckY = Math.max(SEA_LEVEL + 4, base.getY() + stemH - 4);
+			int deckOffY = deckY - base.getY();
+			BlockState plank = Blocks.SPRUCE_PLANKS.defaultBlockState();
+			BlockState rail = Blocks.SPRUCE_FENCE.defaultBlockState();
+			for (int dx = -4; dx <= 4; dx++) {
+				for (int dz = -4; dz <= 4; dz++) {
+					double d = Math.hypot(dx, dz);
+					if (d >= 2.6 && d <= 4.3) {
+						safeSetBlock(level, base.offset(dx, deckOffY, dz), plank);
+						if (d >= 3.5) {
+							safeSetIfAir(level, base.offset(dx, deckOffY + 1, dz), rail);
+						}
+					}
+				}
+			}
+			// Glowing cyan Soul Lanterns along the Teledahn ring walkway!
+			for (int[] lp : new int[][]{{4, 0}, {-4, 0}, {0, 4}, {0, -4}}) {
+				safeSetBlock(level, base.offset(lp[0], deckOffY + 2, lp[1]), Blocks.SOUL_LANTERN.defaultBlockState());
+			}
+		}
+	}
+
+	private void placeGiantMushroom(WorldGenLevel level, BlockPos base, boolean red, Random rand) {
+		// Classic Minecraft Giant Red & Brown Mushrooms (6–11 blocks tall) so worlds actually feature huge mushrooms!
+		int h = 6 + rand.nextInt(5);
+		BlockState stem = Blocks.MUSHROOM_STEM.defaultBlockState();
+		BlockState cap = (red ? Blocks.RED_MUSHROOM_BLOCK : Blocks.BROWN_MUSHROOM_BLOCK).defaultBlockState();
+		for (int y = 0; y < h; y++) {
+			safeSetBlock(level, base.above(y), stem);
+		}
+		if (red) {
+			// Classic rounded red dome cap with overhanging lip
+			for (int dy = -2; dy <= 1; dy++) {
+				int r = (dy == 1) ? 1 : 2;
+				for (int dx = -r; dx <= r; dx++) {
+					for (int dz = -r; dz <= r; dz++) {
+						if (dy < 1 && Math.abs(dx) == r && Math.abs(dz) == r) continue;
+						if (dy < 0 && Math.abs(dx) < r && Math.abs(dz) < r) continue;
+						safeSetIfAir(level, base.offset(dx, h + dy, dz), cap);
+					}
+				}
+			}
+		} else {
+			// Classic wide flat brown parasol mushroom cap (radius 3)
+			for (int dx = -3; dx <= 3; dx++) {
+				for (int dz = -3; dz <= 3; dz++) {
+					if (Math.abs(dx) == 3 && Math.abs(dz) == 3) continue;
+					safeSetIfAir(level, base.offset(dx, h, dz), cap);
+				}
+			}
+		}
+	}
+
+	private void placeMega2x2Tree(WorldGenLevel level, BlockPos base, Block log, Block leaves, boolean broadDarkOak, Random rand) {
+		// Towering 16–24 block 2x2 Mega Spruce / Dark Oak trees!
+		int h = broadDarkOak ? (11 + rand.nextInt(6)) : (16 + rand.nextInt(9));
+		BlockState logSt = log.defaultBlockState();
+		BlockState leafSt = leaves.defaultBlockState();
+
+		for (int y = -1; y < h; y++) {
+			for (int dx = 0; dx <= 1; dx++) {
+				for (int dz = 0; dz <= 1; dz++) {
+					safeSetBlock(level, base.offset(dx, y, dz), logSt);
+				}
+			}
+		}
+
+		if (broadDarkOak) {
+			// Thick spreading Dark Oak crown with overhanging branches
+			for (int dy = h - 3; dy <= h + 2; dy++) {
+				int r = (dy == h + 2) ? 2 : (dy == h + 1 ? 3 : 4);
+				for (int dx = -r; dx <= r + 1; dx++) {
+					for (int dz = -r; dz <= r + 1; dz++) {
+						double d = Math.hypot(dx - 0.5, dz - 0.5);
+						if (d > r + 0.35 || (d > r - 0.4 && rand.nextInt(3) == 0)) continue;
+						safeSetIfAir(level, base.offset(dx, dy, dz), leafSt);
+					}
+				}
+			}
+		} else {
+			// Layered tapering Mega Spruce tiers
+			for (int dy = 4; dy <= h + 2; dy++) {
+				int fromTop = (h + 2) - dy;
+				int r = (dy == h + 2) ? 0 : Math.min(4, 1 + (fromTop / 3) + ((fromTop % 3 == 1) ? 1 : 0));
+				for (int dx = -r; dx <= r + 1; dx++) {
+					for (int dz = -r; dz <= r + 1; dz++) {
+						double d = Math.hypot(dx - 0.5, dz - 0.5);
+						if (d > r + 0.35) continue;
+						safeSetIfAir(level, base.offset(dx, dy, dz), leafSt);
+					}
+				}
+			}
+		}
+	}
+
+	private void placeSwoopingSavannaAcacia(WorldGenLevel level, BlockPos base, boolean crimsonTint, Random rand) {
+		// Iconic gnarled, diagonally swooping Savanna Acacia splitting into 2–3 wide flat canopies!
+		BlockState log = crimsonTint ? Blocks.WARPED_STEM.defaultBlockState() : Blocks.ACACIA_LOG.defaultBlockState();
+		BlockState leaves = Blocks.ACACIA_LEAVES.defaultBlockState();
+		int dirX = rand.nextBoolean() ? 1 : -1;
+		int dirZ = rand.nextBoolean() ? 1 : -1;
+		int h = 7 + rand.nextInt(4);
+
+		int cx = 0, cz = 0;
+		for (int y = 0; y < h; y++) {
+			if (y >= 2 && y % 2 == 0) {
+				cx += dirX;
+				if (rand.nextBoolean()) cz += dirZ;
+			}
+			safeSetBlock(level, base.offset(cx, y, cz), log);
+		}
+		placeFlatCanopyPlate(level, base.offset(cx, h, cz), 3, leaves, rand);
+
+		// Sweeping opposite secondary branch for the unmistakable savanna silhouette!
+		int bx = cx - dirX, bz = cz;
+		int by = h - 3;
+		for (int s = 1; s <= 3; s++) {
+			bx -= dirX;
+			bz -= dirZ;
+			by++;
+			safeSetBlock(level, base.offset(bx, by, bz), log);
+		}
+		placeFlatCanopyPlate(level, base.offset(bx, by + 1, bz), 2, leaves, rand);
+	}
+
+	private void placeLayeredUmbrellaBonsai(WorldGenLevel level, BlockPos base, Random rand) {
+		// URU Eder Gira: Sculptural multi-stem flat-topped moss/leaf umbrella bonsai trees (Photo 2!)
+		BlockState log = Blocks.OAK_LOG.defaultBlockState();
+		BlockState pad = Blocks.AZALEA_LEAVES.defaultBlockState();
+		int stems = 2 + rand.nextInt(2);
+		for (int i = 0; i < stems; i++) {
+			int dx = (i == 0) ? 0 : (rand.nextBoolean() ? 1 : -1);
+			int dz = (i == 0) ? 0 : (rand.nextBoolean() ? 1 : -1);
+			int h = 4 + i * 2 + rand.nextInt(2);
+			int cx = dx, cz = dz;
+			for (int y = 0; y < h; y++) {
+				if (y == h / 2 && i > 0) { cx += dx; cz += dz; }
+				safeSetBlock(level, base.offset(cx, y, cz), log);
+			}
+			placeFlatCanopyPlate(level, base.offset(cx, h, cz), (i == 0) ? 3 : 2, pad, rand);
+		}
+	}
+
+	private void placeFlatCanopyPlate(WorldGenLevel level, BlockPos center, int rad, BlockState leaves, Random rand) {
+		for (int dy = 0; dy <= 1; dy++) {
+			int r = (dy == 0) ? rad : Math.max(1, rad - 1);
+			for (int dx = -r; dx <= r; dx++) {
+				for (int dz = -r; dz <= r; dz++) {
+					double d = Math.hypot(dx, dz);
+					if (d > r + 0.35 || (d > r - 0.25 && rand.nextInt(3) == 0)) continue;
+					safeSetIfAir(level, center.offset(dx, dy, dz), leaves);
+				}
+			}
+		}
+	}
+
 	private void placeClassicTree(WorldGenLevel level, BlockPos base, Block log, Block leaves, Random rand) {
 		int h = 5 + rand.nextInt(4);
 		int leanX = (h >= 7 && rand.nextInt(3) == 0) ? (rand.nextBoolean() ? 1 : -1) : 0;
@@ -1380,7 +1830,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			if (!isNearSettlementOrDais(bx, bz)) {
 				int by = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, bx, bz);
 				if (by > SEA_LEVEL + 1 && by < 190) {
-					if (config.primaryBiome() == PrimaryBiome.LUSH_FOREST || config.primaryBiome() == PrimaryBiome.AMBER_CANOPY) {
+					if (config.primaryBiome() == PrimaryBiome.LUSH_FOREST || config.primaryBiome() == PrimaryBiome.AMBER_CANOPY || config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD) {
 						placeFallenMossyLog(level, new BlockPos(bx, by, bz), rand);
 					} else if (config.primaryBiome() == PrimaryBiome.OPEN_MEADOW || config.primaryBiome() == PrimaryBiome.HIGHLAND_PEAKS || config.primaryBiome() == PrimaryBiome.STONY_BARRENS) {
 						placeMossyBoulder(level, new BlockPos(bx, by, bz), rand);
@@ -1391,8 +1841,8 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 
 		// 3. Clustered Wildflower Meadows & Native Alien Ground Cover
 		int count = switch (config.primaryBiome()) {
-			case CRIMSON_SAVANNA, AMBER_CANOPY, LUSH_FOREST, VIOLET_CANOPY -> 16;
-			case OPEN_MEADOW, CRIMSON_SPIRES, SPIRAL_FEN -> 14;
+			case CRIMSON_SAVANNA, AMBER_CANOPY, LUSH_FOREST, VIOLET_CANOPY, KADISH_TITANWOOD -> 16;
+			case OPEN_MEADOW, CRIMSON_SPIRES, SPIRAL_FEN, TELEDAHN_LAGOON -> 14;
 			case LUMINOUS_GLADE, HIGHLAND_PEAKS, ROSE_CHASM -> 6;
 			case STONY_BARRENS -> 0;
 			default -> 2;
@@ -1408,9 +1858,20 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			if (!level.getBlockState(p).isAir()) continue;
 			BlockState below = level.getBlockState(p.below());
 
-			if (config.primaryBiome() == PrimaryBiome.VIOLET_CANOPY) {
+			if (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD) {
+				if (below.isSolidRender()) {
+					int roll = rand.nextInt(6);
+					if (roll == 0) level.setBlock(p, Blocks.RED_MUSHROOM.defaultBlockState(), 2);
+					else if (roll == 1) level.setBlock(p, Blocks.BROWN_MUSHROOM.defaultBlockState(), 2);
+					else if (roll == 2) level.setBlock(p, Blocks.MOSS_CARPET.defaultBlockState(), 2);
+					else if (roll == 3) level.setBlock(p, Blocks.FERN.defaultBlockState(), 2);
+				}
+			} else if (config.primaryBiome() == PrimaryBiome.TELEDAHN_LAGOON) {
+				if (below.isSolidRender()) {
+					level.setBlock(p, rand.nextBoolean() ? Blocks.BROWN_MUSHROOM.defaultBlockState() : Blocks.RED_MUSHROOM.defaultBlockState(), 2);
+				}
+			} else if (config.primaryBiome() == PrimaryBiome.VIOLET_CANOPY) {
 				if (rand.nextInt(5) == 0) {
-					// Glowing pale crystal/end-rod stalks piercing the misty floor (Photo 3!)
 					int sh = 2 + rand.nextInt(4);
 					for (int y = 0; y < sh; y++) {
 						safeSetIfAir(level, p.above(y), y >= sh - 2 ? Blocks.END_ROD.defaultBlockState() : Blocks.AMETHYST_BLOCK.defaultBlockState());
@@ -1446,7 +1907,6 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					default -> Blocks.SHORT_GRASS.defaultBlockState();
 				};
 				level.setBlock(p, flower, 2);
-				// Natural 2-3 blossom mini-cluster!
 				if (flower != Blocks.SHORT_GRASS.defaultBlockState() && rand.nextInt(2) == 0) {
 					BlockPos near = p.offset(rand.nextInt(3) - 1, 0, rand.nextInt(3) - 1);
 					if (level.getBlockState(near).isAir() && level.getBlockState(near.below()).is(Blocks.GRASS_BLOCK)) {

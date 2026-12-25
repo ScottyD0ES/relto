@@ -167,6 +167,8 @@ public final class AgeManager {
 			case CRIMSON_SPIRES -> Biomes.JAGGED_PEAKS;
 			case SPIRAL_FEN -> Biomes.WARPED_FOREST;
 			case ROSE_CHASM -> Biomes.CRIMSON_FOREST;
+			case KADISH_TITANWOOD -> Biomes.DARK_FOREST;
+			case TELEDAHN_LAGOON -> Biomes.SWAMP;
 		};
 	}
 

@@ -1,0 +1,889 @@
+package com.relto.world;
+
+import com.relto.age.AgeConfig;
+import com.relto.age.AgeEnums.*;
+import com.relto.age.AgePalette;
+import com.relto.age.AgeState;
+import com.relto.registry.BookDataHelper;
+import com.relto.registry.ReltoItems;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Cohesive World Infrastructure & Societal Layer-of-Detail Generator:
+ * 1. Dais -> Nearest Settlement Lantern Roads & Automatic Water Bridges
+ * 2. Island-to-Island Arched Wooden Bridges & Elaborate Seafaring Harbors (Boathouses, real Boats, Lighthouses, Buoys)
+ * 3. Inter-Tribe Trade Roads (Cooperative) vs Border Outpost (Warring)
+ * 4. Resource-Driven Civilization Industry Sites (100% real useful Minecraft resources — active OR ruined Post-Civ!)
+ *    - Minehead + Rails + Minecart + Hoist Crane + Smelter Yard
+ *    - Lumber Mill + Log Yard + Sawmill Shed
+ *    - Crystal Quarry (Lapis/Emerald/Amethyst/Quartz) + Extraction Derrick
+ *    - Walkable 3-Story Windmill + Granary
+ *    - Harbor Fishery + Lighthouse
+ * 5. Secret Subterranean Undercroft Tunnel Network beneath villages (hidden trapdoor -> brick tunnels -> Secret Vault -> Escape Hatch!)
+ */
+public final class WorldInfrastructureGenerator {
+	private WorldInfrastructureGenerator() {}
+
+	public static void buildWorldInfrastructure(ServerLevel level, AgeState state, AgePalette.BlockPalette pal) {
+		AgeConfig cfg = state.getConfig();
+		if (!cfg.hasCivilizationStructures()) return;
+		if (!(level.getChunkSource().getGenerator() instanceof AgeChunkGenerator ageGen)) return;
+
+		List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
+		if (tribes.isEmpty()) return;
+
+		Random rand = new Random(cfg.seed() ^ 0x8F4C2B1AL);
+		boolean ruined = cfg.isRuinedCivilization();
+		boolean floating = ageGen.isFloatingWorld();
+
+		// 1. Connect Arrival Dais (0, 0) -> Primary Surface Settlement via Lantern Road & Auto-Bridges!
+		AgeConfig.TribeInfo primary = tribes.get(0);
+		if (!primary.underground() && !floating) {
+			buildTerrainRoadWithBridges(level, ageGen, 0, 0, primary.centerX(), primary.centerZ(), 14, 14, pal, ruined, rand);
+		}
+
+		// 2. Inter-Tribe Connectivity: Trade Road for cooperating tribes; Contested Border Watchpost for warring factions!
+		if (tribes.size() >= 2 && !floating) {
+			AgeConfig.TribeInfo t0 = tribes.get(0);
+			AgeConfig.TribeInfo t1 = tribes.get(1);
+			if (!t0.underground() && !t1.underground()) {
+				if (cfg.resolvedTribeRelation() == TribeRelation.COOPERATIVE) {
+					buildTerrainRoadWithBridges(level, ageGen, t0.centerX(), t0.centerZ(), t1.centerX(), t1.centerZ(), 22, 22, pal, ruined, rand);
+				} else {
+					int midX = (t0.centerX() + t1.centerX()) / 2;
+					int midZ = (t0.centerZ() + t1.centerZ()) / 2;
+					int midY = ageGen.computeSurfaceY(midX, midZ);
+					if (midY > AgeChunkGenerator.SEA_LEVEL + 1) {
+						buildBorderWatchpost(level, midX, midY, midZ, pal, t0, t1, ruined, rand);
+					}
+				}
+			}
+		}
+
+		// 3. Island-to-Island Arched Wooden Bridges (scan up to 68 blocks across water from Dais & every Settlement!)
+		if (!floating && cfg.worldStyle() == WorldStyle.OVERWORLD && cfg.landWaterRatio() < 88) {
+			connectNearbyIslands(level, ageGen, 0, 0, pal, ruined, rand);
+			for (AgeConfig.TribeInfo tribe : tribes) {
+				if (!tribe.underground()) {
+					connectNearbyIslands(level, ageGen, tribe.centerX(), tribe.centerZ(), pal, ruined, rand);
+				}
+			}
+		}
+
+		// 4. Per-Settlement Cultural Layers: Harbor & Boats, Resource Industry Site, and Secret Undercroft Tunnels!
+		for (AgeConfig.TribeInfo tribe : tribes) {
+			if (tribe.underground()) continue;
+
+			int sy = AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ());
+
+			// 4a. Elaborate Island Harbor, Boathouse with real moored Boats, Fish-Drying Racks & Walkable Lighthouse!
+			if (!floating && cfg.worldStyle() == WorldStyle.OVERWORLD) {
+				tryBuildCoastalHarborAndLighthouse(level, ageGen, tribe.centerX(), tribe.centerZ(), cfg, pal, ruined, rand);
+			}
+
+			// 4b. Resource-Driven Civilization Industry Site (when Resources >= 50% OR ResourceFocus explicitly chosen!)
+			if (!floating && (cfg.resourceAbundance() >= 50 || cfg.resourceFocus() != ResourceFocus.AUTO)) {
+				buildCivilizationIndustrySite(level, ageGen, tribe, cfg, pal, ruined, rand);
+			}
+
+			// 4c. Secret Subterranean Undercroft Tunnel Network beneath every surface village!
+			if (!floating && !tribe.treetop() && sy >= AgeChunkGenerator.SEA_LEVEL + 2) {
+				buildSecretUndercroftNetwork(level, tribe.centerX(), sy, tribe.centerZ(), cfg, pal, ruined, rand);
+			}
+		}
+	}
+
+	// =========================================================================
+	// 1. TERRAIN-CONFORMING LANTERN ROADS & AUTOMATIC ARCHED BRIDGES
+	// =========================================================================
+
+	private static void buildTerrainRoadWithBridges(
+		ServerLevel level, AgeChunkGenerator ageGen,
+		int x1, int z1, int x2, int z2, int skipStart, int skipEnd,
+		AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		double dist = Math.hypot(x2 - x1, z2 - z1);
+		int steps = (int) Math.ceil(dist * 1.25);
+		if (steps <= skipStart + skipEnd + 4) return;
+
+		double dxStep = (x2 - x1) / dist;
+		double dzStep = (z2 - z1) / dist;
+		double perpX = -dzStep;
+		double perpZ = dxStep;
+
+		BlockState roadStone = pal.buildStone().defaultBlockState();
+		BlockState roadAlt = Blocks.COBBLESTONE.defaultBlockState();
+		BlockState plank = pal.plankBlock().defaultBlockState();
+		BlockState log = pal.logBlock().defaultBlockState();
+		BlockState fence = pal.fenceBlock().defaultBlockState();
+		BlockState light = pal.lightBlock().defaultBlockState();
+
+		int bridgeDeckY = AgeChunkGenerator.SEA_LEVEL + 3; // High enough for boats to pass right underneath!
+
+		for (int s = skipStart; s <= steps - skipEnd; s++) {
+			double frac = s / (double) steps;
+			int cx = x1 + (int) Math.round((x2 - x1) * frac);
+			int cz = z1 + (int) Math.round((z2 - z1) * frac);
+			int rawY = ageGen.computeSurfaceY(cx, cz);
+			boolean overWater = (rawY <= AgeChunkGenerator.SEA_LEVEL);
+
+			int y = overWater ? bridgeDeckY : rawY;
+
+			// Post-Civilization bridges have occasional 1-block jumpable weathered plank gaps!
+			boolean ruinedGap = ruined && overWater && (s % 11 == 5);
+
+			for (int w = -1; w <= 1; w++) {
+				int px = cx + (int) Math.round(perpX * w);
+				int pz = cz + (int) Math.round(perpZ * w);
+				if (ruinedGap && w == 0) continue;
+
+				if (overWater) {
+					level.setBlock(new BlockPos(px, y, pz), plank, 2);
+					for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(px, y + dy, pz), Blocks.AIR.defaultBlockState(), 2);
+				} else {
+					BlockState pave = (ruined && r.nextInt(3) == 0)
+						? Blocks.MOSSY_COBBLESTONE.defaultBlockState()
+						: (r.nextInt(3) == 0 ? roadAlt : roadStone);
+					AgeStructureGenerator.fillFoundationDown(level, px, y, pz, pal.primaryStoneState(), 8);
+					level.setBlock(new BlockPos(px, y, pz), pave, 2);
+					for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(px, y + dy, pz), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+
+			// Bridge railings, seabed pilings every 7 blocks & warm lanterns!
+			if (overWater) {
+				for (int side : new int[]{-2, 2}) {
+					int rx = cx + (int) Math.round(perpX * side);
+					int rz = cz + (int) Math.round(perpZ * side);
+					if (!ruined || r.nextInt(5) != 0) {
+						level.setBlock(new BlockPos(rx, y, rz), log, 2);
+						level.setBlock(new BlockPos(rx, y + 1, rz), fence, 2);
+					}
+					if (s % 7 == 0) {
+						AgeStructureGenerator.fillFoundationDown(level, rx, y, rz, log, 22);
+						if (!ruined || r.nextBoolean()) {
+							level.setBlock(new BlockPos(rx, y + 2, rz), light, 2);
+						}
+					}
+				}
+			} else if (s % 14 == 7) {
+				// Roadside mile-marker lantern post on dry land
+				int lx = cx + (int) Math.round(perpX * 2);
+				int lz = cz + (int) Math.round(perpZ * 2);
+				int ly = ageGen.computeSurfaceY(lx, lz);
+				if (ly > AgeChunkGenerator.SEA_LEVEL) {
+					level.setBlock(new BlockPos(lx, ly + 1, lz), pal.buildWall().defaultBlockState(), 2);
+					level.setBlock(new BlockPos(lx, ly + 2, lz), fence, 2);
+					if (!ruined) level.setBlock(new BlockPos(lx, ly + 3, lz), light, 2);
+				}
+			}
+		}
+	}
+
+	// =========================================================================
+	// 2. ISLAND-TO-ISLAND ARCHED WOODEN BRIDGES (WITHIN SWIMMING DISTANCE!)
+	// =========================================================================
+
+	private static void connectNearbyIslands(
+		ServerLevel level, AgeChunkGenerator ageGen,
+		int originX, int originZ, AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		int bridgesBuilt = 0;
+		// Scan 8 compass bearings for shoreline -> water gap (10..68 blocks) -> neighboring island shore!
+		double[] angles = {0, Math.PI * 0.25, Math.PI * 0.5, Math.PI * 0.75, Math.PI, Math.PI * 1.25, Math.PI * 1.5, Math.PI * 1.75};
+		for (double ang : angles) {
+			if (bridgesBuilt >= 2) break; // Up to 2 iconic bridges per landmass so coastlines stay scenic!
+			double dx = Math.cos(ang), dz = Math.sin(ang);
+
+			int shoreStartDist = -1;
+			int farShoreDist = -1;
+			for (int d = 16; d <= 120; d += 2) {
+				int sx = originX + (int) Math.round(dx * d);
+				int sz = originZ + (int) Math.round(dz * d);
+				int sy = ageGen.computeSurfaceY(sx, sz);
+
+				if (shoreStartDist < 0) {
+					if (sy <= AgeChunkGenerator.SEA_LEVEL) {
+						shoreStartDist = d - 2;
+					}
+				} else {
+					int gap = d - shoreStartDist;
+					if (gap > 70) break; // Too wide for a realistic wooden bridge
+					if (sy >= AgeChunkGenerator.SEA_LEVEL + 2) {
+						if (gap >= 10) {
+							farShoreDist = d;
+						}
+						break;
+					}
+				}
+			}
+
+			if (shoreStartDist > 0 && farShoreDist > shoreStartDist) {
+				int ax = originX + (int) Math.round(dx * shoreStartDist);
+				int az = originZ + (int) Math.round(dz * shoreStartDist);
+				int bx = originX + (int) Math.round(dx * farShoreDist);
+				int bz = originZ + (int) Math.round(dz * farShoreDist);
+				buildArchedIslandBridge(level, ax, az, bx, bz, pal, ruined, r);
+				bridgesBuilt++;
+			}
+		}
+	}
+
+	private static void buildArchedIslandBridge(
+		ServerLevel level, int x1, int z1, int x2, int z2,
+		AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		double dist = Math.hypot(x2 - x1, z2 - z1);
+		int steps = Math.max(8, (int) Math.ceil(dist * 1.35));
+		double perpX = -(z2 - z1) / Math.max(1.0, dist);
+		double perpZ = (x2 - x1) / Math.max(1.0, dist);
+
+		BlockState plank = pal.plankBlock().defaultBlockState();
+		BlockState log = pal.logBlock().defaultBlockState();
+		BlockState fence = pal.fenceBlock().defaultBlockState();
+		BlockState light = pal.lightBlock().defaultBlockState();
+		int baseDeck = AgeChunkGenerator.SEA_LEVEL + 2;
+
+		for (int s = 0; s <= steps; s++) {
+			double t = s / (double) steps;
+			int cx = x1 + (int) Math.round((x2 - x1) * t);
+			int cz = z1 + (int) Math.round((z2 - z1) * t);
+			// Graceful 3-block vertical arch peaking mid-channel so boats glide smoothly underneath!
+			int archY = baseDeck + (int) Math.round(Math.sin(t * Math.PI) * 3.2);
+			boolean brokenPlank = ruined && s > 4 && s < steps - 4 && (s % 13 == 6);
+
+			for (int w = -1; w <= 1; w++) {
+				int px = cx + (int) Math.round(perpX * w);
+				int pz = cz + (int) Math.round(perpZ * w);
+				if (brokenPlank && w == 0) continue;
+				level.setBlock(new BlockPos(px, archY, pz), plank, 2);
+				for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(px, archY + dy, pz), Blocks.AIR.defaultBlockState(), 2);
+			}
+			for (int side : new int[]{-2, 2}) {
+				int rx = cx + (int) Math.round(perpX * side);
+				int rz = cz + (int) Math.round(perpZ * side);
+				if (!ruined || r.nextInt(5) != 0) {
+					level.setBlock(new BlockPos(rx, archY, rz), log, 2);
+					level.setBlock(new BlockPos(rx, archY + 1, rz), fence, 2);
+				}
+				if (s == 0 || s == steps || s % 8 == 0) {
+					AgeStructureGenerator.fillFoundationDown(level, rx, archY, rz, log, 24);
+					if (!ruined || r.nextBoolean()) {
+						level.setBlock(new BlockPos(rx, archY + 2, rz), light, 2);
+					}
+				}
+			}
+		}
+	}
+
+	// =========================================================================
+	// 3. ELABORATE ISLAND HARBOR, BOATHOUSE WITH REAL BOATS & WALKABLE LIGHTHOUSE
+	// =========================================================================
+
+	private static void tryBuildCoastalHarborAndLighthouse(
+		ServerLevel level, AgeChunkGenerator ageGen,
+		int townX, int townZ, AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		// Search outward from town for a true shoreline opening onto open water!
+		for (int dirIdx = 0; dirIdx < 4; dirIdx++) {
+			Direction dir = Direction.from2DDataValue(dirIdx);
+			for (int dist = 22; dist <= 56; dist += 3) {
+				int sx = townX + dir.getStepX() * dist;
+				int sz = townZ + dir.getStepZ() * dist;
+				int yShore = ageGen.computeSurfaceY(sx, sz);
+				int ySea = ageGen.computeSurfaceY(sx + dir.getStepX() * 8, sz + dir.getStepZ() * 8);
+				if (yShore >= AgeChunkGenerator.SEA_LEVEL && yShore <= AgeChunkGenerator.SEA_LEVEL + 5 && ySea <= AgeChunkGenerator.SEA_LEVEL - 2) {
+					buildHarborComplex(level, sx, sz, dir, cfg, pal, ruined, r);
+					return;
+				}
+			}
+		}
+	}
+
+	private static void buildHarborComplex(
+		ServerLevel level, int sx, int sz, Direction outDir,
+		AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		int dockY = AgeChunkGenerator.SEA_LEVEL + 1;
+		Direction side = outDir.getClockWise();
+		BlockState plank = pal.plankBlock().defaultBlockState();
+		BlockState log = pal.logBlock().defaultBlockState();
+		BlockState fence = pal.fenceBlock().defaultBlockState();
+		BlockState slab = pal.buildSlab().defaultBlockState();
+		BlockState light = pal.lightBlock().defaultBlockState();
+
+		// 1. Wide Quay Wharf & 2 Long Finger Piers jutting into the harbor!
+		for (int along = -2; along <= 14; along++) {
+			int halfW = (along <= 3) ? 6 : 2;
+			for (int w = -halfW; w <= halfW; w++) {
+				int px = sx + outDir.getStepX() * along + side.getStepX() * w;
+				int pz = sz + outDir.getStepZ() * along + side.getStepZ() * w;
+				if (ruined && along > 6 && r.nextInt(7) == 0) continue;
+				level.setBlock(new BlockPos(px, dockY, pz), plank, 2);
+				for (int dy = 1; dy <= 5; dy++) level.setBlock(new BlockPos(px, dockY + dy, pz), Blocks.AIR.defaultBlockState(), 2);
+				if ((Math.abs(w) == halfW && along % 4 == 0) || along == 14) {
+					AgeStructureGenerator.fillFoundationDown(level, px, dockY, pz, log, 18);
+				}
+			}
+			// Mooring bollards & lanterns along the main pier
+			if (along == 6 || along == 12) {
+				for (int s : new int[]{-2, 2}) {
+					int lx = sx + outDir.getStepX() * along + side.getStepX() * s;
+					int lz = sz + outDir.getStepZ() * along + side.getStepZ() * s;
+					level.setBlock(new BlockPos(lx, dockY + 1, lz), fence, 2);
+					if (!ruined || r.nextBoolean()) level.setBlock(new BlockPos(lx, dockY + 2, lz), light, 2);
+				}
+			}
+		}
+
+		// 2. Covered Boathouse Slip on the right side of the pier + 2 REAL MOORED RIDEABLE BOATS!
+		for (int along = 5; along <= 11; along++) {
+			for (int w = 3; w <= 6; w++) {
+				int bx = sx + outDir.getStepX() * along + side.getStepX() * w;
+				int bz = sz + outDir.getStepZ() * along + side.getStepZ() * w;
+				for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(bx, dockY + dy, bz), Blocks.AIR.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(bx, dockY + 4, bz), slab, 2);
+				if (w == 6 && (along == 5 || along == 11)) {
+					AgeStructureGenerator.fillFoundationDown(level, bx, dockY + 3, bz, log, 18);
+				}
+			}
+		}
+		if (!ruined) {
+			for (int bIdx : new int[]{7, 10}) {
+				int boatX = sx + outDir.getStepX() * bIdx + side.getStepX() * 4;
+				int boatZ = sz + outDir.getStepZ() * bIdx + side.getStepZ() * 4;
+				var boat = (bIdx == 7 ? EntityTypes.OAK_CHEST_BOAT : EntityTypes.OAK_BOAT).create(level, EntitySpawnReason.STRUCTURE);
+				if (boat != null) {
+					boat.snapTo(boatX + 0.5, AgeChunkGenerator.SEA_LEVEL + 0.2, boatZ + 0.5, outDir.toYRot(), 0.0f);
+					level.addFreshEntity(boat);
+				}
+			}
+		}
+
+		// 3. Fishery Drying Racks (Smokers, Barrels & Fishery Supply Chest with real Fish, Kelp & Fishing Rod!)
+		int fx = sx + side.getStepX() * (-4);
+		int fz = sz + side.getStepZ() * (-4);
+		level.setBlock(new BlockPos(fx, dockY + 1, fz), Blocks.SMOKER.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(fx + outDir.getStepX(), dockY + 1, fz + outDir.getStepZ()), Blocks.BARREL.defaultBlockState(), 2);
+		BlockPos fishChestPos = new BlockPos(fx - outDir.getStepX(), dockY + 1, fz - outDir.getStepZ());
+		level.setBlock(fishChestPos, Blocks.CHEST.defaultBlockState(), 3);
+		if (level.getBlockEntity(fishChestPos) instanceof ChestBlockEntity chest) {
+			chest.setItem(0, new ItemStack(Items.COOKED_SALMON, 6 + r.nextInt(6)));
+			chest.setItem(1, new ItemStack(Items.COD, 8 + r.nextInt(6)));
+			chest.setItem(2, new ItemStack(Items.DRIED_KELP_BLOCK, 4 + r.nextInt(4)));
+			chest.setItem(3, new ItemStack(Items.FISHING_ROD, 1));
+			chest.setItem(4, new ItemStack(Items.INK_SAC, 5 + r.nextInt(5)));
+			if (r.nextInt(3) == 0) chest.setItem(5, new ItemStack(Items.NAUTILUS_SHELL, 1));
+		}
+
+		// 4. Floating Sea-Lantern Channel Buoys guiding ships out into open water!
+		for (int buoy = 20; buoy <= 32; buoy += 6) {
+			int bx = sx + outDir.getStepX() * buoy + side.getStepX() * (buoy == 26 ? 3 : -3);
+			int bz = sz + outDir.getStepZ() * buoy + side.getStepZ() * (buoy == 26 ? 3 : -3);
+			level.setBlock(new BlockPos(bx, AgeChunkGenerator.SEA_LEVEL, bz), plank, 2);
+			level.setBlock(new BlockPos(bx, AgeChunkGenerator.SEA_LEVEL + 1, bz), fence, 2);
+			if (!ruined) level.setBlock(new BlockPos(bx, AgeChunkGenerator.SEA_LEVEL + 2, bz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+		}
+
+		// 5. Walkable Multi-Story Coastal Lighthouse on the Headland beside the Quay!
+		int lx = sx - outDir.getStepX() * 4 + side.getStepX() * (-7);
+		int lz = sz - outDir.getStepZ() * 4 + side.getStepZ() * (-7);
+		int ly = AgeStructureGenerator.computeSafeGroundY(level, lx, lz);
+		buildWalkableLighthouse(level, lx, ly, lz, outDir, pal, ruined);
+	}
+
+	private static void buildWalkableLighthouse(
+		ServerLevel level, int cx, int y0, int cz, Direction doorFacing, AgePalette.BlockPalette pal, boolean ruined
+	) {
+		BlockState stone = pal.buildStone().defaultBlockState();
+		BlockState stripe = Blocks.CONCRETE.white().defaultBlockState();
+		BlockState redBand = Blocks.DYED_TERRACOTTA.red().defaultBlockState();
+		BlockState plank = pal.plankBlock().defaultBlockState();
+		int h = 16;
+
+		for (int dx = -2; dx <= 2; dx++) {
+			for (int dz = -2; dz <= 2; dz++) {
+				if (Math.abs(dx) == 2 && Math.abs(dz) == 2) continue;
+				AgeStructureGenerator.fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 14);
+				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), stone, 2);
+				boolean wall = Math.abs(dx) == 2 || Math.abs(dz) == 2;
+				for (int dy = 1; dy <= h + 2; dy++) {
+					BlockPos p = new BlockPos(cx + dx, y0 + dy, cz + dz);
+					if (dy == h + 2) {
+						level.setBlock(p, (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) ? pal.buildSlab().defaultBlockState() : Blocks.AIR.defaultBlockState(), 2);
+					} else if (dy == h - 2 || dy == 6 || dy == 11) {
+						level.setBlock(p, wall ? stone : plank, 2);
+					} else if (!wall) {
+						level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+					} else if (dy >= h - 1 && dy <= h + 1) {
+						// Glass lantern beacon chamber!
+						level.setBlock(p, (dy == h + 1) ? stone : Blocks.GLASS.defaultBlockState(), 2);
+					} else {
+						BlockState band = (dy <= 3) ? stone : (((dy / 3) & 1) == 0 ? stripe : redBand);
+						level.setBlock(p, band, 2);
+					}
+				}
+			}
+		}
+		AgeStructureGenerator.placeDoor(level, new BlockPos(cx + doorFacing.getStepX() * 2, y0 + 1, cz + doorFacing.getStepZ() * 2),
+			doorFacing.getOpposite(), pal.doorBlock());
+		// Continuous interior ladder up to the Sea-Lantern Beacon Room!
+		for (int dy = 1; dy <= h - 2; dy++) {
+			level.setBlock(new BlockPos(cx - 1, y0 + dy, cz - 1), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.EAST), 2);
+		}
+		if (!ruined) {
+			level.setBlock(new BlockPos(cx, y0 + h - 1, cz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+			level.setBlock(new BlockPos(cx, y0 + h, cz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+		}
+	}
+
+	// =========================================================================
+	// 4. RESOURCE-DRIVEN CIVILIZATION INDUSTRY SITES (REAL USEFUL RESOURCES!)
+	// =========================================================================
+
+	private static void buildCivilizationIndustrySite(
+		ServerLevel level, AgeChunkGenerator ageGen, AgeConfig.TribeInfo tribe,
+		AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		double ang = (tribe.tribeId() * 2.1 + 0.9) + r.nextDouble() * 0.5;
+		int ix = tribe.centerX() + (int) Math.round(Math.cos(ang) * 44.0);
+		int iz = tribe.centerZ() + (int) Math.round(Math.sin(ang) * 44.0);
+		if (Math.hypot(ix, iz) < 28.0) return;
+		int iy = ageGen.computeSurfaceY(ix, iz);
+		if (iy <= AgeChunkGenerator.SEA_LEVEL + 1) return;
+
+		// Connect industry site straight back into town with a road!
+		buildTerrainRoadWithBridges(level, ageGen, tribe.centerX(), tribe.centerZ(), ix, iz, 14, 7, pal, ruined, r);
+
+		IndustryType industry = cfg.resolvedIndustry();
+		switch (industry) {
+			case MINEHEAD -> buildMineheadAndSmelter(level, ix, iy, iz, cfg, pal, ruined, r);
+			case LUMBER_MILL -> buildLumberMillCamp(level, ix, iy, iz, pal, ruined, r);
+			case CRYSTAL_QUARRY -> buildCrystalQuarryDerrick(level, ix, iy, iz, cfg, pal, ruined, r);
+			case WINDMILL_GRANARY -> buildWalkableWindmill(level, ix, iy, iz, pal, ruined, r);
+			case HARBOR_FISHERY -> buildLumberMillCamp(level, ix, iy, iz, pal, ruined, r); // Inland boatwright timber yard complementing coastal harbor!
+		}
+		if (ruined) {
+			AgeStructureGenerator.applyPostCivWeathering(level, ix, iy, iz, 14, 16, r);
+		}
+	}
+
+	private static void buildMineheadAndSmelter(
+		ServerLevel level, int cx, int y0, int cz, AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		BlockState log = pal.logBlock().defaultBlockState();
+		BlockState plank = pal.plankBlock().defaultBlockState();
+		BlockState fence = pal.fenceBlock().defaultBlockState();
+		BlockState oreBlock = switch (cfg.resourceFocus()) {
+			case DIAMOND_RICH -> Blocks.DIAMOND_ORE.defaultBlockState();
+			case GOLD_EMERALD -> Blocks.GOLD_ORE.defaultBlockState();
+			case ANCIENT_DEBRIS -> Blocks.ANCIENT_DEBRIS.defaultBlockState();
+			default -> Blocks.IRON_ORE.defaultBlockState();
+		};
+		BlockState rawPile = switch (cfg.resourceFocus()) {
+			case DIAMOND_RICH -> Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState();
+			case GOLD_EMERALD -> Blocks.RAW_GOLD_BLOCK.defaultBlockState();
+			case ANCIENT_DEBRIS -> Blocks.GILDED_BLACKSTONE.defaultBlockState();
+			default -> Blocks.RAW_IRON_BLOCK.defaultBlockState();
+		};
+
+		// 1. Level work yard + exposed ore stockpiles + blast furnace smelter row!
+		for (int dx = -6; dx <= 6; dx++) {
+			for (int dz = -6; dz <= 6; dz++) {
+				AgeStructureGenerator.fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), Blocks.GRAVEL.defaultBlockState(), 2);
+				for (int dy = 1; dy <= 8; dy++) level.setBlock(new BlockPos(cx + dx, y0 + dy, cz + dz), Blocks.AIR.defaultBlockState(), 2);
+			}
+		}
+
+		// 2. Timber-Braced Descending Mine Shaft with Real Rails & Exposed Ore Veins!
+		for (int step = 0; step < 12; step++) {
+			int mz = cz - 2 - step;
+			int my = y0 - step;
+			for (int ox = -1; ox <= 1; ox++) {
+				level.setBlock(new BlockPos(cx + ox, my, mz), pal.buildStone().defaultBlockState(), 2);
+				for (int dy = 1; dy <= 3; dy++) level.setBlock(new BlockPos(cx + ox, my + dy, mz), Blocks.AIR.defaultBlockState(), 2);
+			}
+			// Timber support arches every 3 blocks + embedded signature ore veins along the shaft walls!
+			if (step % 3 == 0) {
+				for (int dy = 1; dy <= 3; dy++) {
+					level.setBlock(new BlockPos(cx - 2, my + dy, mz), log, 2);
+					level.setBlock(new BlockPos(cx + 2, my + dy, mz), log, 2);
+				}
+				for (int ox = -2; ox <= 2; ox++) level.setBlock(new BlockPos(cx + ox, my + 4, mz), plank, 2);
+				if (!ruined) level.setBlock(new BlockPos(cx, my + 3, mz), Blocks.LANTERN.defaultBlockState(), 2);
+			} else {
+				level.setBlock(new BlockPos(cx - 2, my + 1, mz), oreBlock, 2);
+				level.setBlock(new BlockPos(cx + 2, my + 2, mz), oreBlock, 2);
+			}
+			if (!ruined || r.nextInt(4) != 0) {
+				level.setBlock(new BlockPos(cx, my + 1, mz), Blocks.RAIL.defaultBlockState(), 2);
+			}
+		}
+
+		// Spawn real Chest Minecart on the minehead rail!
+		var cart = EntityTypes.CHEST_MINECART.create(level, EntitySpawnReason.STRUCTURE);
+		if (cart != null) {
+			cart.snapTo(cx + 0.5, y0 + 1.2, cz - 1.5, 0, 0);
+			level.addFreshEntity(cart);
+		}
+
+		// 3. Wooden Hoist Crane over the Minehead + Smelter Yard + Stacked Raw Ore Piles!
+		for (int dy = 1; dy <= 7; dy++) {
+			level.setBlock(new BlockPos(cx - 3, y0 + dy, cz - 1), log, 2);
+			level.setBlock(new BlockPos(cx + 3, y0 + dy, cz - 1), log, 2);
+		}
+		for (int dx = -3; dx <= 3; dx++) level.setBlock(new BlockPos(cx + dx, y0 + 7, cz - 1), plank, 2);
+		level.setBlock(new BlockPos(cx, y0 + 6, cz - 1), Blocks.IRON_CHAIN.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx, y0 + 5, cz - 1), Blocks.IRON_CHAIN.defaultBlockState(), 2);
+
+		// Stacked Real Harvestable Ore Stockpile + Blast Furnaces
+		level.setBlock(new BlockPos(cx + 4, y0 + 1, cz + 2), rawPile, 2);
+		level.setBlock(new BlockPos(cx + 5, y0 + 1, cz + 2), rawPile, 2);
+		level.setBlock(new BlockPos(cx + 4, y0 + 2, cz + 2), rawPile, 2);
+		level.setBlock(new BlockPos(cx - 4, y0 + 1, cz + 2), Blocks.BLAST_FURNACE.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx - 4, y0 + 1, cz + 3), Blocks.BLAST_FURNACE.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx - 4, y0 + 1, cz + 4), Blocks.ANVIL.defaultBlockState(), 2);
+
+		// Miner's Supply Chest (100% real useful mining gear & harvested ores!)
+		BlockPos chestPos = new BlockPos(cx + 3, y0 + 1, cz + 4);
+		level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 3);
+		if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+			chest.setItem(0, new ItemStack(cfg.resourceFocus() == ResourceFocus.DIAMOND_RICH ? Items.DIAMOND_PICKAXE : Items.IRON_PICKAXE, 1));
+			chest.setItem(1, new ItemStack(Items.COAL, 14 + r.nextInt(10)));
+			chest.setItem(2, new ItemStack(Items.TORCH, 16));
+			chest.setItem(3, new ItemStack(Items.RAIL, 12));
+			if (cfg.resourceFocus() == ResourceFocus.DIAMOND_RICH) {
+				chest.setItem(4, new ItemStack(Items.DIAMOND, 3 + r.nextInt(4)));
+			} else if (cfg.resourceFocus() == ResourceFocus.GOLD_EMERALD) {
+				chest.setItem(4, new ItemStack(Items.GOLD_INGOT, 8 + r.nextInt(6)));
+				chest.setItem(5, new ItemStack(Items.EMERALD, 4 + r.nextInt(4)));
+			} else if (cfg.resourceFocus() == ResourceFocus.ANCIENT_DEBRIS) {
+				chest.setItem(4, new ItemStack(Items.NETHERITE_SCRAP, 1 + r.nextInt(2)));
+				chest.setItem(5, new ItemStack(Items.GOLD_INGOT, 8));
+			} else {
+				chest.setItem(4, new ItemStack(Items.IRON_INGOT, 10 + r.nextInt(8)));
+				chest.setItem(5, new ItemStack(Items.RAW_COPPER, 10));
+			}
+		}
+	}
+
+	private static void buildLumberMillCamp(
+		ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		BlockState log = pal.logBlock().defaultBlockState();
+		BlockState plank = pal.plankBlock().defaultBlockState();
+		BlockState fence = pal.fenceBlock().defaultBlockState();
+		BlockState slab = pal.buildSlab().defaultBlockState();
+
+		for (int dx = -5; dx <= 5; dx++) {
+			for (int dz = -5; dz <= 5; dz++) {
+				AgeStructureGenerator.fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), Blocks.COARSE_DIRT.defaultBlockState(), 2);
+				for (int dy = 1; dy <= 6; dy++) level.setBlock(new BlockPos(cx + dx, y0 + dy, cz + dz), Blocks.AIR.defaultBlockState(), 2);
+			}
+		}
+		// Covered Sawmill Shed (Stonecutter "Circular Saw" + Plank Conveyor!)
+		for (int dx = -3; dx <= 2; dx++) {
+			for (int dz = -2; dz <= 2; dz++) {
+				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), plank, 2);
+				level.setBlock(new BlockPos(cx + dx, y0 + 4, cz + dz), slab, 2);
+			}
+		}
+		for (int dx : new int[]{-3, 2}) {
+			for (int dz : new int[]{-2, 2}) {
+				for (int dy = 1; dy <= 3; dy++) level.setBlock(new BlockPos(cx + dx, y0 + dy, cz + dz), log, 2);
+			}
+		}
+		level.setBlock(new BlockPos(cx, y0 + 1, cz), Blocks.STONECUTTER.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx - 1, y0 + 1, cz), log, 2);
+		level.setBlock(new BlockPos(cx + 1, y0 + 1, cz), plank, 2);
+
+		// Stacked Real Harvestable Log Piles & Woodcutter Chest!
+		for (int dz = -2; dz <= 2; dz++) {
+			level.setBlock(new BlockPos(cx + 4, y0 + 1, cz + dz), log, 2);
+			level.setBlock(new BlockPos(cx + 5, y0 + 1, cz + dz), log, 2);
+			if (Math.abs(dz) <= 1) level.setBlock(new BlockPos(cx + 4, y0 + 2, cz + dz), log, 2);
+		}
+		if (!ruined) level.setBlock(new BlockPos(cx - 4, y0 + 1, cz + 4), Blocks.CAMPFIRE.defaultBlockState(), 2);
+		BlockPos chestPos = new BlockPos(cx - 2, y0 + 1, cz + 4);
+		level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 3);
+		if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+			chest.setItem(0, new ItemStack(Items.IRON_AXE, 1));
+			chest.setItem(1, new ItemStack(pal.logBlock().asItem(), 24 + r.nextInt(16)));
+			chest.setItem(2, new ItemStack(pal.plankBlock().asItem(), 32));
+			chest.setItem(3, new ItemStack(Items.CHARCOAL, 12));
+			chest.setItem(4, new ItemStack(Items.SCAFFOLDING, 16));
+		}
+	}
+
+	private static void buildCrystalQuarryDerrick(
+		ServerLevel level, int cx, int y0, int cz, AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		BlockState stone = pal.buildStone().defaultBlockState();
+		BlockState fence = pal.fenceBlock().defaultBlockState();
+		// Stepped 3-tier open-pit Crystal Quarry revealing real Lapis, Emerald, Quartz & Amethyst!
+		for (int tier = 0; tier < 4; tier++) {
+			int rad = 6 - tier;
+			int y = y0 - tier;
+			for (int dx = -rad; dx <= rad; dx++) {
+				for (int dz = -rad; dz <= rad; dz++) {
+					boolean rim = Math.abs(dx) == rad || Math.abs(dz) == rad;
+					if (rim) {
+						BlockState vein = switch ((dx * 7 + dz * 13 + tier) & 7) {
+							case 0 -> Blocks.LAPIS_ORE.defaultBlockState();
+							case 1 -> Blocks.EMERALD_ORE.defaultBlockState();
+							case 2 -> Blocks.AMETHYST_BLOCK.defaultBlockState();
+							case 3 -> Blocks.NETHER_QUARTZ_ORE.defaultBlockState();
+							default -> stone;
+						};
+						level.setBlock(new BlockPos(cx + dx, y, cz + dz), vein, 2);
+					} else {
+						level.setBlock(new BlockPos(cx + dx, y, cz + dz), Blocks.AIR.defaultBlockState(), 2);
+					}
+				}
+			}
+		}
+		// Quarry floor with exposed Crystal Heart + Scaffolding Ladder Climb + Overhead Derrick!
+		for (int dx = -2; dx <= 2; dx++) {
+			for (int dz = -2; dz <= 2; dz++) {
+				level.setBlock(new BlockPos(cx + dx, y0 - 4, cz + dz),
+					(dx == 0 && dz == 0) ? Blocks.SEA_LANTERN.defaultBlockState() : Blocks.AMETHYST_BLOCK.defaultBlockState(), 2);
+			}
+		}
+		for (int dy = -3; dy <= 0; dy++) {
+			level.setBlock(new BlockPos(cx - 2, y0 + dy, cz), Blocks.SCAFFOLDING.defaultBlockState(), 2);
+		}
+		// Wooden/Copper Extraction Derrick Crane
+		for (int dy = 1; dy <= 7; dy++) {
+			level.setBlock(new BlockPos(cx - 5, y0 + dy, cz - 5), pal.buildPillar().defaultBlockState(), 2);
+			level.setBlock(new BlockPos(cx + 5, y0 + dy, cz - 5), pal.buildPillar().defaultBlockState(), 2);
+		}
+		for (int dx = -5; dx <= 5; dx++) level.setBlock(new BlockPos(cx + dx, y0 + 7, cz - 5), Blocks.COPPER_BLOCK.waxed().unaffected().defaultBlockState(), 2);
+		if (!ruined) level.setBlock(new BlockPos(cx, y0 + 6, cz - 5), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+
+		BlockPos chestPos = new BlockPos(cx + 5, y0 + 1, cz + 5);
+		level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 3);
+		if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+			chest.setItem(0, new ItemStack(Items.LAPIS_LAZULI, 12 + r.nextInt(10)));
+			chest.setItem(1, new ItemStack(Items.AMETHYST_SHARD, 12 + r.nextInt(8)));
+			chest.setItem(2, new ItemStack(Items.QUARTZ, 12 + r.nextInt(8)));
+			chest.setItem(3, new ItemStack(Items.EMERALD, 3 + r.nextInt(4)));
+			chest.setItem(4, new ItemStack(Items.SPYGLASS, 1));
+			chest.setItem(5, new ItemStack(ReltoItems.BLANK_LINKING_BOOK, 1));
+		}
+	}
+
+	private static void buildWalkableWindmill(
+		ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		BlockState stone = pal.buildStone().defaultBlockState();
+		BlockState plank = pal.plankBlock().defaultBlockState();
+		BlockState log = pal.logBlock().defaultBlockState();
+		BlockState sail = Blocks.WOOL.white().defaultBlockState();
+		BlockState fence = pal.fenceBlock().defaultBlockState();
+		int h = 13;
+
+		for (int dx = -3; dx <= 3; dx++) {
+			for (int dz = -3; dz <= 3; dz++) {
+				if (Math.abs(dx) == 3 && Math.abs(dz) == 3) continue;
+				AgeStructureGenerator.fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), stone, 2);
+				boolean wall = Math.abs(dx) == 3 || Math.abs(dz) == 3;
+				for (int dy = 1; dy <= h + 1; dy++) {
+					BlockPos p = new BlockPos(cx + dx, y0 + dy, cz + dz);
+					if (dy == h + 1) {
+						level.setBlock(p, (Math.abs(dx) <= 2 && Math.abs(dz) <= 2) ? pal.buildSlab().defaultBlockState() : Blocks.AIR.defaultBlockState(), 2);
+					} else if (dy == 5 || dy == 9) {
+						level.setBlock(p, wall ? log : plank, 2);
+					} else if (wall) {
+						level.setBlock(p, (dy <= 4) ? stone : plank, 2);
+					} else {
+						level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+					}
+				}
+			}
+		}
+		AgeStructureGenerator.placeDoor(level, new BlockPos(cx, y0 + 1, cz + 3), Direction.NORTH, pal.doorBlock());
+		// Continuous interior ladder up to the Grinding Loft!
+		for (int dy = 1; dy <= 9; dy++) {
+			level.setBlock(new BlockPos(cx - 2, y0 + dy, cz - 1), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.EAST), 2);
+		}
+		level.setBlock(new BlockPos(cx, y0 + 6, cz), Blocks.GRINDSTONE.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 1, y0 + 1, cz - 1), Blocks.HAY_BLOCK.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 1, y0 + 2, cz - 1), Blocks.HAY_BLOCK.defaultBlockState(), 2);
+
+		// Giant 4-Blade Windmill Sails on the South Face!
+		int hubY = y0 + 10;
+		int sailZ = cz + 4;
+		level.setBlock(new BlockPos(cx, hubY, sailZ), log, 2);
+		for (int arm = 1; arm <= 6; arm++) {
+			// Up, Down, Left, Right blades
+			level.setBlock(new BlockPos(cx, hubY + arm, sailZ), fence, 2);
+			level.setBlock(new BlockPos(cx, hubY - arm, sailZ), fence, 2);
+			level.setBlock(new BlockPos(cx + arm, hubY, sailZ), fence, 2);
+			level.setBlock(new BlockPos(cx - arm, hubY, sailZ), fence, 2);
+			if (arm >= 2 && (!ruined || r.nextInt(3) != 0)) {
+				level.setBlock(new BlockPos(cx + 1, hubY + arm, sailZ), sail, 2);
+				level.setBlock(new BlockPos(cx - 1, hubY - arm, sailZ), sail, 2);
+				level.setBlock(new BlockPos(cx + arm, hubY - 1, sailZ), sail, 2);
+				level.setBlock(new BlockPos(cx - arm, hubY + 1, sailZ), sail, 2);
+			}
+		}
+
+		BlockPos chestPos = new BlockPos(cx + 2, y0 + 1, cz + 1);
+		level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 3);
+		if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+			chest.setItem(0, new ItemStack(Items.WHEAT, 24 + r.nextInt(16)));
+			chest.setItem(1, new ItemStack(Items.BREAD, 8 + r.nextInt(6)));
+			chest.setItem(2, new ItemStack(Items.CARROT, 12));
+			chest.setItem(3, new ItemStack(Items.POTATO, 12));
+			chest.setItem(4, new ItemStack(Items.HONEY_BOTTLE, 3));
+		}
+	}
+
+	private static void buildBorderWatchpost(
+		ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal,
+		AgeConfig.TribeInfo t0, AgeConfig.TribeInfo t1, boolean ruined, Random r
+	) {
+		BlockState stone = pal.buildStone().defaultBlockState();
+		BlockState fence = pal.fenceBlock().defaultBlockState();
+		for (int dx = -4; dx <= 4; dx++) {
+			for (int dz = -2; dz <= 2; dz++) {
+				AgeStructureGenerator.fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 10);
+				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), stone, 2);
+				for (int dy = 1; dy <= 5; dy++) level.setBlock(new BlockPos(cx + dx, y0 + dy, cz + dz), Blocks.AIR.defaultBlockState(), 2);
+			}
+		}
+		for (int dx = -4; dx <= 4; dx++) {
+			if (Math.abs(dx) >= 2) {
+				level.setBlock(new BlockPos(cx + dx, y0 + 1, cz), stone, 2);
+				level.setBlock(new BlockPos(cx + dx, y0 + 2, cz), fence, 2);
+			}
+		}
+		level.setBlock(new BlockPos(cx - 3, y0 + 3, cz), AgeStructureGenerator.getFactionBanner(t0.emblem()), 2);
+		level.setBlock(new BlockPos(cx + 3, y0 + 3, cz), AgeStructureGenerator.getFactionBanner(t1.emblem()), 2);
+		if (!ruined) level.setBlock(new BlockPos(cx, y0 + 1, cz - 1), Blocks.CAMPFIRE.defaultBlockState(), 2);
+		if (ruined) AgeStructureGenerator.applyPostCivWeathering(level, cx, y0, cz, 6, 5, r);
+	}
+
+	// =========================================================================
+	// 5. SECRET SUBTERRANEAN UNDERCROFT TUNNEL NETWORK BENEATH EVERY VILLAGE!
+	// =========================================================================
+
+	private static void buildSecretUndercroftNetwork(
+		ServerLevel level, int cx, int surfaceY, int cz,
+		AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
+	) {
+		int vaultY = surfaceY - 9;
+		if (vaultY < level.getMinY() + 12) return;
+
+		BlockState brick = ruined ? Blocks.MOSSY_STONE_BRICKS.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState();
+		BlockState floor = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
+		BlockState light = pal.lightBlock().defaultBlockState();
+
+		// 1. Hidden Subterranean Council / Relic Vault (9x9, 4 blocks tall) right beneath the Village Square!
+		for (int dx = -4; dx <= 4; dx++) {
+			for (int dz = -4; dz <= 4; dz++) {
+				boolean wall = Math.abs(dx) == 4 || Math.abs(dz) == 4;
+				for (int dy = 0; dy <= 4; dy++) {
+					BlockPos p = new BlockPos(cx + dx, vaultY + dy, cz + dz);
+					if (dy == 0) level.setBlock(p, floor, 2);
+					else if (dy == 4 || wall) level.setBlock(p, (r.nextInt(5) == 0 ? Blocks.CRACKED_STONE_BRICKS.defaultBlockState() : brick), 2);
+					else level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+		}
+		// Furnish the Secret Undercroft Chamber!
+		level.setBlock(new BlockPos(cx, vaultY + 3, cz), light, 2);
+		level.setBlock(new BlockPos(cx, vaultY + 1, cz), Blocks.CARTOGRAPHY_TABLE.defaultBlockState(), 2);
+		for (int k = -2; k <= 2; k++) {
+			level.setBlock(new BlockPos(cx - 3, vaultY + 1, cz + k), Blocks.BOOKSHELF.defaultBlockState(), 2);
+			level.setBlock(new BlockPos(cx - 3, vaultY + 2, cz + k), Blocks.BOOKSHELF.defaultBlockState(), 2);
+		}
+		// Secret Undercroft Vault Chest (real useful rewards + Lore/Relto Page odds!)
+		BlockPos secretChest = new BlockPos(cx + 3, vaultY + 1, cz - 2);
+		AgeStructureGenerator.placeRuinLootChest(level, secretChest, cfg, r);
+		if (level.getBlockEntity(secretChest) instanceof ChestBlockEntity chest) {
+			chest.setItem(7, new ItemStack(Items.EMERALD, 5 + r.nextInt(6)));
+			chest.setItem(8, new ItemStack(Items.EXPERIENCE_BOTTLE, 8 + r.nextInt(8)));
+		}
+
+		// 2. Hidden Entrance Trapdoor Shaft tucked discreetly beside the Village Plaza (cx - 2, surfaceY, cz + 4)!
+		int entX = cx - 2, entZ = cz + 4;
+		for (int y = vaultY + 1; y <= surfaceY; y++) {
+			for (int ox = -1; ox <= 1; ox++) {
+				for (int oz = -1; oz <= 1; oz++) {
+					if (ox == 0 && oz == 0) continue;
+					if (y < surfaceY) level.setBlock(new BlockPos(entX + ox, y, entZ + oz), brick, 2);
+				}
+			}
+			level.setBlock(new BlockPos(entX, y, entZ), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH), 2);
+		}
+		// Discreet closed Spruce Trapdoor flush with the stone plaza!
+		level.setBlock(new BlockPos(entX, surfaceY + 1, entZ),
+			Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, false), 2);
+
+		// 3. Three Subterranean Brick Tunnels branching out beneath the village + a Secret Wilderness Escape Hatch!
+		int escapeDist = 28;
+		int[][] dirs = {{1, 0}, {-1, 0}, {0, -1}};
+		for (int i = 0; i < dirs.length; i++) {
+			int dx = dirs[i][0], dz = dirs[i][1];
+			int len = (i == 0) ? escapeDist : 16;
+			for (int s = 4; s <= len; s++) {
+				int tx = cx + dx * s;
+				int tz = cz + dz * s;
+				for (int w = -1; w <= 1; w++) {
+					int rx = tx + dz * w;
+					int rz = tz - dx * w;
+					level.setBlock(new BlockPos(rx, vaultY, rz), floor, 2);
+					level.setBlock(new BlockPos(rx, vaultY + 3, rz), brick, 2);
+					if (w == 0) {
+						level.setBlock(new BlockPos(rx, vaultY + 1, rz), Blocks.AIR.defaultBlockState(), 2);
+						level.setBlock(new BlockPos(rx, vaultY + 2, rz), Blocks.AIR.defaultBlockState(), 2);
+					} else {
+						level.setBlock(new BlockPos(rx, vaultY + 1, rz), brick, 2);
+						level.setBlock(new BlockPos(rx, vaultY + 2, rz), brick, 2);
+					}
+				}
+				if (s % 6 == 0 && !ruined) {
+					level.setBlock(new BlockPos(tx, vaultY + 2, tz), Blocks.TORCH.defaultBlockState(), 2);
+				}
+			}
+			if (i == 0) {
+				// Secret Escape Hatch rising cleanly up into the wilderness outside town!
+				int ex = cx + dx * escapeDist;
+				int ez = cz + dz * escapeDist;
+				int topY = AgeStructureGenerator.computeSafeGroundY(level, ex, ez);
+				for (int y = vaultY + 1; y <= topY; y++) {
+					level.setBlock(new BlockPos(ex, y, ez), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST), 2);
+					level.setBlock(new BlockPos(ex + 1, y, ez), brick, 2);
+				}
+				level.setBlock(new BlockPos(ex, topY + 1, ez),
+					Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, false), 2);
+				level.setBlock(new BlockPos(ex + 1, topY + 1, ez), Blocks.MOSSY_COBBLESTONE.defaultBlockState(), 2);
+			} else {
+				// Hidden dead-end storage cellar alcoves with supply barrels!
+				int ax = cx + dx * 16;
+				int az = cz + dz * 16;
+				level.setBlock(new BlockPos(ax, vaultY + 1, az), Blocks.BARREL.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(ax, vaultY + 2, az), Blocks.COBWEB.defaultBlockState(), 2);
+			}
+		}
+	}
+}

@@ -48,7 +48,7 @@ public final class TribeManager {
 
 	public static void spawnInitialTribes(ServerLevel level, AgeState state) {
 		AgeConfig cfg = state.getConfig();
-		if (cfg.indigenousType() == IndigenousType.NONE) return;
+		if (!cfg.hasLivingInhabitants()) return;
 
 		List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
 		int popPerTribe = switch (cfg.developmentTier()) {
@@ -218,16 +218,23 @@ public final class TribeManager {
 	 */
 	public static void tickAgeTribes(ServerLevel level, AgeState state) {
 		AgeConfig cfg = state.getConfig();
-		if (cfg.indigenousType() == IndigenousType.NONE) return;
+		if (!cfg.hasLivingInhabitants()) return;
 		List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
 		if (tribes.isEmpty()) return;
 
 		boolean warring = (cfg.resolvedTribeRelation() == TribeRelation.WARRING && tribes.size() > 1);
+		boolean unstableUnrest = (state.getStability() < 55.0f || cfg.resourceFocus().unrestBonus >= 0.30f);
+		boolean severePanic = (state.getStability() < 35.0f);
 		long gameTime = level.getGameTime();
 
 		for (ServerPlayer player : level.players()) {
 			AABB box = player.getBoundingBox().inflate(24.0);
 			List<Mob> nearby = level.getEntitiesOfClass(Mob.class, box, m -> hasTribeTag(m));
+
+			// During severe instability or strained greedy worlds, town bells toll in alarm!
+			if (unstableUnrest && !nearby.isEmpty() && gameTime % 260L == 0L) {
+				level.playSound(null, player.blockPosition(), SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, 0.7f, severePanic ? 0.85f : 1.0f);
+			}
 
 			for (Mob mob : nearby) {
 				int tid = getTribeId(mob);
@@ -246,13 +253,20 @@ public final class TribeManager {
 					}
 				}
 
-				if (wearsRival && standing < 60) {
+				if (severePanic && standing < 50 && mob.distanceToSqr(player) < 169.0) {
+					// Severe ecological crisis sparks open unrest unless deeply trusted!
+					if (mob instanceof Piglin || mob instanceof Hoglin || mob instanceof IronGolem) {
+						mob.setTarget(player);
+					} else if (mob instanceof Villager) {
+						fleeFrom(mob, player.position(), 1.2);
+					}
+				} else if (wearsRival && standing < 60) {
 					if (mob instanceof Piglin || mob instanceof Hoglin) {
 						mob.setTarget(player);
 					} else if (mob instanceof Villager) {
 						fleeFrom(mob, player.position(), 1.15);
 					}
-				} else if (wearsOwn || standing >= 20) {
+				} else if ((wearsOwn && !unstableUnrest) || standing >= (unstableUnrest ? 40 : 20)) {
 					if (mob.getTarget() == player) mob.setTarget(null);
 					if (standing >= 60 && mob.distanceToSqr(player) < 64.0) {
 						mob.getLookControl().setLookAt(player, 30.0f, 30.0f);
@@ -304,6 +318,28 @@ public final class TribeManager {
 		}
 	}
 
+	/**
+	 * When the player strip-mines precious veins near a living settlement on an unstable/greedy Age,
+	 * the inhabitants feel the tremors and grow distrustful & restless!
+	 */
+	public static void onStripMineUnrest(ServerLevel level, AgeState state, ServerPlayer player, BlockPos pos) {
+		AgeConfig cfg = state.getConfig();
+		if (!cfg.hasLivingInhabitants()) return;
+		if (state.getStability() > 65.0f && cfg.resourceFocus().unrestBonus < 0.25f) return;
+
+		for (AgeConfig.TribeInfo tribe : cfg.resolveTribes()) {
+			if (Math.hypot(pos.getX() - tribe.centerX(), pos.getZ() - tribe.centerZ()) <= 72.0) {
+				state.addTribeStanding(tribe.tribeId(), -4);
+				ReltoSavedData.get(level.getServer()).setDirty();
+				if (level.getGameTime() % 6L == 0L) {
+					player.sendOverlayMessage(Component.literal("§c" + tribe.name() + " grow restless as you strip their veins... (Use Stabilizer Crystals)"));
+					level.playSound(null, pos, SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, 0.55f, 0.85f);
+				}
+				break;
+			}
+		}
+	}
+
 	private static void fleeFrom(Mob mob, Vec3 threat, double speed) {
 		Vec3 away = mob.position().subtract(threat);
 		if (away.lengthSqr() < 0.01) away = new Vec3(1, 0, 0);
@@ -322,6 +358,54 @@ public final class TribeManager {
 		if (r.nextInt(14) == 0) {
 			return new ItemStack(com.relto.registry.ReltoItems.STABILIZER_CRYSTAL, 1);
 		}
+
+		// 1. Match ResourceFocus & Planet Industry with 100% real useful Minecraft resources!
+		switch (cfg.resourceFocus()) {
+			case DIAMOND_RICH -> {
+				return r.nextInt(3) == 0 ? new ItemStack(Items.DIAMOND, 1 + r.nextInt(2))
+					: (r.nextBoolean() ? new ItemStack(Items.LAPIS_LAZULI, 5 + r.nextInt(6)) : new ItemStack(Items.IRON_INGOT, 4 + r.nextInt(4)));
+			}
+			case GOLD_EMERALD -> {
+				return r.nextBoolean() ? new ItemStack(Items.GOLD_INGOT, 3 + r.nextInt(5)) : new ItemStack(Items.EMERALD, 2 + r.nextInt(3));
+			}
+			case ANCIENT_DEBRIS -> {
+				return r.nextInt(5) == 0 ? new ItemStack(Items.NETHERITE_SCRAP, 1) : new ItemStack(Items.GOLD_INGOT, 4 + r.nextInt(4));
+			}
+			case CRYSTAL_LAPIS -> {
+				return switch (r.nextInt(4)) {
+					case 0 -> new ItemStack(Items.LAPIS_LAZULI, 5 + r.nextInt(6));
+					case 1 -> new ItemStack(Items.AMETHYST_SHARD, 4 + r.nextInt(6));
+					case 2 -> new ItemStack(Items.QUARTZ, 6 + r.nextInt(6));
+					default -> new ItemStack(Items.EMERALD, 1 + r.nextInt(3));
+				};
+			}
+			case IRON_COAL -> {
+				return switch (r.nextInt(3)) {
+					case 0 -> new ItemStack(Items.IRON_INGOT, 4 + r.nextInt(5));
+					case 1 -> new ItemStack(Items.COAL, 8 + r.nextInt(8));
+					default -> new ItemStack(Items.COPPER_INGOT, 6 + r.nextInt(6));
+				};
+			}
+			case TIMBER_HARVEST -> {
+				return switch (r.nextInt(3)) {
+					case 0 -> new ItemStack(Items.BREAD, 4 + r.nextInt(5));
+					case 1 -> new ItemStack(Items.HONEY_BOTTLE, 2 + r.nextInt(2));
+					default -> new ItemStack(Items.OAK_LOG, 12 + r.nextInt(8));
+				};
+			}
+			default -> {}
+		}
+
+		// 2. Match coastal / island Fishery societies with real seafood & sea resources!
+		if (cfg.resolvedIndustry() == IndustryType.HARBOR_FISHERY) {
+			return switch (r.nextInt(4)) {
+				case 0 -> new ItemStack(Items.COOKED_SALMON, 4 + r.nextInt(5));
+				case 1 -> new ItemStack(Items.DRIED_KELP_BLOCK, 3 + r.nextInt(4));
+				case 2 -> new ItemStack(Items.PRISMARINE_SHARD, 4 + r.nextInt(5));
+				default -> new ItemStack(Items.INK_SAC, 4 + r.nextInt(4));
+			};
+		}
+
 		int rich = cfg.resourceAbundance();
 		if (cfg.worldStyle() == WorldStyle.NETHER || cfg.primaryBiome() == PrimaryBiome.VOLCANIC_ASH) {
 			if (rich >= 75 && r.nextInt(10) == 0) return new ItemStack(Items.NETHERITE_SCRAP, 1);
