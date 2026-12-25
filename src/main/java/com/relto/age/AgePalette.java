@@ -160,6 +160,27 @@ public final class AgePalette {
 				Blocks.POLISHED_DEEPSLATE, Blocks.TUFF_BRICKS, Blocks.SPRUCE_LOG, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_FENCE,
 				Blocks.SPRUCE_DOOR, Blocks.SPRUCE_STAIRS,
 				Blocks.SPRUCE_LEAVES, Blocks.SOUL_LANTERN, Blocks.STAINED_GLASS.gray());
+
+			case CRIMSON_SPIRES -> new BlockPalette(
+				Blocks.DEEPSLATE, Blocks.BASALT, Blocks.CRIMSON_NYLIUM, Blocks.DEEPSLATE, fluid,
+				Blocks.DEEPSLATE_BRICKS, Blocks.POLISHED_DEEPSLATE, Blocks.DEEPSLATE_BRICK_SLAB, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICK_WALL,
+				Blocks.POLISHED_BASALT, Blocks.NETHER_WART_BLOCK, Blocks.PALE_OAK_LOG, Blocks.PALE_OAK_PLANKS, Blocks.PALE_OAK_FENCE,
+				Blocks.PALE_OAK_DOOR, Blocks.PALE_OAK_STAIRS,
+				Blocks.NETHER_WART_BLOCK, Blocks.SHROOMLIGHT, Blocks.STAINED_GLASS.red());
+
+			case SPIRAL_FEN -> new BlockPalette(
+				Blocks.PRISMARINE, Blocks.DEEPSLATE, Blocks.WARPED_NYLIUM, Blocks.DYED_TERRACOTTA.cyan(), fluid,
+				Blocks.DARK_PRISMARINE, Blocks.PRISMARINE_BRICKS, Blocks.DARK_PRISMARINE_SLAB, Blocks.DARK_PRISMARINE_STAIRS, Blocks.PRISMARINE_WALL,
+				Blocks.POLISHED_DEEPSLATE, Blocks.SEA_LANTERN, Blocks.WARPED_STEM, Blocks.WARPED_PLANKS, Blocks.WARPED_FENCE,
+				Blocks.WARPED_DOOR, Blocks.WARPED_STAIRS,
+				Blocks.WARPED_WART_BLOCK, Blocks.SEA_LANTERN, Blocks.STAINED_GLASS.cyan());
+
+			case ROSE_CHASM -> new BlockPalette(
+				Blocks.DYED_TERRACOTTA.pink(), Blocks.RED_NETHER_BRICKS, Blocks.DYED_TERRACOTTA.magenta(), Blocks.TERRACOTTA, fluid,
+				Blocks.RED_NETHER_BRICKS, Blocks.SMOOTH_RED_SANDSTONE, Blocks.RED_NETHER_BRICK_SLAB, Blocks.RED_NETHER_BRICK_STAIRS, Blocks.RED_NETHER_BRICK_WALL,
+				Blocks.CRIMSON_STEM, Blocks.PEARLESCENT_FROGLIGHT, Blocks.CRIMSON_STEM, Blocks.CRIMSON_PLANKS, Blocks.CRIMSON_FENCE,
+				Blocks.CRIMSON_DOOR, Blocks.CRIMSON_STAIRS,
+				Blocks.CHERRY_LEAVES, Blocks.PEARLESCENT_FROGLIGHT, Blocks.STAINED_GLASS.pink());
 		};
 	}
 
@@ -201,6 +222,27 @@ public final class AgePalette {
 				grass = 0x6E8268; foliage = 0x5C7058; water = 0x3F6A8C;
 				sun = 0xF2F5FA; moon = 0xDCE4EE;
 				fogStart = 0.40f; fogEnd = 0.88f;
+			}
+			case CRIMSON_SPIRES -> {
+				// Stark crisp blue sky over dark charcoal alpine spires & blazing scarlet trees (photo-4!)
+				sky = 0x78B8FF; horizon = 0xA8D4FF; fog = 0x9BCBFF;
+				grass = 0x9E1928; foliage = 0xB81822; water = 0x2A669C;
+				sun = 0xFFF8E6; moon = 0xE6EEFF;
+				fogStart = 0.58f; fogEnd = 0.98f;
+			}
+			case SPIRAL_FEN -> {
+				// Deep nocturnal bioluminescent teal fog & starry night (photo-5!)
+				sky = 0x082334; horizon = 0x104E66; fog = 0x0C3F56;
+				grass = 0x226878; foliage = 0x2C7A74; water = 0x0C5B78;
+				sun = 0x9EEFFF; moon = 0xC4F4FF;
+				fogStart = 0.06f; fogEnd = 0.40f;
+			}
+			case ROSE_CHASM -> {
+				// Thick dreamy rose-pink chasm mist & magenta-coral spires (photo-6!)
+				sky = 0xCF7CA6; horizon = 0xF2A6C8; fog = 0xE692BA;
+				grass = 0x8F4062; foliage = 0xB8567E; water = 0xC46A94;
+				sun = 0xFFE6F2; moon = 0xFAD8EC;
+				fogStart = 0.05f; fogEnd = 0.38f;
 			}
 			case HIGHLAND_PEAKS -> {
 				sky = 0x6C9BF0; horizon = 0xC8DCFA; fog = 0xB8D0F2;

@@ -68,6 +68,9 @@ public final class BookDataHelper {
 			case OPEN_MEADOW -> Relto.id("descriptive_book_meadow");
 			case GOLDEN_DESERT -> Relto.id("descriptive_book_desert");
 			case STONY_BARRENS -> Relto.id("descriptive_book_barrens");
+			case CRIMSON_SPIRES -> Relto.id("descriptive_book_crimson_spires");
+			case SPIRAL_FEN -> Relto.id("descriptive_book_spiral_fen");
+			case ROSE_CHASM -> Relto.id("descriptive_book_rose_chasm");
 		};
 	}
 

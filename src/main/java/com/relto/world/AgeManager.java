@@ -164,6 +164,9 @@ public final class AgeManager {
 			case OPEN_MEADOW -> Biomes.PLAINS;
 			case GOLDEN_DESERT -> Biomes.DESERT;
 			case STONY_BARRENS -> Biomes.STONY_PEAKS;
+			case CRIMSON_SPIRES -> Biomes.JAGGED_PEAKS;
+			case SPIRAL_FEN -> Biomes.WARPED_FOREST;
+			case ROSE_CHASM -> Biomes.CRIMSON_FOREST;
 		};
 	}
 

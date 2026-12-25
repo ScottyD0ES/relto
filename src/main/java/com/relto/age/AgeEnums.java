@@ -69,7 +69,10 @@ public final class AgeEnums {
 		VOLCANIC_ASH("Volcanic Ash", ClimateFamily.VOLCANIC, true),
 		OPEN_MEADOW("Open Meadow (Grass, No Trees)", ClimateFamily.TEMPERATE, false),
 		GOLDEN_DESERT("Golden Desert (Sand)", ClimateFamily.ARID_HOT, true),
-		STONY_BARRENS("Stony Barrens (Rock)", ClimateFamily.TEMPERATE, true);
+		STONY_BARRENS("Stony Barrens (Rock)", ClimateFamily.TEMPERATE, true),
+		CRIMSON_SPIRES("Crimson Spire Highlands", ClimateFamily.TEMPERATE, false),
+		SPIRAL_FEN("Bioluminescent Spiral-Fen", ClimateFamily.EXOTIC_MIST, false),
+		ROSE_CHASM("Rose-Mist Coral Chasm", ClimateFamily.EXOTIC_MIST, false);
 
 		public final String displayName;
 		public final ClimateFamily climate;
