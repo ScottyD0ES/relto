@@ -151,9 +151,12 @@ public final class MajorDiscoveryGenerator {
 			level.setBlock(new BlockPos(cx + sx, y0 + 4, cz + 15), banner, 2);
 		}
 
-		// 3. Four 5x5 Crenellated Corner Watchtowers (height 12)
+		// 3. Four 5x5 Crenellated Corner Watchtowers (height 12) — FULLY CONNECTED to outer wall-walk & courtyard!
 		int[][] corners = {{-13, -13}, {13, -13}, {-13, 13}, {13, 13}};
 		for (int[] c : corners) {
+			int inX = -Integer.signum(c[0]); // +1 for West towers, -1 for East towers (points toward castle center)
+			int inZ = -Integer.signum(c[1]); // +1 for North towers, -1 for South towers
+
 			for (int dx = -2; dx <= 2; dx++) {
 				for (int dz = -2; dz <= 2; dz++) {
 					boolean wall = Math.abs(dx) == 2 || Math.abs(dz) == 2;
@@ -173,11 +176,59 @@ public final class MajorDiscoveryGenerator {
 				}
 			}
 			level.setBlock(new BlockPos(cx + c[0], y0 + 12, cz + c[1]), lantern, 2);
-			// Interior ladder up to battlements
+
+			// Real Hinged Doors at Battlement Level (y0 + 7..8) on BOTH outer curtain wall sides so you can walk 360° around the entire castle wall!
+			Direction dirAlongX = (inX > 0) ? Direction.EAST : Direction.WEST;
+			Direction dirAlongZ = (inZ > 0) ? Direction.SOUTH : Direction.NORTH;
+			BlockPos wallDoorX = new BlockPos(cx + c[0] + inX * 2, y0 + 7, cz + c[1]);
+			BlockPos wallDoorZ = new BlockPos(cx + c[0], y0 + 7, cz + c[1] + inZ * 2);
+			placeDoor(level, wallDoorX, dirAlongX.getOpposite(), pal.doorBlock());
+			placeDoor(level, wallDoorZ, dirAlongZ.getOpposite(), pal.doorBlock());
+			// Ensure seamless walkable floor & headroom right outside both battlement doors!
+			level.setBlock(wallDoorX.below(), polished, 2);
+			level.setBlock(wallDoorZ.below(), polished, 2);
+			level.setBlock(wallDoorX.relative(dirAlongX), Blocks.AIR.defaultBlockState(), 2);
+			level.setBlock(wallDoorX.relative(dirAlongX).above(), Blocks.AIR.defaultBlockState(), 2);
+			level.setBlock(wallDoorZ.relative(dirAlongZ), Blocks.AIR.defaultBlockState(), 2);
+			level.setBlock(wallDoorZ.relative(dirAlongZ).above(), Blocks.AIR.defaultBlockState(), 2);
+
+			// Real Hinged Ground-Floor Door facing the Courtyard so you can walk straight into every corner turret!
+			BlockPos groundDoor = new BlockPos(cx + c[0] + inX * 2, y0 + 1, cz + c[1]);
+			placeDoor(level, groundDoor, dirAlongX.getOpposite(), pal.doorBlock());
+			level.setBlock(groundDoor.relative(dirAlongX), Blocks.AIR.defaultBlockState(), 2);
+			level.setBlock(groundDoor.relative(dirAlongX).above(), Blocks.AIR.defaultBlockState(), 2);
+
+			// Interior Tower Ladder tucked neatly in the outer corner (never blocking doors!) with clean floor hatches!
+			int lx = cx + c[0] - inX;
+			int lz = cz + c[1] - inZ;
+			Direction ladderFace = (inZ > 0) ? Direction.SOUTH : Direction.NORTH;
 			for (int dy = 1; dy <= 11; dy++) {
-				level.setBlock(new BlockPos(cx + c[0], y0 + dy, cz + c[1] + 1),
-					Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH), 2);
+				level.setBlock(new BlockPos(lx, y0 + dy, lz),
+					Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, ladderFace), 2);
 			}
+			level.setBlock(new BlockPos(lx, y0 + 12, lz), Blocks.AIR.defaultBlockState(), 2);
+		}
+
+		// Ensure unbroken wall-walk passage above the South Gatehouse (dz == 13, y0 + 7..8)
+		for (int dx = -10; dx <= 10; dx++) {
+			level.setBlock(new BlockPos(cx + dx, y0 + 6, cz + 13), polished, 2);
+			level.setBlock(new BlockPos(cx + dx, y0 + 7, cz + 13), Blocks.AIR.defaultBlockState(), 2);
+			level.setBlock(new BlockPos(cx + dx, y0 + 8, cz + 13), Blocks.AIR.defaultBlockState(), 2);
+		}
+
+		// Courtyard Stone Staircases up to the West & East Protection Walls (so you can run right up onto the battlements!)
+		for (int step = 1; step <= 6; step++) {
+			int sz = cz - 3 + step;
+			// West courtyard wall-stair
+			level.setBlock(new BlockPos(cx - 12, y0 + step, sz),
+				Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH), 2);
+			for (int fillY = 1; fillY < step; fillY++) level.setBlock(new BlockPos(cx - 12, y0 + fillY, sz), stone, 2);
+			for (int clr = 1; clr <= 3; clr++) level.setBlock(new BlockPos(cx - 12, y0 + step + clr, sz), Blocks.AIR.defaultBlockState(), 2);
+			// East courtyard wall-stair
+			level.setBlock(new BlockPos(cx + 12, y0 + step, sz),
+				Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH), 2);
+			for (int fillY = 1; fillY < step; fillY++) level.setBlock(new BlockPos(cx + 12, y0 + fillY, sz), stone, 2);
+			for (int clr = 1; clr <= 3; clr++) level.setBlock(new BlockPos(cx + 12, y0 + step + clr, sz), Blocks.AIR.defaultBlockState(), 2);
 		}
 
 		// 4. Grand 11x11 3-Story Central Keep (height 15)
@@ -207,15 +258,31 @@ public final class MajorDiscoveryGenerator {
 		level.setBlock(new BlockPos(cx - 2, y0 + 3, cz + 6), banner, 2);
 		level.setBlock(new BlockPos(cx + 3, y0 + 3, cz + 6), banner, 2);
 
-		// Interior Walkable Staircases climbing Floor 1 -> Floor 2 (Throne Room) -> Floor 3 (Vault Sanctum!)
-		for (int step = 1; step <= 4; step++) {
-			level.setBlock(new BlockPos(cx - 4, y0 + step, cz - 3 + step),
-				Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH), 2);
-			level.setBlock(new BlockPos(cx - 4, y0 + 5, cz - 3 + step), Blocks.AIR.defaultBlockState(), 2);
+		// Interior Walkable Staircases climbing Floor 1 -> Floor 2 (Throne Room) -> Floor 3 (Vault Sanctum!) with full 3-block headroom!
+		for (int step = 1; step <= 5; step++) {
+			int z1 = cz - 3 + step;
+			if (step <= 4) {
+				level.setBlock(new BlockPos(cx - 4, y0 + step, z1),
+					Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH), 2);
+				for (int clr = 1; clr <= 3; clr++) level.setBlock(new BlockPos(cx - 4, y0 + step + clr, z1), Blocks.AIR.defaultBlockState(), 2);
+			} else {
+				level.setBlock(new BlockPos(cx - 4, y0 + 5, z1),
+					Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH), 2);
+				level.setBlock(new BlockPos(cx - 4, y0 + 6, z1), Blocks.AIR.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(cx - 4, y0 + 7, z1), Blocks.AIR.defaultBlockState(), 2);
+			}
 
-			level.setBlock(new BlockPos(cx + 4, y0 + 5 + step, cz + 3 - step),
-				Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH), 2);
-			level.setBlock(new BlockPos(cx + 4, y0 + 10, cz + 3 - step), Blocks.AIR.defaultBlockState(), 2);
+			int z2 = cz + 3 - step;
+			if (step <= 4) {
+				level.setBlock(new BlockPos(cx + 4, y0 + 5 + step, z2),
+					Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH), 2);
+				for (int clr = 1; clr <= 3; clr++) level.setBlock(new BlockPos(cx + 4, y0 + 5 + step + clr, z2), Blocks.AIR.defaultBlockState(), 2);
+			} else {
+				level.setBlock(new BlockPos(cx + 4, y0 + 10, z2),
+					Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH), 2);
+				level.setBlock(new BlockPos(cx + 4, y0 + 11, z2), Blocks.AIR.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(cx + 4, y0 + 12, z2), Blocks.AIR.defaultBlockState(), 2);
+			}
 		}
 		// Keep interior chandeliers
 		level.setBlock(new BlockPos(cx, y0 + 4, cz), lantern, 2);
@@ -295,7 +362,7 @@ public final class MajorDiscoveryGenerator {
 			}
 		}
 
-		// Grand South Entrance Corridor straight into the inner Sanctum
+		// Grand South Entrance Corridor straight into the inner Sanctum (100% unobstructed!)
 		for (int dz = 6; dz <= 14; dz++) {
 			for (int dx = -2; dx <= 2; dx++) {
 				for (int dy = 1; dy <= 4; dy++) {
@@ -307,11 +374,12 @@ public final class MajorDiscoveryGenerator {
 				level.setBlock(new BlockPos(cx + 2, y0 + 3, cz + dz), light, 2);
 			}
 		}
-		// Exterior Ceremonial Stairs up the South face
+		// Exterior Ceremonial Stairs up the EAST & WEST faces (leading cleanly to the summit treasure without blocking the South doorway!)
 		for (int tier = 1; tier <= 11; tier++) {
-			int sz = 14 - tier;
-			for (int dx = -1; dx <= 1; dx++) {
-				level.setBlock(new BlockPos(cx + dx, y0 + tier, cz + sz), stair.setValue(StairBlock.FACING, Direction.NORTH), 2);
+			int sx = 14 - tier;
+			for (int dz = -1; dz <= 1; dz++) {
+				level.setBlock(new BlockPos(cx + sx, y0 + tier, cz + dz), stair.setValue(StairBlock.FACING, Direction.WEST), 2);
+				level.setBlock(new BlockPos(cx - sx, y0 + tier, cz + dz), stair.setValue(StairBlock.FACING, Direction.EAST), 2);
 			}
 		}
 

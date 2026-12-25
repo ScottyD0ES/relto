@@ -119,6 +119,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				h = SEA_LEVEL + 10.0 + landBias * 0.45 + plateau;
 			}
 			case HOLLOW_CAVERNS -> h = SEA_LEVEL + 26.0 + hills * 12.0;
+			case FLAT_EXPANSE -> h = SEA_LEVEL + 6.0 + landBias * 0.25 + hills * 1.6;
 		}
 
 		// Singular Island radial falloff (classic Myst Island surrounded by infinite ocean/lava/sky!)
@@ -201,23 +202,63 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		return Math.max(SEA_LEVEL + 4, computeRawSurfaceY(0, 0));
 	}
 
-	private boolean isFloatingIslandPresent(int x, int z) {
+	/**
+	 * Continuous floating-island density (0..1) using low-frequency smooth blobs & tapered island radii
+	 * so floating islands have clean inverted-cone undersides with ZERO stray 1-block floating crumbs!
+	 */
+	public double floatingIslandDensity(int x, int z) {
+		double best = 0.0;
 		double dSpawn = Math.hypot(x, z);
-		if (dSpawn < 44.0) return true; // Main arrival sky-island guaranteed!
-		if (discoverySite != null && Math.hypot(x - discoverySite.x(), z - discoverySite.z()) < 24.0) return true;
-		for (AgeConfig.TribeInfo tribe : tribes) {
-			if (Math.hypot(x - tribe.centerX(), z - tribe.centerZ()) < 34.0) return true;
+		if (dSpawn < 46.0) {
+			best = Math.max(best, 1.0 - (dSpawn / 46.0));
 		}
-		if (config.worldScope() == WorldScope.SINGLE_ISLAND) return false;
-		double threshold = 0.50 - (config.landWaterRatio() / 100.0) * 0.42;
-		return continentNoise.fbm2(x * 0.012, z * 0.012, 3) > threshold;
+		if (discoverySite != null) {
+			double dd = Math.hypot(x - discoverySite.x(), z - discoverySite.z());
+			if (dd < 26.0) best = Math.max(best, 1.0 - (dd / 26.0));
+		}
+		for (AgeConfig.TribeInfo tribe : tribes) {
+			double dt = Math.hypot(x - tribe.centerX(), z - tribe.centerZ());
+			if (dt < 38.0) best = Math.max(best, 1.0 - (dt / 38.0));
+		}
+		if (config.worldScope() != WorldScope.SINGLE_ISLAND) {
+			double threshold = 0.44 - (config.landWaterRatio() / 100.0) * 0.36;
+			double n = continentNoise.fbm2(x * 0.0062, z * 0.0062, 2);
+			if (n > threshold) {
+				best = Math.max(best, Math.min(1.0, (n - threshold) / 0.45));
+			}
+		}
+		return best;
+	}
+
+	public boolean isFloatingWorld() {
+		return config.terrainRelief() == TerrainRelief.FLOATING_ISLES || config.worldStyle() == WorldStyle.END;
+	}
+
+	public boolean hasSolidGroundAt(int x, int z) {
+		if (!isFloatingWorld()) return true;
+		return floatingIslandDensity(x, z) > 0.36;
 	}
 
 	private BlockState pickSurfaceBlock(int x, int z, int topY, int subBiome) {
-		if (topY <= SEA_LEVEL && config.worldStyle() == WorldStyle.OVERWORLD) {
+		if (topY <= SEA_LEVEL && config.worldStyle() == WorldStyle.OVERWORLD && !isFloatingWorld()) {
 			return (config.primaryBiome() == PrimaryBiome.RED_WASTELAND)
 				? Blocks.RED_SAND.defaultBlockState()
 				: Blocks.SAND.defaultBlockState();
+		}
+		if (config.primaryBiome() == PrimaryBiome.GOLDEN_DESERT) {
+			return switch (subBiome) {
+				case 1 -> Blocks.SMOOTH_SANDSTONE.defaultBlockState();
+				case 2 -> Blocks.SANDSTONE.defaultBlockState();
+				default -> Blocks.SAND.defaultBlockState();
+			};
+		}
+		if (config.primaryBiome() == PrimaryBiome.STONY_BARRENS) {
+			return switch (subBiome) {
+				case 1 -> Blocks.ANDESITE.defaultBlockState();
+				case 2 -> Blocks.GRAVEL.defaultBlockState();
+				case 3 -> Blocks.COBBLESTONE.defaultBlockState();
+				default -> Blocks.STONE.defaultBlockState();
+			};
 		}
 		// Climate-locked sub-biome surface differentiation!
 		return switch (config.primaryBiome().climate) {
@@ -269,7 +310,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		int minY = chunk.getMinY();
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 
-		boolean floating = (config.terrainRelief() == TerrainRelief.FLOATING_ISLES || config.worldStyle() == WorldStyle.END);
+		boolean floating = isFloatingWorld();
 		boolean hasFluidSea = !floating && config.landWaterRatio() < 95 && config.worldStyle() != WorldStyle.END;
 		BlockState fluid = palette.fluidState();
 		BlockState stone = palette.primaryStoneState();
@@ -285,16 +326,18 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				int subBiome = getSubBiomeVariant(wx, wz);
 
 				if (floating) {
-					if (!isFloatingIslandPresent(wx, wz)) continue;
+					double dens = floatingIslandDensity(wx, wz);
+					if (dens <= 0.08) continue; // Clean cutoff eliminates tiny floating crumbs!
 					int top = computeSurfaceY(wx, wz);
-					double thickness = 10.0 + Math.abs(detailNoise.fbm2(wx * 0.05, wz * 0.05, 3)) * 18.0;
-					int bot = Math.max(minY + 12, top - (int) thickness);
+					double rimTaper = Math.sqrt((dens - 0.08) / 0.92);
+					double thickness = 3.0 + rimTaper * (20.0 + Math.abs(detailNoise.fbm2(wx * 0.03, wz * 0.03, 2)) * 8.0);
+					int bot = Math.max(minY + 14, top - (int) Math.round(thickness));
 					BlockState topBlock = pickSurfaceBlock(wx, wz, top, subBiome);
 					for (int y = bot; y <= top; y++) {
 						pos.set(wx, y, wz);
 						if (y == top) chunk.setBlockState(pos, topBlock);
 						else if (y >= top - 3) chunk.setBlockState(pos, sub);
-						else if (y <= bot + 3) chunk.setBlockState(pos, deep);
+						else if (y <= bot + 2) chunk.setBlockState(pos, deep);
 						else chunk.setBlockState(pos, stone);
 					}
 					continue;
@@ -500,8 +543,9 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		// Keep Arrival Dais (0,0) and settlement centers clean of stray wild trees
 		if (Math.hypot(minX + 8, minZ + 8) < 22.0) return;
 
-		// 1. Benthusi Colossal Curved Stone Arches (on Mountain Spires or high-drift arid worlds!)
-		if ((config.terrainRelief() == TerrainRelief.MOUNTAIN_SPIRES || config.landscapeDrift() >= 68)
+		// 1. Benthusi Colossal Curved Stone Arches (only on solid planets, NEVER hovering over Floating Isles void!)
+		if (!isFloatingWorld()
+			&& (config.terrainRelief() == TerrainRelief.MOUNTAIN_SPIRES || config.landscapeDrift() >= 68)
 			&& (config.primaryBiome() == PrimaryBiome.RED_WASTELAND || config.primaryBiome() == PrimaryBiome.VOLCANIC_ASH || config.landscapeDrift() >= 78)
 			&& rand.nextInt(14) == 0) {
 			int ax = minX + 8, az = minZ + 8;
@@ -511,19 +555,20 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			}
 		}
 
-		// 2. Signature Biome Flora
+		// 2. Signature Biome Flora (OPEN_MEADOW, GOLDEN_DESERT, STONY_BARRENS stay cleanly treeless!)
 		int treeAttempts = switch (config.primaryBiome()) {
 			case LUSH_FOREST, AMBER_CANOPY, VIOLET_CANOPY -> 3 + (config.resourceAbundance() / 35);
 			case LUMINOUS_GLADE -> 2;
 			case CRIMSON_SAVANNA, HIGHLAND_PEAKS -> 2;
 			case GLACIAL_TUNDRA -> 1;
-			case RED_WASTELAND, VOLCANIC_ASH -> 0;
+			case RED_WASTELAND, VOLCANIC_ASH, OPEN_MEADOW, GOLDEN_DESERT, STONY_BARRENS -> 0;
 		};
 
 		for (int i = 0; i < treeAttempts; i++) {
 			int tx = minX + 3 + rand.nextInt(10);
 			int tz = minZ + 3 + rand.nextInt(10);
 			if (isNearSettlementOrDais(tx, tz)) continue;
+			if (!hasSolidGroundAt(tx, tz)) continue; // Never hang trees off a floating island edge!
 			int ty = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, tx, tz);
 			if (ty <= SEA_LEVEL + 1 || ty > 200) continue;
 			BlockPos base = new BlockPos(tx, ty, tz);
@@ -800,13 +845,16 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	private void decorateUndergrowth(WorldGenLevel level, int minX, int minZ, Random rand) {
 		int count = switch (config.primaryBiome()) {
 			case CRIMSON_SAVANNA, AMBER_CANOPY, LUSH_FOREST, VIOLET_CANOPY -> 14;
+			case OPEN_MEADOW -> 12;
 			case LUMINOUS_GLADE, HIGHLAND_PEAKS -> 6;
+			case STONY_BARRENS -> 0;
 			default -> 2;
 		};
 		for (int i = 0; i < count; i++) {
 			int gx = minX + 1 + rand.nextInt(14);
 			int gz = minZ + 1 + rand.nextInt(14);
 			if (isNearSettlementOrDais(gx, gz)) continue;
+			if (!hasSolidGroundAt(gx, gz)) continue;
 			int gy = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, gx, gz);
 			if (gy <= SEA_LEVEL) continue;
 			BlockPos p = new BlockPos(gx, gy, gz);
@@ -821,12 +869,21 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 						level.setBlock(p.above(y), y == sh - 1 ? Blocks.END_ROD.defaultBlockState() : Blocks.AMETHYST_BLOCK.defaultBlockState(), 2);
 					}
 				}
+			} else if (config.primaryBiome() == PrimaryBiome.OPEN_MEADOW && below.is(Blocks.GRASS_BLOCK)) {
+				BlockState plant = switch (rand.nextInt(8)) {
+					case 0 -> Blocks.DANDELION.defaultBlockState();
+					case 1 -> Blocks.POPPY.defaultBlockState();
+					case 2 -> Blocks.AZURE_BLUET.defaultBlockState();
+					case 3 -> Blocks.OXEYE_DAISY.defaultBlockState();
+					default -> Blocks.SHORT_GRASS.defaultBlockState();
+				};
+				level.setBlock(p, plant, 2);
 			} else if (below.is(Blocks.GRASS_BLOCK) || below.is(Blocks.MOSS_BLOCK) || below.is(Blocks.MUD)) {
 				BlockState plant = (config.primaryBiome() == PrimaryBiome.AMBER_CANOPY && rand.nextBoolean())
 					? Blocks.FERN.defaultBlockState()
 					: Blocks.SHORT_GRASS.defaultBlockState();
 				level.setBlock(p, plant, 2);
-			} else if (below.is(Blocks.RED_SAND) && rand.nextInt(4) == 0) {
+			} else if ((below.is(Blocks.RED_SAND) || below.is(Blocks.SAND)) && rand.nextInt(5) == 0) {
 				level.setBlock(p, Blocks.DEAD_BUSH.defaultBlockState(), 2);
 			}
 		}

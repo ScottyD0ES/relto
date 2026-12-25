@@ -38,7 +38,8 @@ public final class AgeEnums {
 		MOUNTAIN_SPIRES("Mountain Spires"),
 		FLOATING_ISLES("Floating Isles"),
 		CANYONS_MESAS("Canyons & Mesas"),
-		HOLLOW_CAVERNS("Hollow Caverns");
+		HOLLOW_CAVERNS("Hollow Caverns"),
+		FLAT_EXPANSE("Flat Expanse");
 
 		public final String displayName;
 		TerrainRelief(String displayName) { this.displayName = displayName; }
@@ -65,7 +66,10 @@ public final class AgeEnums {
 		VIOLET_CANOPY("Violet Mega-Canopy", ClimateFamily.EXOTIC_MIST, false),
 		RED_WASTELAND("Red Wasteland (Mars)", ClimateFamily.ARID_HOT, true),
 		GLACIAL_TUNDRA("Glacial Tundra", ClimateFamily.FROZEN, true),
-		VOLCANIC_ASH("Volcanic Ash", ClimateFamily.VOLCANIC, true);
+		VOLCANIC_ASH("Volcanic Ash", ClimateFamily.VOLCANIC, true),
+		OPEN_MEADOW("Open Meadow (Grass, No Trees)", ClimateFamily.TEMPERATE, false),
+		GOLDEN_DESERT("Golden Desert (Sand)", ClimateFamily.ARID_HOT, true),
+		STONY_BARRENS("Stony Barrens (Rock)", ClimateFamily.TEMPERATE, true);
 
 		public final String displayName;
 		public final ClimateFamily climate;

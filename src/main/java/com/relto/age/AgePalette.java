@@ -139,6 +139,27 @@ public final class AgePalette {
 				Blocks.POLISHED_BASALT, Blocks.MAGMA_BLOCK, Blocks.CRIMSON_STEM, Blocks.CRIMSON_PLANKS, Blocks.CRIMSON_FENCE,
 				Blocks.CRIMSON_DOOR, Blocks.CRIMSON_STAIRS,
 				Blocks.NETHER_WART_BLOCK, Blocks.SHROOMLIGHT, Blocks.STAINED_GLASS.orange());
+
+			case OPEN_MEADOW -> new BlockPalette(
+				Blocks.STONE, Blocks.DEEPSLATE, Blocks.GRASS_BLOCK, Blocks.DIRT, fluid,
+				Blocks.STONE_BRICKS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICK_SLAB, Blocks.STONE_BRICK_STAIRS, Blocks.STONE_BRICK_WALL,
+				Blocks.POLISHED_ANDESITE, Blocks.MOSS_BLOCK, Blocks.OAK_LOG, Blocks.BIRCH_PLANKS, Blocks.OAK_FENCE,
+				Blocks.OAK_DOOR, Blocks.OAK_STAIRS,
+				Blocks.OAK_LEAVES, Blocks.LANTERN, Blocks.GLASS);
+
+			case GOLDEN_DESERT -> new BlockPalette(
+				Blocks.SANDSTONE, Blocks.DEEPSLATE, Blocks.SAND, Blocks.SANDSTONE, fluid,
+				Blocks.SMOOTH_SANDSTONE, Blocks.CHISELED_SANDSTONE, Blocks.SANDSTONE_SLAB, Blocks.SANDSTONE_STAIRS, Blocks.SANDSTONE_WALL,
+				Blocks.CUT_SANDSTONE, Blocks.GOLD_ORE, Blocks.ACACIA_LOG, Blocks.BIRCH_PLANKS, Blocks.BIRCH_FENCE,
+				Blocks.BIRCH_DOOR, Blocks.BIRCH_STAIRS,
+				Blocks.ACACIA_LEAVES, Blocks.LANTERN, Blocks.STAINED_GLASS.yellow());
+
+			case STONY_BARRENS -> new BlockPalette(
+				Blocks.STONE, Blocks.DEEPSLATE, Blocks.STONE, Blocks.ANDESITE, fluid,
+				Blocks.POLISHED_ANDESITE, Blocks.DEEPSLATE_BRICKS, Blocks.ANDESITE_SLAB, Blocks.ANDESITE_STAIRS, Blocks.ANDESITE_WALL,
+				Blocks.POLISHED_DEEPSLATE, Blocks.TUFF_BRICKS, Blocks.SPRUCE_LOG, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_FENCE,
+				Blocks.SPRUCE_DOOR, Blocks.SPRUCE_STAIRS,
+				Blocks.SPRUCE_LEAVES, Blocks.SOUL_LANTERN, Blocks.STAINED_GLASS.gray());
 		};
 	}
 
@@ -163,6 +184,23 @@ public final class AgePalette {
 					grass = 0x5DB348; foliage = 0x4CA038; water = 0x2B72D6;
 					sun = 0xFFF6D6; moon = 0xDCE6F5;
 				}
+			}
+			case OPEN_MEADOW -> {
+				sky = 0x7EB4FF; horizon = 0xCBE4FF; fog = 0xCBE4FF;
+				grass = 0x6EC44E; foliage = 0x5AB042; water = 0x3282DE;
+				sun = 0xFFF8DC; moon = 0xE6EEFA;
+			}
+			case GOLDEN_DESERT -> {
+				sky = 0x88C0F8; horizon = 0xF5D89E; fog = 0xEBD2A0;
+				grass = 0xB8A652; foliage = 0x9E9244; water = 0x3A9CB8;
+				sun = 0xFFF6C2; moon = 0xF5ECD8;
+				fogStart = 0.45f; fogEnd = 0.92f;
+			}
+			case STONY_BARRENS -> {
+				sky = 0x7D92AB; horizon = 0xB8C5D4; fog = 0xA6B5C4;
+				grass = 0x6E8268; foliage = 0x5C7058; water = 0x3F6A8C;
+				sun = 0xF2F5FA; moon = 0xDCE4EE;
+				fogStart = 0.40f; fogEnd = 0.88f;
 			}
 			case HIGHLAND_PEAKS -> {
 				sky = 0x6C9BF0; horizon = 0xC8DCFA; fog = 0xB8D0F2;

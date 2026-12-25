@@ -188,6 +188,19 @@ public final class CollapseEngine {
 				tickWeatherParticles(level, age, gameTime);
 			}
 
+			// Guarantee SANCTUARY (Peaceful) Ages stay 100% free of nighttime monsters (clears any strays from earlier saves too!)
+			if (age.getConfig().hostilityLevel() == HostilityLevel.SANCTUARY && gameTime % 40L == 0L) {
+				for (ServerPlayer sp : level.players()) {
+					for (var hostile : level.getEntitiesOfClass(
+						net.minecraft.world.entity.Mob.class,
+						sp.getBoundingBox().inflate(96.0),
+						m -> m instanceof net.minecraft.world.entity.monster.Enemy && !TribeManager.hasTribeTag(m)
+					)) {
+						hostile.discard();
+					}
+				}
+			}
+
 			// Riven Collapse Engine!
 			float tremor = tickCollapseStage(level, age, gameTime);
 

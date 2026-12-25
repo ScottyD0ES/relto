@@ -366,6 +366,10 @@ public final class AgeStructureGenerator {
 			int dist = 115 + r.nextInt(55);
 			int rx = (int) Math.round(Math.cos(angle) * dist);
 			int rz = (int) Math.round(Math.sin(angle) * dist);
+			// Never spawn ruins hovering over empty air in Floating Isles / End worlds!
+			if (level.getChunkSource().getGenerator() instanceof AgeChunkGenerator ageGen && !ageGen.hasSolidGroundAt(rx, rz)) {
+				continue;
+			}
 			int ry = computeSafeGroundY(level, rx, rz);
 			if (ry > AgeChunkGenerator.SEA_LEVEL) {
 				switch (i % 4) {

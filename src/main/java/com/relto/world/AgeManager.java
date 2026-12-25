@@ -92,6 +92,10 @@ public final class AgeManager {
 	 * Reloads all active (non-collapsed) player-created Ages when a save loads!
 	 */
 	public static void onServerStarted(MinecraftServer server) {
+		ServerLevel relto = server.getLevel(RELTO_DIM);
+		if (relto != null) {
+			relto.getChunkSource().setSpawnSettings(false);
+		}
 		ReltoSavedData data = ReltoSavedData.get(server);
 		for (AgeState age : data.getAllAges()) {
 			if (!age.isCollapsed()) {
@@ -103,7 +107,10 @@ public final class AgeManager {
 	public static ServerLevel getOrCreateAgeLevel(MinecraftServer server, AgeState state) {
 		ResourceKey<Level> key = ageKey(state.getAgeId());
 		ServerLevel existing = server.getLevel(key);
-		if (existing != null) return existing;
+		if (existing != null) {
+			existing.getChunkSource().setSpawnSettings(false);
+			return existing;
+		}
 
 		AgeConfig cfg = state.getConfig();
 		Registry<DimensionType> dtReg = server.registryAccess().lookupOrThrow(Registries.DIMENSION_TYPE);
@@ -137,6 +144,7 @@ public final class AgeManager {
 			List.of(),
 			false
 		);
+		created.getChunkSource().setSpawnSettings(false);
 		acc.relto$getLevels().put(key, created);
 		Relto.LOGGER.info("Loaded dynamic Relto Age {} ({})", state.getAgeId(), cfg.name());
 		return created;
@@ -153,6 +161,9 @@ public final class AgeManager {
 			case RED_WASTELAND -> Biomes.BADLANDS;
 			case GLACIAL_TUNDRA -> Biomes.SNOWY_PLAINS;
 			case VOLCANIC_ASH -> Biomes.BASALT_DELTAS;
+			case OPEN_MEADOW -> Biomes.PLAINS;
+			case GOLDEN_DESERT -> Biomes.DESERT;
+			case STONY_BARRENS -> Biomes.STONY_PEAKS;
 		};
 	}
 

@@ -40,17 +40,27 @@ public abstract class SkyRendererMixin {
 		if (cfg == null || col == null) return;
 
 		// Compute smooth celestial angle from the Age's own custom day/night clock (0..24000)
-		float dayFrac = (ClientAgeTracker.getEffectiveSkyTime() % 24000L) / 24000.0f;
+		long skyTime = cfg.dayLength().fixed ? cfg.dayLength().fixedTime : (ClientAgeTracker.getEffectiveSkyTime() % 24000L);
+		float dayFrac = skyTime / 24000.0f;
 		float radAngle = (dayFrac - 0.25f) * (float) (Math.PI * 2.0);
 		state.sunAngle = radAngle;
 		state.moonAngle = radAngle + (float) Math.PI;
 		state.starAngle = radAngle;
 
-		// Daylight brightness factor (darkens sky gracefully at night unless eternal dusk/day)
+		// Daylight brightness factor (Eternal Day stays 100% sunlit noon forever!)
 		float sunElev = (float) Math.cos(radAngle);
-		float dayBright = Math.max(0.14f, Math.min(1.0f, sunElev * 0.75f + 0.55f));
+		float dayBright;
+		if (cfg.dayLength() == AgeEnums.DayLength.ETERNAL_DAY) {
+			dayBright = 1.0f;
+		} else if (cfg.dayLength() == AgeEnums.DayLength.ETERNAL_DUSK) {
+			dayBright = 0.72f;
+		} else if (cfg.dayLength() == AgeEnums.DayLength.ETERNAL_NIGHT) {
+			dayBright = 0.18f;
+		} else {
+			dayBright = Math.max(0.16f, Math.min(1.0f, sunElev * 0.75f + 0.58f));
+		}
 		if (cfg.worldStyle() == AgeEnums.WorldStyle.END) {
-			dayBright = 0.65f;
+			dayBright = Math.max(dayBright, 0.65f);
 		}
 
 		float sr = (((col.skyRgb() >> 16) & 0xFF) / 255.0f) * dayBright;
@@ -67,10 +77,13 @@ public abstract class SkyRendererMixin {
 			|| cfg.dayLength() == AgeEnums.DayLength.ETERNAL_DUSK) ? 0.72f : 0.35f;
 		state.sunriseAndSunsetColor = new Vector4f(hr, hg, hb, horizonAlpha);
 
-		// Stars shine vividly at night, on End worlds, on Starfall weather, or on high Cosmos Drift!
-		float baseStars = Math.max(0.0f, (0.35f - sunElev) * 1.4f);
-		if (cfg.worldStyle() == AgeEnums.WorldStyle.END || cfg.cosmosDrift() >= 65
-			|| ClientAgeTracker.getActiveWeather() == AgeEnums.WeatherType.STARFALL) {
+		// Stars shine vividly at night, on End worlds, on Starfall weather, or on high Cosmos Drift (never during Eternal Day unless Starfall!)
+		float baseStars = (cfg.dayLength() == AgeEnums.DayLength.ETERNAL_DAY)
+			? 0.0f
+			: Math.max(0.0f, (0.35f - sunElev) * 1.4f);
+		if (cfg.worldStyle() == AgeEnums.WorldStyle.END
+			|| ClientAgeTracker.getActiveWeather() == AgeEnums.WeatherType.STARFALL
+			|| (cfg.cosmosDrift() >= 65 && cfg.dayLength() != AgeEnums.DayLength.ETERNAL_DAY)) {
 			baseStars = Math.max(baseStars, 0.75f);
 		}
 		state.starBrightness = Math.min(1.0f, baseStars);

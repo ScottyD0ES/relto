@@ -64,6 +64,9 @@ public final class BookDataHelper {
 			case RED_WASTELAND -> Relto.id("descriptive_book_mars");
 			case GLACIAL_TUNDRA -> Relto.id("descriptive_book_glacial");
 			case VOLCANIC_ASH -> Relto.id("descriptive_book_volcanic");
+			case OPEN_MEADOW -> Relto.id("descriptive_book_meadow");
+			case GOLDEN_DESERT -> Relto.id("descriptive_book_desert");
+			case STONY_BARRENS -> Relto.id("descriptive_book_barrens");
 		};
 	}
 

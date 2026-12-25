@@ -5,6 +5,7 @@
 	"client": [
 		"SkyRendererMixin",
 		"FogRendererMixin",
+		"LightmapMixin",
 		"ClientLevelMixin",
 		"CameraMixin"
 	],

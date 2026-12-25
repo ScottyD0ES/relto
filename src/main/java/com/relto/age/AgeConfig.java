@@ -324,7 +324,8 @@ public record AgeConfig(
 			type = MajorDiscoveryType.ASTRAL_KEEP;
 		} else if (landWaterRatio <= 32 && worldStyle == WorldStyle.OVERWORLD) {
 			type = MajorDiscoveryType.SEA_BASTION;
-		} else if (primaryBiome == PrimaryBiome.RED_WASTELAND || primaryBiome == PrimaryBiome.VOLCANIC_ASH || worldStyle == WorldStyle.NETHER) {
+		} else if (primaryBiome == PrimaryBiome.RED_WASTELAND || primaryBiome == PrimaryBiome.GOLDEN_DESERT
+			|| primaryBiome == PrimaryBiome.VOLCANIC_ASH || worldStyle == WorldStyle.NETHER) {
 			type = MajorDiscoveryType.SUNKEN_ZIGGURAT;
 		} else {
 			type = MajorDiscoveryType.FORSAKEN_CITADEL;

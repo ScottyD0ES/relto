@@ -81,7 +81,7 @@ public final class HostilityEcology {
 			return r.nextInt(3) == 0 ? EntityTypes.PHANTOM : EntityTypes.ENDERMAN;
 		}
 		return switch (cfg.primaryBiome()) {
-			case RED_WASTELAND, CRIMSON_SAVANNA -> r.nextInt(3) == 0 ? EntityTypes.SPIDER : (r.nextBoolean() ? EntityTypes.HUSK : EntityTypes.SKELETON);
+			case RED_WASTELAND, CRIMSON_SAVANNA, GOLDEN_DESERT -> r.nextInt(3) == 0 ? EntityTypes.SPIDER : (r.nextBoolean() ? EntityTypes.HUSK : EntityTypes.SKELETON);
 			case GLACIAL_TUNDRA -> r.nextBoolean() ? EntityTypes.STRAY : EntityTypes.SPIDER;
 			case AMBER_CANOPY, VIOLET_CANOPY, LUMINOUS_GLADE -> switch (r.nextInt(3)) {
 				case 0 -> EntityTypes.BOGGED;
@@ -103,10 +103,11 @@ public final class HostilityEcology {
 			case AMBER_CANOPY -> r.nextBoolean() ? EntityTypes.FROG : EntityTypes.MOOSHROOM;
 			case LUMINOUS_GLADE -> r.nextBoolean() ? EntityTypes.ALLAY : EntityTypes.FOX;
 			case VIOLET_CANOPY -> r.nextBoolean() ? EntityTypes.MOOSHROOM : EntityTypes.PARROT;
-			case RED_WASTELAND -> EntityTypes.ARMADILLO;
+			case RED_WASTELAND, GOLDEN_DESERT -> r.nextBoolean() ? EntityTypes.ARMADILLO : EntityTypes.RABBIT;
 			case GLACIAL_TUNDRA -> r.nextBoolean() ? EntityTypes.FOX : EntityTypes.GOAT;
 			case VOLCANIC_ASH -> EntityTypes.STRIDER;
-			case HIGHLAND_PEAKS -> EntityTypes.GOAT;
+			case HIGHLAND_PEAKS, STONY_BARRENS -> EntityTypes.GOAT;
+			case OPEN_MEADOW -> r.nextBoolean() ? EntityTypes.HORSE : EntityTypes.SHEEP;
 			default -> r.nextBoolean() ? EntityTypes.SHEEP : EntityTypes.FOX;
 		};
 	}
