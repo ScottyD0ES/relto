@@ -161,19 +161,19 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			return (int) Math.round(daisY * (1.0 - s) + raw * s);
 		}
 
-		// Smoothly sculpt gentle habitable terraces around every surface Settlement center
+		// Smoothly sculpt gentle habitable terraces around every expansive surface Settlement center
 		for (AgeConfig.TribeInfo tribe : tribes) {
 			if (tribe.underground()) continue;
 			double dt = Math.hypot(x - tribe.centerX(), z - tribe.centerZ());
-			if (dt < 38.0) {
+			if (dt < 68.0) {
 				int anchorY = Math.max(SEA_LEVEL + 5, computeRawSurfaceY(tribe.centerX(), tribe.centerZ()));
-				if (dt <= 20.0) {
-					// Step gently into clean 2-block terraces if raw terrain slopes
-					int delta = Math.max(-4, Math.min(4, (raw - anchorY) / 3));
+				if (dt <= 42.0) {
+					// Step gently into clean 2-block terraces across the expansive village hillside
+					int delta = Math.max(-6, Math.min(6, (raw - anchorY) / 3));
 					int terraced = anchorY + (delta / 2) * 2;
 					return Math.max(SEA_LEVEL + 3, terraced);
 				} else {
-					double t = (dt - 20.0) / 18.0;
+					double t = (dt - 42.0) / 26.0;
 					double s = t * t * (3.0 - 2.0 * t);
 					return (int) Math.round(anchorY * (1.0 - s) + raw * s);
 				}
@@ -507,7 +507,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	private boolean isNearSettlementOrDais(int x, int z) {
 		if (Math.hypot(x, z) < 24.0) return true;
 		for (AgeConfig.TribeInfo t : tribes) {
-			if (!t.underground() && Math.hypot(x - t.centerX(), z - t.centerZ()) < 26.0) return true;
+			if (!t.underground() && Math.hypot(x - t.centerX(), z - t.centerZ()) < 46.0) return true;
 		}
 		return false;
 	}

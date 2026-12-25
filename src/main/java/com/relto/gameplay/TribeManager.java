@@ -52,20 +52,22 @@ public final class TribeManager {
 
 		List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
 		int popPerTribe = switch (cfg.developmentTier()) {
-			case TRIBAL -> 5;
-			case TOWN -> 8;
-			case INDUSTRIAL_CITY -> 11;
+			case TRIBAL -> 7;
+			case TOWN -> 11;
+			case INDUSTRIAL_CITY -> 15;
 		};
 
 		for (AgeConfig.TribeInfo tribe : tribes) {
+			int groundY = AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ());
 			int baseY = tribe.underground() ? 26
-				: (tribe.treetop() ? Math.max(AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ()) + 12, 77)
-				: AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ()) + 1);
+				: (tribe.treetop() ? Math.max(groundY, 65) + 13
+				: groundY + 1);
 
 			for (int i = 0; i < popPerTribe; i++) {
 				double angle = (i / (double) popPerTribe) * Math.PI * 2.0;
-				double rx = tribe.centerX() + Math.cos(angle) * 4.5;
-				double rz = tribe.centerZ() + Math.sin(angle) * 4.5;
+				double radius = tribe.treetop() ? 4.0 : 5.5;
+				double rx = tribe.centerX() + Math.cos(angle) * radius;
+				double rz = tribe.centerZ() + Math.sin(angle) * radius;
 
 				if (cfg.indigenousType() == IndigenousType.VILLAGERS) {
 					Villager v = EntityTypes.VILLAGER.create(level, EntitySpawnReason.STRUCTURE);
@@ -283,9 +285,10 @@ public final class TribeManager {
 			Random rand = new Random(gameTime ^ cfg.seed());
 			for (AgeConfig.TribeInfo tribe : tribes) {
 				if (state.getTribeStanding(tribe.tribeId()) < 60) continue;
+				int groundY = AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ());
 				int sy = tribe.underground() ? 26
-					: (tribe.treetop() ? Math.max(AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ()) + 12, 77)
-					: AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ()) + 1);
+					: (tribe.treetop() ? Math.max(groundY, 65) + 13
+					: groundY + 1);
 				BlockPos shrinePos = tribe.treetop()
 					? new BlockPos(tribe.centerX() + 3, sy, tribe.centerZ())
 					: new BlockPos(tribe.centerX(), sy, tribe.centerZ());
