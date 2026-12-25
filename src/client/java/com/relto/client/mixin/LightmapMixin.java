@@ -20,7 +20,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LightmapMixin {
 	@Inject(method = "extract", at = @At("TAIL"))
 	private void relto$overrideAgeSkylight(LightmapRenderState state, float partialTick, CallbackInfo ci) {
-		if (!state.needsUpdate || !ClientAgeTracker.hasActiveAge()) return;
+		if (!state.needsUpdate) return;
+		if (ClientAgeTracker.isInRelto()) {
+			if (ClientAgeTracker.isReltoPageEnabled(AgeEnums.ReltoPageType.PAGE_OF_ETERNAL_SUN)) {
+				state.skyFactor = 1.0f;
+				state.skyLightColor = new Vector3f(1.0f, 0.96f, 0.88f);
+			}
+			return;
+		}
+		if (!ClientAgeTracker.hasActiveAge()) return;
 		AgeConfig cfg = ClientAgeTracker.getActiveConfig();
 		if (cfg == null) return;
 

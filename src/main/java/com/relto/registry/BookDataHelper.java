@@ -30,6 +30,7 @@ public final class BookDataHelper {
 	public static final String KEY_HAS_POS = "relto_has_pos";
 	public static final String KEY_COLLAPSED = "relto_collapsed";
 	public static final String KEY_LOST_PRESET = "relto_lost_preset";
+	public static final String KEY_RELTO_PAGE = "relto_page_type";
 
 	public static CompoundTag getTag(ItemStack stack) {
 		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
@@ -176,6 +177,19 @@ public final class BookDataHelper {
 
 	public static LostAgePreset getLostAgePreset(ItemStack stack) {
 		return LostAgePreset.byOrdinal(getTag(stack).getIntOr(KEY_LOST_PRESET, 0));
+	}
+
+	public static ItemStack createReltoPage(ReltoPageType page) {
+		ItemStack stack = new ItemStack(ReltoItems.RELTO_PAGE);
+		CompoundTag tag = new CompoundTag();
+		tag.putInt(KEY_RELTO_PAGE, page.ordinal());
+		setTag(stack, tag);
+		stack.set(DataComponents.CUSTOM_NAME, Component.literal("✦ " + page.title).withStyle(net.minecraft.ChatFormatting.GOLD));
+		return stack;
+	}
+
+	public static ReltoPageType getReltoPageType(ItemStack stack) {
+		return ReltoPageType.byOrdinal(getTag(stack).getIntOr(KEY_RELTO_PAGE, 0));
 	}
 
 	public static void markCollapsed(ItemStack stack) {

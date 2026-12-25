@@ -142,7 +142,7 @@ public final class MajorDiscoveryGenerator {
 			}
 		}
 
-		// Gatehouse flanking pillars & torches
+		// Gatehouse flanking pillars, torches & weathered stone entry causeway!
 		for (int sx : new int[]{-3, 3}) {
 			for (int dy = 1; dy <= 10; dy++) {
 				level.setBlock(new BlockPos(cx + sx, y0 + dy, cz + 14), polished, 2);
@@ -150,6 +150,23 @@ public final class MajorDiscoveryGenerator {
 			level.setBlock(new BlockPos(cx + sx, y0 + 11, cz + 14), lantern, 2);
 			level.setBlock(new BlockPos(cx + sx, y0 + 4, cz + 15), banner, 2);
 		}
+		for (int dz = 15; dz <= 20; dz++) {
+			for (int dx = -2; dx <= 2; dx++) {
+				fillDown(level, cx + dx, y0, cz + dz, Blocks.COBBLESTONE.defaultBlockState(), 14);
+				BlockState road = (Math.abs(dx) == 2) ? polished : (r.nextInt(4) == 0 ? Blocks.MOSSY_COBBLESTONE.defaultBlockState() : floor);
+				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), road, 2);
+				for (int dy = 1; dy <= 5; dy++) level.setBlock(new BlockPos(cx + dx, y0 + dy, cz + dz), Blocks.AIR.defaultBlockState(), 2);
+			}
+			if (dz == 17 || dz == 20) {
+				level.setBlock(new BlockPos(cx - 2, y0 + 1, cz + dz), Blocks.STONE_BRICK_WALL.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(cx + 2, y0 + 1, cz + dz), Blocks.STONE_BRICK_WALL.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(cx - 2, y0 + 2, cz + dz), lantern, 2);
+				level.setBlock(new BlockPos(cx + 2, y0 + 2, cz + dz), lantern, 2);
+			}
+		}
+		// Subtle ancient cobwebs tucked in courtyard corners
+		level.setBlock(new BlockPos(cx - 10, y0 + 1, cz - 10), Blocks.COBWEB.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 10, y0 + 1, cz - 10), Blocks.COBWEB.defaultBlockState(), 2);
 
 		// 3. Four 5x5 Crenellated Corner Watchtowers (height 12) — FULLY CONNECTED to outer wall-walk & courtyard!
 		int[][] corners = {{-13, -13}, {13, -13}, {-13, 13}, {13, 13}};
@@ -779,6 +796,8 @@ public final class MajorDiscoveryGenerator {
 				chest.setItem(4, new ItemStack(ReltoItems.BLANK_DESCRIPTIVE_BOOK, 1));
 				chest.setItem(5, new ItemStack(Items.LAPIS_LAZULI, 12));
 			}
+			// Every conquered Major Discovery rewards a rare Uru Relto Page to permanently upgrade your Relto island!
+			chest.setItem(6, BookDataHelper.createReltoPage(ReltoPageType.randomPage(r)));
 		}
 	}
 

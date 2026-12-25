@@ -6,7 +6,8 @@ import com.relto.age.AgePalette;
 import com.relto.registry.ReltoNetworking;
 
 /**
- * Holds live client-synced atmospheric state for the player's current Age or Relto sanctuary.
+ * Holds live client-synced atmospheric state, Relto Page toggles,
+ * Myst Linking Flash timer, and Arrival/Discovery title banners.
  */
 public final class ClientAgeTracker {
 	private static int activeAgeId = -1;
@@ -18,6 +19,17 @@ public final class ClientAgeTracker {
 	private static WeatherType activeWeather = WeatherType.CLEAR;
 	private static float tremorStrength = 0.0f;
 	private static long clientAnimTicks = 0L;
+	private static int reltoUnlockedMask = 0;
+	private static int reltoEnabledMask = 0;
+
+	// Myst Linking Flash & Cinematic Title Banner state
+	private static int linkingFlashTicks = 0;
+	private static final int MAX_FLASH_TICKS = 22;
+	private static String bannerTitle = "";
+	private static String bannerSubtitle = "";
+	private static int bannerAccentRgb = 0xF0C860;
+	private static int bannerTicksLeft = 0;
+	private static final int MAX_BANNER_TICKS = 95;
 
 	private ClientAgeTracker() {}
 
@@ -29,8 +41,20 @@ public final class ClientAgeTracker {
 		season = Season.byOrdinal(p.seasonOrdinal());
 		effectiveSkyTime = p.effectiveSkyTime();
 		activeWeather = WeatherType.byOrdinal(p.weatherOrdinal());
+		reltoUnlockedMask = p.reltoUnlockedMask();
+		reltoEnabledMask = p.reltoEnabledMask();
 		if (p.tremorIntensity() > tremorStrength) {
 			tremorStrength = p.tremorIntensity();
+		}
+	}
+
+	public static void triggerBanner(ReltoNetworking.BannerPayload p) {
+		bannerTitle = p.title();
+		bannerSubtitle = p.subtitle();
+		bannerAccentRgb = p.accentRgb();
+		bannerTicksLeft = MAX_BANNER_TICKS;
+		if (p.linkingFlash()) {
+			linkingFlashTicks = MAX_FLASH_TICKS;
 		}
 	}
 
@@ -41,6 +65,8 @@ public final class ClientAgeTracker {
 		} else {
 			tremorStrength = 0.0f;
 		}
+		if (linkingFlashTicks > 0) linkingFlashTicks--;
+		if (bannerTicksLeft > 0) bannerTicksLeft--;
 		if (hasActiveAge() && activeConfig != null && !activeConfig.dayLength().fixed) {
 			effectiveSkyTime = (effectiveSkyTime + Math.max(1L, Math.round(activeConfig.dayLength().timeRate))) % 24000L;
 		}
@@ -55,6 +81,10 @@ public final class ClientAgeTracker {
 		effectiveSkyTime = 6000L;
 		activeWeather = WeatherType.CLEAR;
 		tremorStrength = 0.0f;
+		reltoUnlockedMask = 0;
+		reltoEnabledMask = 0;
+		linkingFlashTicks = 0;
+		bannerTicksLeft = 0;
 	}
 
 	public static boolean hasActiveAge() { return activeAgeId > 0 && activeConfig != null; }
@@ -66,6 +96,30 @@ public final class ClientAgeTracker {
 	public static WeatherType getActiveWeather() { return activeWeather; }
 	public static float getTremorStrength() { return tremorStrength; }
 	public static long getAnimTicks() { return clientAnimTicks; }
+
+	public static int getReltoUnlockedMask() { return reltoUnlockedMask; }
+	public static int getReltoEnabledMask() { return reltoEnabledMask; }
+	public static boolean isReltoPageUnlocked(ReltoPageType p) { return (reltoUnlockedMask & p.bit()) != 0; }
+	public static boolean isReltoPageEnabled(ReltoPageType p) { return (reltoEnabledMask & p.bit()) != 0; }
+
+	public static float getLinkingFlashAlpha() {
+		if (linkingFlashTicks <= 0) return 0.0f;
+		float f = linkingFlashTicks / (float) MAX_FLASH_TICKS;
+		return f * f * 0.88f;
+	}
+
+	public static boolean hasActiveBanner() { return bannerTicksLeft > 0 && !bannerTitle.isEmpty(); }
+	public static String getBannerTitle() { return bannerTitle; }
+	public static String getBannerSubtitle() { return bannerSubtitle; }
+	public static int getBannerAccentRgb() { return bannerAccentRgb; }
+
+	public static float getBannerAlpha() {
+		if (bannerTicksLeft <= 0) return 0.0f;
+		int elapsed = MAX_BANNER_TICKS - bannerTicksLeft;
+		if (elapsed < 12) return elapsed / 12.0f;
+		if (bannerTicksLeft < 20) return bannerTicksLeft / 20.0f;
+		return 1.0f;
+	}
 
 	public static AgePalette.VisualColors getActiveColors() {
 		if (activeConfig == null) return null;

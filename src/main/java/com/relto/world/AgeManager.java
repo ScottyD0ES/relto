@@ -387,6 +387,13 @@ public final class AgeManager {
 			teleportWithChime(player, target, dest, yaw, pitch);
 			applyAgeGravity(player, state.getConfig().resolvedGravity());
 			syncAgeToPlayer(player, target, 0.0f);
+			String subtitle = state.getConfig().isLostAge()
+				? state.getConfig().lostAgePreset().subtitle
+				: (state.getCurrentSeason().displayName + " • " + state.getConfig().primaryBiome().displayName);
+			int accent = state.getConfig().isLostAge() ? 0x66EEFF : 0xF0C860;
+			ServerPlayNetworking.send(player, new ReltoNetworking.BannerPayload(
+				state.getConfig().name(), subtitle, accent, true
+			));
 			return;
 		}
 
@@ -399,6 +406,9 @@ public final class AgeManager {
 				teleportWithChime(player, target, new Vec3(req.x(), req.y(), req.z()), req.yaw(), req.pitch());
 				applyAgeGravity(player, 0.08f);
 				syncAgeToPlayer(player, target, 0.0f);
+				ServerPlayNetworking.send(player, new ReltoNetworking.BannerPayload(
+					target.dimension().identifier().getPath().toUpperCase(), "Linked Location", 0x90D8FF, true
+				));
 			}
 		}
 	}
@@ -419,12 +429,16 @@ public final class AgeManager {
 			AgeStructureGenerator.buildReltoPavilion(relto);
 			data.setReltoInitialized(true);
 		}
+		AgeStructureGenerator.applyReltoPageStructures(relto, data);
 		data.setVisitedRelto(true);
 
 		Vec3 dest = new Vec3(0.5, ReltoChunkGenerator.ISLAND_SURFACE_Y + 1.0, 2.5);
 		teleportWithChime(player, relto, dest, 180.0f, 0.0f);
 		applyAgeGravity(player, 0.08f);
 		syncAgeToPlayer(player, relto, 0.0f);
+		ServerPlayNetworking.send(player, new ReltoNetworking.BannerPayload(
+			"RELTO", "Your Floating Sanctuary Above the Clouds", 0x7ED8FF, true
+		));
 	}
 
 	public static void linkToOverworld(ServerPlayer player) {
@@ -448,6 +462,45 @@ public final class AgeManager {
 		teleportWithChime(player, ow, dest, yaw, pitch);
 		applyAgeGravity(player, 0.08f);
 		syncAgeToPlayer(player, ow, 0.0f);
+		ServerPlayNetworking.send(player, new ReltoNetworking.BannerPayload(
+			"THE OVERWORLD", "Returned to Your Last Footsteps", 0x8CE678, true
+		));
+	}
+
+	public static void unlockReltoPage(ServerPlayer player, AgeEnums.ReltoPageType page) {
+		MinecraftServer server = ((ServerLevel) player.level()).getServer();
+		ReltoSavedData data = ReltoSavedData.get(server);
+		boolean fresh = data.unlockReltoPage(page);
+		ServerLevel relto = server.getLevel(RELTO_DIM);
+		if (relto != null) {
+			AgeStructureGenerator.applyReltoPageStructures(relto, data);
+		}
+		player.level().playSound(null, player.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.85f, 1.25f);
+		ServerPlayNetworking.send(player, new ReltoNetworking.BannerPayload(
+			"✦ " + page.title,
+			fresh ? page.description : "Already bound into your Relto Book — enabled!",
+			0xFFD966, false
+		));
+		player.sendSystemMessage(Component.literal("§6✦ [Relto Book] §fBound §e" + page.title + "§f! Open your Relto Book anytime to toggle pages."));
+		if (player.level() instanceof ServerLevel sl) {
+			syncAgeToPlayer(player, sl, 0.0f);
+		}
+	}
+
+	public static void handleToggleReltoPage(ServerPlayer player, int pageOrdinal) {
+		MinecraftServer server = ((ServerLevel) player.level()).getServer();
+		ReltoSavedData data = ReltoSavedData.get(server);
+		AgeEnums.ReltoPageType page = AgeEnums.ReltoPageType.byOrdinal(pageOrdinal);
+		if (!data.isReltoPageUnlocked(page)) return;
+		boolean nowOn = data.toggleReltoPage(page);
+		ServerLevel relto = server.getLevel(RELTO_DIM);
+		if (relto != null && nowOn) {
+			AgeStructureGenerator.applyReltoPageStructures(relto, data);
+		}
+		player.level().playSound(null, player.blockPosition(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.9f, nowOn ? 1.15f : 0.85f);
+		if (player.level() instanceof ServerLevel sl) {
+			syncAgeToPlayer(player, sl, 0.0f);
+		}
 	}
 
 	/**
@@ -520,9 +573,13 @@ public final class AgeManager {
 	}
 
 	public static void syncAgeToPlayer(ServerPlayer player, ServerLevel level, float tremorIntensity) {
+		ReltoSavedData data = ReltoSavedData.get(level.getServer());
+		int unlocked = data.getUnlockedReltoPages();
+		int enabled = data.getEnabledReltoPages();
 		if (isRelto(level)) {
 			ServerPlayNetworking.send(player, new ReltoNetworking.AgeSyncPayload(
-				-1, true, false, null, 100.0f, 1, 6000L, AgeEnums.WeatherType.CLEAR.ordinal(), 0.0f
+				-1, true, false, null, 100.0f, 1, 6000L, AgeEnums.WeatherType.CLEAR.ordinal(), 0.0f,
+				unlocked, enabled
 			));
 			return;
 		}
@@ -532,11 +589,13 @@ public final class AgeManager {
 			ServerPlayNetworking.send(player, new ReltoNetworking.AgeSyncPayload(
 				st.getAgeId(), false, true, st.getConfig(),
 				st.getStability(), st.getCurrentSeason().ordinal(),
-				st.getEffectiveSkyTime(), st.getActiveWeather().ordinal(), tremorIntensity
+				st.getEffectiveSkyTime(), st.getActiveWeather().ordinal(), tremorIntensity,
+				unlocked, enabled
 			));
 		} else {
 			ServerPlayNetworking.send(player, new ReltoNetworking.AgeSyncPayload(
-				-1, false, false, null, 100.0f, 1, 6000L, AgeEnums.WeatherType.CLEAR.ordinal(), 0.0f
+				-1, false, false, null, 100.0f, 1, 6000L, AgeEnums.WeatherType.CLEAR.ordinal(), 0.0f,
+				unlocked, enabled
 			));
 		}
 	}

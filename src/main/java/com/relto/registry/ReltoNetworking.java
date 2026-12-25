@@ -20,14 +20,17 @@ public final class ReltoNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(OpenBookBuilderPayload.TYPE, OpenBookBuilderPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(OpenLinkingBookPayload.TYPE, OpenLinkingBookPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(OpenBindLocationPayload.TYPE, OpenBindLocationPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(BannerPayload.TYPE, BannerPayload.CODEC);
 		// C2S
 		PayloadTypeRegistry.serverboundPlay().register(CreateAgePayload.TYPE, CreateAgePayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(LinkRequestPayload.TYPE, LinkRequestPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(BindLocationPayload.TYPE, BindLocationPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(ToggleReltoPagePayload.TYPE, ToggleReltoPagePayload.CODEC);
 	}
 
 	/**
-	 * Syncs an Age's visual config, live stability, season, sky time, weather, and tremor intensity to the client.
+	 * Syncs an Age's visual config, live stability, season, sky time, weather, tremor intensity,
+	 * and Relto Page unlocked/enabled bitmasks to the client.
 	 */
 	public record AgeSyncPayload(
 		int ageId,
@@ -38,7 +41,9 @@ public final class ReltoNetworking {
 		int seasonOrdinal,
 		long effectiveSkyTime,
 		int weatherOrdinal,
-		float tremorIntensity
+		float tremorIntensity,
+		int reltoUnlockedMask,
+		int reltoEnabledMask
 	) implements CustomPacketPayload {
 		public static final Type<AgeSyncPayload> TYPE = new Type<>(Relto.id("age_sync"));
 		public static final StreamCodec<FriendlyByteBuf, AgeSyncPayload> CODEC = StreamCodec.of(
@@ -52,6 +57,8 @@ public final class ReltoNetworking {
 				buf.writeLong(p.effectiveSkyTime);
 				buf.writeVarInt(p.weatherOrdinal);
 				buf.writeFloat(p.tremorIntensity);
+				buf.writeVarInt(p.reltoUnlockedMask);
+				buf.writeVarInt(p.reltoEnabledMask);
 			},
 			buf -> {
 				int ageId = buf.readVarInt();
@@ -60,9 +67,48 @@ public final class ReltoNetworking {
 				AgeConfig cfg = hasConfig ? AgeConfig.readBuf(buf) : null;
 				return new AgeSyncPayload(
 					ageId, isRelto, hasConfig, cfg,
-					buf.readFloat(), buf.readVarInt(), buf.readLong(), buf.readVarInt(), buf.readFloat()
+					buf.readFloat(), buf.readVarInt(), buf.readLong(), buf.readVarInt(), buf.readFloat(),
+					buf.readVarInt(), buf.readVarInt()
 				);
 			}
+		);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() { return TYPE; }
+	}
+
+	/**
+	 * S2C: Displays an atmospheric Myst arrival / discovery title banner and optional Linking Flash!
+	 */
+	public record BannerPayload(
+		String title,
+		String subtitle,
+		int accentRgb,
+		boolean linkingFlash
+	) implements CustomPacketPayload {
+		public static final Type<BannerPayload> TYPE = new Type<>(Relto.id("banner"));
+		public static final StreamCodec<FriendlyByteBuf, BannerPayload> CODEC = StreamCodec.of(
+			(buf, p) -> {
+				buf.writeUtf(p.title, 96);
+				buf.writeUtf(p.subtitle, 128);
+				buf.writeInt(p.accentRgb);
+				buf.writeBoolean(p.linkingFlash);
+			},
+			buf -> new BannerPayload(buf.readUtf(96), buf.readUtf(128), buf.readInt(), buf.readBoolean())
+		);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() { return TYPE; }
+	}
+
+	/**
+	 * C2S: Player toggled one of their unlocked Relto Pages ON/OFF inside their Relto Book!
+	 */
+	public record ToggleReltoPagePayload(int pageOrdinal) implements CustomPacketPayload {
+		public static final Type<ToggleReltoPagePayload> TYPE = new Type<>(Relto.id("toggle_relto_page"));
+		public static final StreamCodec<FriendlyByteBuf, ToggleReltoPagePayload> CODEC = StreamCodec.of(
+			(buf, p) -> buf.writeVarInt(p.pageOrdinal),
+			buf -> new ToggleReltoPagePayload(buf.readVarInt())
 		);
 
 		@Override

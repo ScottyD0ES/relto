@@ -25,6 +25,10 @@ public class ReltoClient implements ClientModInitializer {
 			ctx.client().execute(() -> ctx.client().gui.setScreen(new BindLocationScreen(payload)));
 		});
 
+		ClientPlayNetworking.registerGlobalReceiver(ReltoNetworking.BannerPayload.TYPE, (payload, ctx) -> {
+			ctx.client().execute(() -> ClientAgeTracker.triggerBanner(payload));
+		});
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> ClientAgeTracker.tickClient());
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientAgeTracker.reset());
 	}

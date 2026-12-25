@@ -54,6 +54,9 @@ public final class ReltoItems {
 	public static final Item STABILIZER_CRYSTAL = registerItem("stabilizer_crystal",
 		props -> new StabilizerCrystalItem(props.stacksTo(16)));
 
+	public static final Item RELTO_PAGE = registerItem("relto_page",
+		props -> new ReltoPageItem(props.stacksTo(1)));
+
 	public static final Item BOOKSTAND_ITEM = registerItem("bookstand",
 		props -> new BlockItem(ReltoBlocks.BOOKSTAND, props));
 
@@ -75,6 +78,9 @@ public final class ReltoItems {
 				output.accept(SEISMOGRAPH_RESONATOR);
 				output.accept(STABILIZER_CRYSTAL);
 				output.accept(OFFERING_SHRINE_ITEM);
+				for (AgeEnums.ReltoPageType page : AgeEnums.ReltoPageType.values()) {
+					output.accept(BookDataHelper.createReltoPage(page));
+				}
 			})
 			.build()
 	);
@@ -208,6 +214,30 @@ public final class ReltoItems {
 		@Override
 		public void appendHoverText(ItemStack stack, TooltipContext ctx, TooltipDisplay display, Consumer<Component> tips, TooltipFlag flag) {
 			tips.accept(Component.literal("Rare vault relic — Restores +35% Stability to a decaying Age").withStyle(ChatFormatting.AQUA));
+		}
+	}
+
+	public static final class ReltoPageItem extends Item {
+		public ReltoPageItem(Properties props) { super(props); }
+
+		@Override
+		public InteractionResult use(Level level, Player player, InteractionHand hand) {
+			ItemStack stack = player.getItemInHand(hand);
+			if (!level.isClientSide() && player instanceof ServerPlayer sp && level instanceof ServerLevel sl) {
+				AgeEnums.ReltoPageType page = BookDataHelper.getReltoPageType(stack);
+				AgeManager.unlockReltoPage(sp, page);
+				if (!sp.getAbilities().instabuild) {
+					stack.shrink(1);
+				}
+			}
+			return InteractionResult.SUCCESS;
+		}
+
+		@Override
+		public void appendHoverText(ItemStack stack, TooltipContext ctx, TooltipDisplay display, Consumer<Component> tips, TooltipFlag flag) {
+			AgeEnums.ReltoPageType page = BookDataHelper.getReltoPageType(stack);
+			tips.accept(Component.literal("✦ Uru Relto Page — Right-click to bind into your Relto Book").withStyle(ChatFormatting.GOLD));
+			tips.accept(Component.literal(page.description).withStyle(ChatFormatting.AQUA));
 		}
 	}
 

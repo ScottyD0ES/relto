@@ -51,6 +51,25 @@ public final class LinkingBookScreen extends Screen {
 
 		addRenderableWidget(Button.builder(Component.literal("Close Book"), b -> onClose())
 			.bounds(rx, top + bookH - 28, rw, 20).build());
+
+		// Uru-style Relto Page toggles directly inside your Relto Book!
+		if (data.linkKindOrdinal() == 0) {
+			int lx = left + 12;
+			int lw = halfW - 24;
+			int py = top + 92;
+			for (ReltoPageType page : ReltoPageType.values()) {
+				if (ClientAgeTracker.isReltoPageUnlocked(page)) {
+					boolean on = ClientAgeTracker.isReltoPageEnabled(page);
+					String shortName = page.title.replace("Relto Page: ", "");
+					String label = (on ? "§a✓ " : "§7○ ") + shortName;
+					addRenderableWidget(Button.builder(Component.literal(label), b -> {
+						ClientPlayNetworking.send(new ReltoNetworking.ToggleReltoPagePayload(page.ordinal()));
+						onClose();
+					}).bounds(lx, py, lw, 18).build());
+					py += 20;
+				}
+			}
+		}
 	}
 
 	@Override
@@ -79,7 +98,13 @@ public final class LinkingBookScreen extends Screen {
 		if (data.linkKindOrdinal() == 0) {
 			g.text(font, "Your permanent floating", lx, lineY, 0xFF4A3725, false);
 			g.text(font, "sanctuary above the clouds.", lx, lineY + 12, 0xFF4A3725, false);
-			g.text(font, "Safe from collapse & mobs.", lx, lineY + 30, 0xFF2B6F52, false);
+			g.text(font, "Safe from collapse & mobs.", lx, lineY + 28, 0xFF2B6F52, false);
+			if (ClientAgeTracker.getReltoUnlockedMask() != 0) {
+				g.text(font, "Bound Relto Pages:", lx, lineY + 42, 0xFF6B4C2A, false);
+			} else {
+				g.text(font, "Find Relto Pages in ruins", lx, lineY + 52, 0xFF7A6852, false);
+				g.text(font, "to unlock island upgrades!", lx, lineY + 64, 0xFF7A6852, false);
+			}
 		} else if (data.linkKindOrdinal() == 1) {
 			g.text(font, "Returns you to your last", lx, lineY, 0xFF4A3725, false);
 			g.text(font, "location in the Overworld.", lx, lineY + 12, 0xFF4A3725, false);

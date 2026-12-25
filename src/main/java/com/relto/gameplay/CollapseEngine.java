@@ -127,15 +127,22 @@ public final class CollapseEngine {
 	public static void onServerTick(MinecraftServer server) {
 		long gameTime = server.overworld().getGameTime();
 
-		// 1. Relto Sanctuary Cliff Fall-Off Safety Net + Hostile-Free Guarantee
+		// 1. Relto Sanctuary Cliff Fall-Off Safety Net + Hostile-Free Guarantee + Aurora Star-Motes
 		ServerLevel relto = server.getLevel(AgeManager.RELTO_DIM);
+		ReltoSavedData reltoData = ReltoSavedData.get(server);
 		if (relto != null && !relto.players().isEmpty()) {
+			boolean aurorasOn = reltoData.isReltoPageEnabled(ReltoPageType.PAGE_OF_AURORAS);
 			for (ServerPlayer sp : List.copyOf(relto.players())) {
 				if (sp.getY() < 52.0) {
 					sp.setDeltaMovement(Vec3.ZERO);
 					sp.resetFallDistance();
 					sp.teleportTo(0.5, ReltoChunkGenerator.ISLAND_SURFACE_Y + 1.0, 2.5);
 					relto.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8f, 1.3f);
+				}
+				if (aurorasOn && gameTime % 15L == 0L) {
+					double ax = sp.getX() + (relto.getRandom().nextDouble() - 0.5) * 28.0;
+					double az = sp.getZ() + (relto.getRandom().nextDouble() - 0.5) * 28.0;
+					relto.sendParticles(ParticleTypes.END_ROD, ax, sp.getY() + 6.0 + relto.getRandom().nextDouble() * 8.0, az, 2, 1.5, 0.6, 1.5, 0.01);
 				}
 				if (gameTime % 40L == 0L) {
 					AgeManager.syncAgeToPlayer(sp, relto, 0.0f);
@@ -151,7 +158,7 @@ public final class CollapseEngine {
 		stepActiveFissures(gameTime);
 
 		// 3. Tick all loaded player Ages that currently have players inside
-		ReltoSavedData data = ReltoSavedData.get(server);
+		ReltoSavedData data = reltoData;
 		for (AgeState age : List.copyOf(data.getAllAges())) {
 			if (age.isCollapsed()) continue;
 			ServerLevel level = server.getLevel(AgeManager.ageKey(age.getAgeId()));
@@ -180,12 +187,47 @@ public final class CollapseEngine {
 				}
 			}
 
-			// Tribe AI & Ecology ticks (once per second)
+			// Tribe AI, Ecology, Discovery Sighting Banner & Ambient Soundscape (once per second)
 			if (gameTime % 20L == 0L) {
 				TribeManager.tickAgeTribes(level, age);
 				HostilityEcology.tickEcology(level, age);
 				tickSeasonalBlocks(level, age, gameTime);
 				tickWeatherParticles(level, age, gameTime);
+
+				// First-Sighting Major Discovery Banner when approaching a hidden Castle / Ziggurat / Vault!
+				if (!age.isDiscoveryFound()) {
+					AgeConfig.DiscoverySite disc = age.getConfig().resolveMajorDiscovery();
+					if (disc != null) {
+						for (ServerPlayer sp : level.players()) {
+							if (Math.hypot(sp.getX() - disc.x(), sp.getZ() - disc.z()) <= 52.0) {
+								age.setDiscoveryFound(true);
+								data.setDirty();
+								level.playSound(null, sp.blockPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.75f, 1.0f);
+								net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(sp,
+									new com.relto.registry.ReltoNetworking.BannerPayload(
+										"✦ DISCOVERED: " + disc.type().displayName.toUpperCase(),
+										"A forgotten stronghold guards a Lost Age relic within...",
+										0xFFD65A, false
+									));
+								break;
+							}
+						}
+					}
+				}
+			}
+
+			// Gentle Ambient Age Soundscape (every ~24 seconds so worlds feel evocative, never noisy!)
+			if (gameTime % 480L == 0L) {
+				AgeConfig cfg = age.getConfig();
+				for (ServerPlayer sp : level.players()) {
+					if (cfg.lostAgePreset() == LostAgePreset.DIAMOND_HOLLOWS || cfg.primaryBiome() == PrimaryBiome.LUMINOUS_GLADE) {
+						level.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.AMBIENT, 0.45f, 0.85f);
+					} else if (cfg.worldStyle() == WorldStyle.END || cfg.terrainRelief() == TerrainRelief.FLOATING_ISLES) {
+						level.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.AMBIENT, 0.35f, 0.75f);
+					} else if (cfg.worldStyle() == WorldStyle.NETHER || cfg.primaryBiome() == PrimaryBiome.VOLCANIC_ASH) {
+						level.playSound(null, sp.blockPosition(), SoundEvents.LAVA_AMBIENT, SoundSource.AMBIENT, 0.40f, 0.7f);
+					}
+				}
 			}
 
 			// Guarantee SANCTUARY (Peaceful) Ages stay 100% free of nighttime monsters (clears any strays from earlier saves too!)

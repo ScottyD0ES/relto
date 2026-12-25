@@ -47,6 +47,9 @@ public class Relto implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(ReltoNetworking.BindLocationPayload.TYPE, (payload, ctx) -> {
 			ctx.server().execute(() -> AgeManager.handleBindLocation(ctx.player(), payload));
 		});
+		ServerPlayNetworking.registerGlobalReceiver(ReltoNetworking.ToggleReltoPagePayload.TYPE, (payload, ctx) -> {
+			ctx.server().execute(() -> AgeManager.handleToggleReltoPage(ctx.player(), payload.pageOrdinal()));
+		});
 
 		// 4. Server Lifecycle, Ticks, Extraction Tracking & Commands
 		ServerLifecycleEvents.SERVER_STARTED.register(AgeManager::onServerStarted);

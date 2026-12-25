@@ -342,4 +342,34 @@ public final class AgeEnums {
 			return v[Math.floorMod(idx, v.length)];
 		}
 	}
+
+	/**
+	 * Uru-inspired Relto Pages found in ruins, castles, and tribe shrines that permanently upgrade your Relto sanctuary!
+	 */
+	public enum ReltoPageType {
+		PAGE_OF_WATERS("Relto Page: Cascading Waters", "Adds a cliffside spring & waterfall spilling into the clouds"),
+		PAGE_OF_AURORAS("Relto Page: Celestial Auroras", "Paints Relto's night sky with shimmering northern auroras"),
+		PAGE_OF_GARDEN_ISLE("Relto Page: The Garden Isle", "Spawns a cherry-blossom sister isle linked by a lantern bridge"),
+		PAGE_OF_ETERNAL_SUN("Relto Page: Golden Daylight", "Bathes Relto in warm, eternal golden afternoon sunlight");
+
+		public final String title;
+		public final String description;
+
+		ReltoPageType(String title, String description) {
+			this.title = title;
+			this.description = description;
+		}
+
+		public int bit() { return 1 << ordinal(); }
+
+		public static ReltoPageType byOrdinal(int idx) {
+			ReltoPageType[] v = values();
+			return v[Math.floorMod(idx, v.length)];
+		}
+
+		public static ReltoPageType randomPage(java.util.Random r) {
+			ReltoPageType[] v = values();
+			return v[r.nextInt(v.length)];
+		}
+	}
 }

@@ -33,7 +33,10 @@ public final class ReltoSavedData extends SavedData {
 		AgeState.CODEC.listOf().fieldOf("ages").forGetter(d -> new ArrayList<>(d.ages.values())),
 		Codec.BOOL.fieldOf("relto_initialized").forGetter(d -> d.reltoInitialized),
 		Codec.BOOL.fieldOf("visited_relto").forGetter(d -> d.visitedRelto),
-		Codec.unboundedMap(Codec.STRING, ReturnPoint.CODEC).fieldOf("overworld_returns").forGetter(d -> d.overworldReturns)
+		Codec.unboundedMap(Codec.STRING, ReturnPoint.CODEC).fieldOf("overworld_returns").forGetter(d -> d.overworldReturns),
+		Codec.INT.optionalFieldOf("unlocked_relto_pages", 0).forGetter(d -> d.unlockedReltoPages),
+		Codec.INT.optionalFieldOf("enabled_relto_pages", 0).forGetter(d -> d.enabledReltoPages),
+		Codec.INT.optionalFieldOf("built_relto_pages", 0).forGetter(d -> d.builtReltoPages)
 	).apply(instance, ReltoSavedData::new));
 
 	public static final SavedDataType<ReltoSavedData> TYPE = new SavedDataType<>(
@@ -48,6 +51,9 @@ public final class ReltoSavedData extends SavedData {
 	private boolean reltoInitialized = false;
 	private boolean visitedRelto = false;
 	private final Map<String, ReturnPoint> overworldReturns = new HashMap<>();
+	private int unlockedReltoPages = 0;
+	private int enabledReltoPages = 0;
+	private int builtReltoPages = 0;
 
 	public ReltoSavedData() {}
 
@@ -56,7 +62,10 @@ public final class ReltoSavedData extends SavedData {
 		List<AgeState> ageList,
 		boolean reltoInitialized,
 		boolean visitedRelto,
-		Map<String, ReturnPoint> overworldReturns
+		Map<String, ReturnPoint> overworldReturns,
+		int unlockedReltoPages,
+		int enabledReltoPages,
+		int builtReltoPages
 	) {
 		this.nextAgeId = Math.max(1, nextAgeId);
 		for (AgeState s : ageList) {
@@ -65,6 +74,9 @@ public final class ReltoSavedData extends SavedData {
 		this.reltoInitialized = reltoInitialized;
 		this.visitedRelto = visitedRelto;
 		this.overworldReturns.putAll(overworldReturns);
+		this.unlockedReltoPages = unlockedReltoPages;
+		this.enabledReltoPages = enabledReltoPages;
+		this.builtReltoPages = builtReltoPages;
 	}
 
 	public static ReltoSavedData get(MinecraftServer server) {
@@ -92,6 +104,42 @@ public final class ReltoSavedData extends SavedData {
 
 	public boolean hasVisitedRelto() { return visitedRelto; }
 	public void setVisitedRelto(boolean v) { this.visitedRelto = v; setDirty(); }
+
+	public int getUnlockedReltoPages() { return unlockedReltoPages; }
+	public int getEnabledReltoPages() { return enabledReltoPages; }
+	public int getBuiltReltoPages() { return builtReltoPages; }
+
+	public boolean isReltoPageUnlocked(AgeEnums.ReltoPageType page) {
+		return (unlockedReltoPages & page.bit()) != 0;
+	}
+
+	public boolean isReltoPageEnabled(AgeEnums.ReltoPageType page) {
+		return (enabledReltoPages & page.bit()) != 0;
+	}
+
+	public boolean isReltoPageBuilt(AgeEnums.ReltoPageType page) {
+		return (builtReltoPages & page.bit()) != 0;
+	}
+
+	public boolean unlockReltoPage(AgeEnums.ReltoPageType page) {
+		boolean fresh = !isReltoPageUnlocked(page);
+		unlockedReltoPages |= page.bit();
+		enabledReltoPages |= page.bit();
+		setDirty();
+		return fresh;
+	}
+
+	public boolean toggleReltoPage(AgeEnums.ReltoPageType page) {
+		if (!isReltoPageUnlocked(page)) return false;
+		enabledReltoPages ^= page.bit();
+		setDirty();
+		return isReltoPageEnabled(page);
+	}
+
+	public void markReltoPageBuilt(AgeEnums.ReltoPageType page) {
+		builtReltoPages |= page.bit();
+		setDirty();
+	}
 
 	public void saveOverworldReturn(String playerUuid, double x, double y, double z, float yaw, float pitch) {
 		overworldReturns.put(playerUuid, new ReturnPoint(x, y, z, yaw, pitch));

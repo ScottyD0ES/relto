@@ -240,10 +240,13 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	private BlockState pickSurfaceBlock(int x, int z, int topY, int subBiome) {
-		if (topY <= SEA_LEVEL && config.worldStyle() == WorldStyle.OVERWORLD && !isFloatingWorld()) {
-			return (config.primaryBiome() == PrimaryBiome.RED_WASTELAND)
-				? Blocks.RED_SAND.defaultBlockState()
-				: Blocks.SAND.defaultBlockState();
+		if (config.worldStyle() == WorldStyle.OVERWORLD && !isFloatingWorld()) {
+			double beachEdge = SEA_LEVEL + 1.5 + detailNoise.noise2(x * 0.04, z * 0.04) * 1.4;
+			if (topY <= beachEdge && config.primaryBiome() != PrimaryBiome.GLACIAL_TUNDRA && config.primaryBiome() != PrimaryBiome.VOLCANIC_ASH) {
+				if (config.primaryBiome() == PrimaryBiome.RED_WASTELAND) return Blocks.RED_SAND.defaultBlockState();
+				if (config.primaryBiome() == PrimaryBiome.STONY_BARRENS || topY <= SEA_LEVEL - 4) return Blocks.GRAVEL.defaultBlockState();
+				return (detailNoise.noise2(x * 0.08, z * 0.08) > 0.45) ? Blocks.GRAVEL.defaultBlockState() : Blocks.SAND.defaultBlockState();
+			}
 		}
 		if (config.primaryBiome() == PrimaryBiome.GOLDEN_DESERT) {
 			return switch (subBiome) {
@@ -813,14 +816,33 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	private void placeClassicTree(WorldGenLevel level, BlockPos base, Block log, Block leaves, Random rand) {
-		int h = 5 + rand.nextInt(3);
-		for (int y = 0; y < h; y++) level.setBlock(base.above(y), log.defaultBlockState(), 2);
+		int h = 5 + rand.nextInt(4);
+		int leanX = (h >= 7 && rand.nextInt(3) == 0) ? (rand.nextBoolean() ? 1 : -1) : 0;
+		int leanZ = (h >= 7 && leanX == 0 && rand.nextInt(3) == 0) ? (rand.nextBoolean() ? 1 : -1) : 0;
+
+		// Exposed root flare on taller trees
+		if (h >= 7) {
+			for (int[] r : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+				if (rand.nextBoolean() && level.getBlockState(base.offset(r[0], -1, r[1])).isSolidRender()) {
+					level.setBlock(base.offset(r[0], 0, r[1]), log.defaultBlockState(), 2);
+				}
+			}
+		}
+
+		int cx = 0, cz = 0;
+		for (int y = 0; y < h; y++) {
+			if (y == h / 2) { cx += leanX; cz += leanZ; }
+			level.setBlock(base.offset(cx, y, cz), log.defaultBlockState(), 2);
+		}
+		// Organic rounded irregular canopy!
+		int rad = (h >= 7) ? 3 : 2;
 		for (int dy = h - 2; dy <= h + 1; dy++) {
-			int r = (dy == h + 1) ? 1 : 2;
+			int r = (dy == h + 1) ? 1 : (dy == h ? Math.max(1, rad - 1) : rad);
 			for (int dx = -r; dx <= r; dx++) {
 				for (int dz = -r; dz <= r; dz++) {
-					if (Math.abs(dx) == r && Math.abs(dz) == r && dy != h - 2) continue;
-					BlockPos lp = base.offset(dx, dy, dz);
+					double d = Math.hypot(dx, dz);
+					if (d > r + 0.35 || (d > r - 0.25 && rand.nextInt(3) == 0)) continue;
+					BlockPos lp = base.offset(cx + dx, dy, cz + dz);
 					if (level.getBlockState(lp).isAir()) level.setBlock(lp, leaves.defaultBlockState(), 2);
 				}
 			}
@@ -828,13 +850,16 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	private void placePineTree(WorldGenLevel level, BlockPos base, Random rand) {
-		int h = 7 + rand.nextInt(4);
+		int h = 7 + rand.nextInt(5);
 		for (int y = 0; y < h; y++) level.setBlock(base.above(y), Blocks.SPRUCE_LOG.defaultBlockState(), 2);
 		for (int dy = 2; dy <= h + 1; dy++) {
-			int r = Math.max(0, 2 - (dy - 2) / 3);
+			int tier = (dy - 2);
+			int r = (dy == h + 1) ? 0 : Math.max(1, 2 - tier / 3 + ((tier % 2 == 0 && dy < h - 1) ? 1 : 0));
+			if (r > 3) r = 3;
 			for (int dx = -r; dx <= r; dx++) {
 				for (int dz = -r; dz <= r; dz++) {
 					if (r > 0 && Math.abs(dx) == r && Math.abs(dz) == r) continue;
+					if (r >= 2 && Math.hypot(dx, dz) > r + 0.2 && rand.nextBoolean()) continue;
 					BlockPos lp = base.offset(dx, dy, dz);
 					if (level.getBlockState(lp).isAir()) level.setBlock(lp, Blocks.SPRUCE_LEAVES.defaultBlockState(), 2);
 				}
@@ -843,9 +868,31 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	private void decorateUndergrowth(WorldGenLevel level, int minX, int minZ, Random rand) {
+		// 1. Living Underwater Ecosystems (swaying seagrass, tall kelp forests, and sunlit coral reefs!)
+		if (config.worldStyle() == WorldStyle.OVERWORLD && !isFloatingWorld() && config.landWaterRatio() < 92) {
+			decorateUnderwaterChunk(level, minX, minZ, rand);
+		}
+
+		// 2. Natural Mossy Boulders & Fallen Mossy Logs (handcrafted terrain micro-detail!)
+		if (!isFloatingWorld() && rand.nextInt(4) == 0) {
+			int bx = minX + 4 + rand.nextInt(8);
+			int bz = minZ + 4 + rand.nextInt(8);
+			if (!isNearSettlementOrDais(bx, bz)) {
+				int by = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, bx, bz);
+				if (by > SEA_LEVEL + 1 && by < 190) {
+					if (config.primaryBiome() == PrimaryBiome.LUSH_FOREST || config.primaryBiome() == PrimaryBiome.AMBER_CANOPY) {
+						placeFallenMossyLog(level, new BlockPos(bx, by, bz), rand);
+					} else if (config.primaryBiome() == PrimaryBiome.OPEN_MEADOW || config.primaryBiome() == PrimaryBiome.HIGHLAND_PEAKS || config.primaryBiome() == PrimaryBiome.STONY_BARRENS) {
+						placeMossyBoulder(level, new BlockPos(bx, by, bz), rand);
+					}
+				}
+			}
+		}
+
+		// 3. Clustered Wildflower Meadows & Native Ground Cover
 		int count = switch (config.primaryBiome()) {
 			case CRIMSON_SAVANNA, AMBER_CANOPY, LUSH_FOREST, VIOLET_CANOPY -> 14;
-			case OPEN_MEADOW -> 12;
+			case OPEN_MEADOW -> 14;
 			case LUMINOUS_GLADE, HIGHLAND_PEAKS -> 6;
 			case STONY_BARRENS -> 0;
 			default -> 2;
@@ -862,22 +909,30 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			BlockState below = level.getBlockState(p.below());
 
 			if (config.primaryBiome() == PrimaryBiome.VIOLET_CANOPY && rand.nextInt(5) == 0) {
-				// Pale glowing crystal stalks on the violet forest floor!
 				int sh = 2 + rand.nextInt(3);
 				for (int y = 0; y < sh; y++) {
 					if (level.getBlockState(p.above(y)).isAir()) {
 						level.setBlock(p.above(y), y == sh - 1 ? Blocks.END_ROD.defaultBlockState() : Blocks.AMETHYST_BLOCK.defaultBlockState(), 2);
 					}
 				}
-			} else if (config.primaryBiome() == PrimaryBiome.OPEN_MEADOW && below.is(Blocks.GRASS_BLOCK)) {
-				BlockState plant = switch (rand.nextInt(8)) {
+			} else if ((config.primaryBiome() == PrimaryBiome.OPEN_MEADOW || config.lostAgePreset() == LostAgePreset.EVERBLOOM_SANCTUARY)
+				&& below.is(Blocks.GRASS_BLOCK)) {
+				BlockState flower = switch (rand.nextInt(7)) {
 					case 0 -> Blocks.DANDELION.defaultBlockState();
 					case 1 -> Blocks.POPPY.defaultBlockState();
-					case 2 -> Blocks.AZURE_BLUET.defaultBlockState();
-					case 3 -> Blocks.OXEYE_DAISY.defaultBlockState();
+					case 2 -> Blocks.CORNFLOWER.defaultBlockState();
+					case 3 -> Blocks.AZURE_BLUET.defaultBlockState();
+					case 4 -> Blocks.OXEYE_DAISY.defaultBlockState();
 					default -> Blocks.SHORT_GRASS.defaultBlockState();
 				};
-				level.setBlock(p, plant, 2);
+				level.setBlock(p, flower, 2);
+				// Natural 2-3 blossom mini-cluster!
+				if (flower != Blocks.SHORT_GRASS.defaultBlockState() && rand.nextInt(2) == 0) {
+					BlockPos near = p.offset(rand.nextInt(3) - 1, 0, rand.nextInt(3) - 1);
+					if (level.getBlockState(near).isAir() && level.getBlockState(near.below()).is(Blocks.GRASS_BLOCK)) {
+						level.setBlock(near, flower, 2);
+					}
+				}
 			} else if (below.is(Blocks.GRASS_BLOCK) || below.is(Blocks.MOSS_BLOCK) || below.is(Blocks.MUD)) {
 				BlockState plant = (config.primaryBiome() == PrimaryBiome.AMBER_CANOPY && rand.nextBoolean())
 					? Blocks.FERN.defaultBlockState()
@@ -885,6 +940,87 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				level.setBlock(p, plant, 2);
 			} else if ((below.is(Blocks.RED_SAND) || below.is(Blocks.SAND)) && rand.nextInt(5) == 0) {
 				level.setBlock(p, Blocks.DEAD_BUSH.defaultBlockState(), 2);
+			}
+		}
+	}
+
+	private void decorateUnderwaterChunk(WorldGenLevel level, int minX, int minZ, Random rand) {
+		// Sunlit coral patch on warm/luminous shallows
+		if ((config.lostAgePreset() == LostAgePreset.SUNKEN_TREASURY || config.primaryBiome() == PrimaryBiome.LUMINOUS_GLADE
+			|| config.primaryBiome() == PrimaryBiome.LUSH_FOREST || config.primaryBiome() == PrimaryBiome.OPEN_MEADOW)
+			&& rand.nextInt(5) == 0) {
+			int cx = minX + 4 + rand.nextInt(8);
+			int cz = minZ + 4 + rand.nextInt(8);
+			int floorY = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, cx, cz);
+			if (floorY >= SEA_LEVEL - 10 && floorY <= SEA_LEVEL - 3) {
+				BlockState coral = switch (rand.nextInt(3)) {
+					case 0 -> Blocks.TUBE_CORAL_BLOCK.defaultBlockState();
+					case 1 -> Blocks.BRAIN_CORAL_BLOCK.defaultBlockState();
+					default -> Blocks.HORN_CORAL_BLOCK.defaultBlockState();
+				};
+				for (int dx = -1; dx <= 1; dx++) {
+					for (int dz = -1; dz <= 1; dz++) {
+						if (rand.nextBoolean()) {
+							BlockPos cp = new BlockPos(cx + dx, floorY, cz + dz);
+							if (level.getBlockState(cp).is(Blocks.WATER)) {
+								level.setBlock(cp, coral, 2);
+								if (rand.nextInt(3) == 0 && level.getBlockState(cp.above()).is(Blocks.WATER)) {
+									level.setBlock(cp.above(), Blocks.SEA_PICKLE.defaultBlockState(), 2);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		// Swaying seagrass & kelp columns
+		for (int i = 0; i < 8; i++) {
+			int wx = minX + 1 + rand.nextInt(14);
+			int wz = minZ + 1 + rand.nextInt(14);
+			int floorY = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, wx, wz);
+			if (floorY < SEA_LEVEL - 18 || floorY > SEA_LEVEL - 2) continue;
+			BlockPos p = new BlockPos(wx, floorY, wz);
+			if (!level.getBlockState(p).is(Blocks.WATER)) continue;
+			if (rand.nextInt(3) == 0 && floorY <= SEA_LEVEL - 4) {
+				int kH = Math.min(SEA_LEVEL - floorY - 1, 2 + rand.nextInt(5));
+				for (int k = 0; k < kH; k++) {
+					BlockPos kp = p.above(k);
+					if (!level.getBlockState(kp).is(Blocks.WATER)) break;
+					level.setBlock(kp, (k == kH - 1) ? Blocks.KELP.defaultBlockState() : Blocks.KELP_PLANT.defaultBlockState(), 2);
+				}
+			} else {
+				level.setBlock(p, Blocks.SEAGRASS.defaultBlockState(), 2);
+			}
+		}
+	}
+
+	private void placeMossyBoulder(WorldGenLevel level, BlockPos base, Random rand) {
+		BlockState s1 = (config.primaryBiome() == PrimaryBiome.STONY_BARRENS) ? Blocks.ANDESITE.defaultBlockState() : Blocks.MOSSY_COBBLESTONE.defaultBlockState();
+		BlockState s2 = Blocks.COBBLESTONE.defaultBlockState();
+		for (int dx = 0; dx <= 1; dx++) {
+			for (int dz = 0; dz <= 1; dz++) {
+				BlockPos p = base.offset(dx, 0, dz);
+				if (level.getBlockState(p.below()).isSolidRender()) {
+					level.setBlock(p, rand.nextBoolean() ? s1 : s2, 2);
+					if (dx == 0 && dz == 0 && rand.nextBoolean()) {
+						level.setBlock(p.above(), s1, 2);
+					}
+				}
+			}
+		}
+	}
+
+	private void placeFallenMossyLog(WorldGenLevel level, BlockPos base, Random rand) {
+		int len = 3 + rand.nextInt(2);
+		boolean alongX = rand.nextBoolean();
+		BlockState log = palette.logBlock().defaultBlockState();
+		for (int i = 0; i < len; i++) {
+			BlockPos p = alongX ? base.offset(i, 0, 0) : base.offset(0, 0, i);
+			if (level.getBlockState(p).isAir() && level.getBlockState(p.below()).isSolidRender()) {
+				level.setBlock(p, log, 2);
+				if (rand.nextInt(3) == 0 && level.getBlockState(p.above()).isAir()) {
+					level.setBlock(p.above(), Blocks.MOSS_CARPET.defaultBlockState(), 2);
+				}
 			}
 		}
 	}

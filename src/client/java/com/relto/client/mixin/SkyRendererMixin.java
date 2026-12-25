@@ -34,6 +34,27 @@ public abstract class SkyRendererMixin {
 
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void relto$overrideSkyState(ClientLevel level, float partialTick, Camera camera, SkyRenderState state, CallbackInfo ci) {
+		// Uru Relto Page sky upgrades on the Relto Sanctuary island!
+		if (ClientAgeTracker.isInRelto()) {
+			if (ClientAgeTracker.isReltoPageEnabled(AgeEnums.ReltoPageType.PAGE_OF_ETERNAL_SUN)) {
+				state.sunAngle = 0.22f; // Warm golden afternoon sun
+				state.moonAngle = 0.22f + (float) Math.PI;
+				state.skyColor = new Vector3f(0.48f, 0.72f, 0.98f);
+				state.sunriseAndSunsetColor = new Vector4f(1.0f, 0.84f, 0.56f, 0.48f);
+				state.starBrightness = 0.0f;
+				return;
+			}
+			if (ClientAgeTracker.isReltoPageEnabled(AgeEnums.ReltoPageType.PAGE_OF_AURORAS)) {
+				double wave = Math.sin(ClientAgeTracker.getAnimTicks() * 0.025);
+				float ar = (float) (0.14 + 0.14 * (wave * 0.5 + 0.5));
+				float ag = (float) (0.62 + 0.22 * (1.0 - (wave * 0.5 + 0.5)));
+				float ab = (float) (0.76 + 0.16 * (wave * 0.5 + 0.5));
+				state.sunriseAndSunsetColor = new Vector4f(ar, ag, ab, 0.78f);
+				state.starBrightness = Math.max(state.starBrightness, 0.85f);
+				return;
+			}
+			return;
+		}
 		if (!ClientAgeTracker.hasActiveAge()) return;
 		AgeConfig cfg = ClientAgeTracker.getActiveConfig();
 		AgePalette.VisualColors col = ClientAgeTracker.getActiveColors();

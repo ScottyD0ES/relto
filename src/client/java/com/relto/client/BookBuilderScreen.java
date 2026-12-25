@@ -197,10 +197,12 @@ public final class BookBuilderScreen extends Screen {
 		addRenderableWidget(new PercentSlider(rx, sy + sStep * 3, rw, 18, "Climate Drift", climateDrift, v -> climateDrift = v));
 		addRenderableWidget(new PercentSlider(rx, sy + sStep * 4, rw, 18, "Resources", resources, v -> resources = v));
 
-		// Bottom Action Row: Surprise Me + Write Descriptive Book!
+		// Bottom Action Row: Quick Preset + Surprise Me + Write Descriptive Book!
 		int btnY = top + bookH - 28;
-		addRenderableWidget(Button.builder(Component.literal("Surprise Me"), b -> randomize())
-			.bounds(lx, btnY, lw, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("§bPreset: " + PRESET_NAMES[presetIdx]), b -> applyNextPreset())
+			.bounds(lx, btnY, (lw / 2) + 8, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Random"), b -> randomize())
+			.bounds(lx + (lw / 2) + 10, btnY, lw - ((lw / 2) + 10), 20).build());
 
 		addRenderableWidget(Button.builder(Component.literal("§6Write Descriptive Book"), b -> {
 			ClientPlayNetworking.send(new ReltoNetworking.CreateAgePayload(ctx.mainHand(), buildCurrentConfig()));
@@ -208,7 +210,76 @@ public final class BookBuilderScreen extends Screen {
 		}).bounds(rx, btnY, rw, 20).build());
 	}
 
+	private static final String[] PRESET_NAMES = {
+		"Custom", "Flat Meadow", "Red Mars", "Ocean Isles", "Sky Isles", "Dark Citadel", "Desert Oasis"
+	};
+	private int presetIdx = 0;
+
+	private void applyNextPreset() {
+		presetIdx = (presetIdx + 1) % PRESET_NAMES.length;
+		seedSalt = new Random().nextLong();
+		switch (presetIdx) {
+			case 1 -> { // Flat Meadow Builder
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.FLAT_EXPANSE; primaryBiome = PrimaryBiome.OPEN_MEADOW;
+				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.ETERNAL_DAY;
+				hostility = HostilityLevel.SANCTUARY; indigenous = IndigenousType.VILLAGERS;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.CLASSIC_VILLAGE;
+				landWater = 78; landscapeDrift = 15; cosmosDrift = 15; climateDrift = 10; resources = 60;
+				w1 = WeatherType.CLEAR; w2 = WeatherType.RAIN; w3 = WeatherType.CLEAR;
+			}
+			case 2 -> { // Red Mars Frontier
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.CANYONS_MESAS; primaryBiome = PrimaryBiome.RED_WASTELAND;
+				subterranean = SubterraneanType.LUSH_OASIS; dayLength = DayLength.LONG;
+				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.UNDERGROUND_CAVERN;
+				landWater = 92; landscapeDrift = 45; cosmosDrift = 60; climateDrift = 55; resources = 50;
+				w1 = WeatherType.DUST_ASH; w2 = WeatherType.CLEAR; w3 = WeatherType.THICK_FOG;
+			}
+			case 3 -> { // Ocean Archipelago
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.LUSH_FOREST;
+				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.NORMAL;
+				hostility = HostilityLevel.NOCTURNAL; indigenous = IndigenousType.VILLAGERS;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.TREE_FORT;
+				landWater = 16; landscapeDrift = 30; cosmosDrift = 25; climateDrift = 25; resources = 55;
+				w1 = WeatherType.RAIN; w2 = WeatherType.CLEAR; w3 = WeatherType.THUNDERSTORM;
+			}
+			case 4 -> { // Floating Sky-Isles
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.FLOATING_ISLES; primaryBiome = PrimaryBiome.LUMINOUS_GLADE;
+				subterranean = SubterraneanType.CRYSTAL_HOLLOWS; dayLength = DayLength.ETERNAL_DUSK;
+				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.CLASSIC_VILLAGE;
+				landWater = 58; landscapeDrift = 50; cosmosDrift = 70; climateDrift = 35; resources = 65;
+				w1 = WeatherType.STARFALL; w2 = WeatherType.CLEAR; w3 = WeatherType.THICK_FOG;
+			}
+			case 5 -> { // Dark Medieval Citadel Frontier
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.MOUNTAIN_SPIRES; primaryBiome = PrimaryBiome.HIGHLAND_PEAKS;
+				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.NORMAL;
+				hostility = HostilityLevel.PERILOUS; indigenous = IndigenousType.VILLAGERS;
+				devTier = DevelopmentTier.INDUSTRIAL_CITY; villageStyle = VillageStyle.MEDIEVAL_STONE;
+				landWater = 70; landscapeDrift = 35; cosmosDrift = 40; climateDrift = 30; resources = 70;
+				w1 = WeatherType.THICK_FOG; w2 = WeatherType.RAIN; w3 = WeatherType.THUNDERSTORM;
+			}
+			case 6 -> { // Golden Desert Oasis
+				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
+				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.GOLDEN_DESERT;
+				subterranean = SubterraneanType.LUSH_OASIS; dayLength = DayLength.ETERNAL_DAY;
+				hostility = HostilityLevel.NOCTURNAL; indigenous = IndigenousType.VILLAGERS;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.AUTO;
+				landWater = 84; landscapeDrift = 20; cosmosDrift = 20; climateDrift = 15; resources = 55;
+				w1 = WeatherType.CLEAR; w2 = WeatherType.DUST_ASH; w3 = WeatherType.CLEAR;
+			}
+			default -> {}
+		}
+		init();
+	}
+
 	private void randomize() {
+		presetIdx = 0;
 		Random r = new Random();
 		seedSalt = r.nextLong();
 		worldStyle = WorldStyle.byOrdinal(r.nextInt(WorldStyle.values().length));

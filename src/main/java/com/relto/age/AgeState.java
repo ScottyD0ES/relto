@@ -25,7 +25,8 @@ public final class AgeState {
 		Codec.BOOL.fieldOf("settlements_built").forGetter(AgeState::areSettlementsBuilt),
 		Codec.INT.fieldOf("weather_slot").forGetter(AgeState::getActiveWeatherSlot),
 		Codec.INT.fieldOf("weather_timer").forGetter(AgeState::getWeatherTimer),
-		Codec.unboundedMap(Codec.STRING, Codec.INT).fieldOf("tribe_standings").forGetter(AgeState::getSerializedStandings)
+		Codec.unboundedMap(Codec.STRING, Codec.INT).fieldOf("tribe_standings").forGetter(AgeState::getSerializedStandings),
+		Codec.BOOL.optionalFieldOf("discovery_found", false).forGetter(AgeState::isDiscoveryFound)
 	).apply(instance, AgeState::new));
 
 	private final int ageId;
@@ -39,10 +40,11 @@ public final class AgeState {
 	private int activeWeatherSlot;
 	private int weatherTimer;
 	private final Map<Integer, Integer> tribeStandings = new HashMap<>();
+	private boolean discoveryFound;
 
 	public AgeState(int ageId, AgeConfig config, long currentGameTime) {
 		this(ageId, config, config.initialStability(), config.dayLength().fixed ? config.dayLength().fixedTime : 1000L,
-			currentGameTime, false, false, false, 0, 6000, Map.of());
+			currentGameTime, false, false, false, 0, 6000, Map.of(), false);
 	}
 
 	public AgeState(
@@ -56,7 +58,8 @@ public final class AgeState {
 		boolean settlementsBuilt,
 		int activeWeatherSlot,
 		int weatherTimer,
-		Map<String, Integer> serializedStandings
+		Map<String, Integer> serializedStandings,
+		boolean discoveryFound
 	) {
 		this.ageId = ageId;
 		this.config = config;
@@ -73,6 +76,7 @@ public final class AgeState {
 				this.tribeStandings.put(Integer.parseInt(e.getKey()), e.getValue());
 			} catch (NumberFormatException ignored) {}
 		}
+		this.discoveryFound = discoveryFound;
 	}
 
 	public int getAgeId() { return ageId; }
@@ -85,9 +89,11 @@ public final class AgeState {
 	public boolean areSettlementsBuilt() { return settlementsBuilt; }
 	public int getActiveWeatherSlot() { return activeWeatherSlot; }
 	public int getWeatherTimer() { return weatherTimer; }
+	public boolean isDiscoveryFound() { return discoveryFound; }
 
 	public void setDaisBuilt(boolean built) { this.daisBuilt = built; }
 	public void setSettlementsBuilt(boolean built) { this.settlementsBuilt = built; }
+	public void setDiscoveryFound(boolean found) { this.discoveryFound = found; }
 	public void setLastVisitedGameTime(long gameTime) { this.lastVisitedGameTime = gameTime; }
 	public void setActiveWeatherSlot(int slot) { this.activeWeatherSlot = Math.floorMod(slot, 3); }
 	public void setWeatherTimer(int timer) { this.weatherTimer = timer; }

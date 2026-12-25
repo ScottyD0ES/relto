@@ -187,6 +187,20 @@ public final class ReltoBlocks {
 		}
 
 		@Override
+		public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource rand) {
+			if (!state.getValue(HAS_BOOK)) return;
+			if (rand.nextInt(4) == 0 && level.getBlockEntity(pos) instanceof BookstandBlockEntity be && be.hasBook()) {
+				ItemStack book = be.getBook();
+				boolean mythic = BookDataHelper.getLostAgePreset(book) != com.relto.age.AgeEnums.LostAgePreset.NONE
+					|| book.is(ReltoItems.RELTO_BOOK);
+				double px = pos.getX() + 0.3 + rand.nextDouble() * 0.4;
+				double py = pos.getY() + 0.95 + rand.nextDouble() * 0.25;
+				double pz = pos.getZ() + 0.3 + rand.nextDouble() * 0.4;
+				level.addParticle(mythic ? ParticleTypes.END_ROD : ParticleTypes.ENCHANT, px, py, pz, 0.0, mythic ? 0.015 : 0.04, 0.0);
+			}
+		}
+
+		@Override
 		public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
 			if (!level.isClientSide() && level.getBlockEntity(pos) instanceof BookstandBlockEntity be && be.hasBook()) {
 				Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5, be.removeBook());

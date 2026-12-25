@@ -316,6 +316,12 @@ public final class TribeManager {
 		if (disc != null && r.nextInt(5) == 0) {
 			return com.relto.registry.BookDataHelper.createExplorerNote(disc);
 		}
+		if (r.nextInt(9) == 0) {
+			return com.relto.registry.BookDataHelper.createReltoPage(ReltoPageType.randomPage(r));
+		}
+		if (r.nextInt(14) == 0) {
+			return new ItemStack(com.relto.registry.ReltoItems.STABILIZER_CRYSTAL, 1);
+		}
 		int rich = cfg.resourceAbundance();
 		if (cfg.worldStyle() == WorldStyle.NETHER || cfg.primaryBiome() == PrimaryBiome.VOLCANIC_ASH) {
 			if (rich >= 75 && r.nextInt(10) == 0) return new ItemStack(Items.NETHERITE_SCRAP, 1);

@@ -105,6 +105,103 @@ public final class AgeStructureGenerator {
 		}
 	}
 
+	/**
+	 * Materializes physical Uru Relto Page upgrades onto the Relto island (Cascading Waterfall & Sister Garden Isle)!
+	 */
+	public static void applyReltoPageStructures(ServerLevel relto, com.relto.age.ReltoSavedData data) {
+		int y0 = ReltoChunkGenerator.ISLAND_SURFACE_Y;
+
+		// 1. Page of Waters: Mossy Cliff Spring & Cascading Waterfall spilling into the clouds at (-36, y0, -24)!
+		if (data.isReltoPageEnabled(ReltoPageType.PAGE_OF_WATERS) && !data.isReltoPageBuilt(ReltoPageType.PAGE_OF_WATERS)) {
+			int wx = -36, wz = -24;
+			for (int dx = -4; dx <= 4; dx++) {
+				for (int dz = -4; dz <= 4; dz++) {
+					int d2 = dx * dx + dz * dz;
+					if (d2 > 18) continue;
+					if (d2 <= 6) {
+						relto.setBlock(new BlockPos(wx + dx, y0, wz + dz), Blocks.WATER.defaultBlockState(), 3);
+						relto.setBlock(new BlockPos(wx + dx, y0 - 1, wz + dz), Blocks.MOSSY_COBBLESTONE.defaultBlockState(), 2);
+					} else {
+						relto.setBlock(new BlockPos(wx + dx, y0, wz + dz), Blocks.MOSS_BLOCK.defaultBlockState(), 2);
+					}
+					for (int dy = 1; dy <= 5; dy++) relto.setBlock(new BlockPos(wx + dx, y0 + dy, wz + dz), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+			// Elevated boulder spring head & glowing crystal basin
+			for (int dy = 1; dy <= 3; dy++) {
+				relto.setBlock(new BlockPos(wx + 2, y0 + dy, wz + 2), Blocks.MOSSY_COBBLESTONE.defaultBlockState(), 2);
+				relto.setBlock(new BlockPos(wx + 1, y0 + dy, wz + 2), Blocks.STONE.defaultBlockState(), 2);
+			}
+			relto.setBlock(new BlockPos(wx + 1, y0 + 3, wz + 1), Blocks.WATER.defaultBlockState(), 3);
+			relto.setBlock(new BlockPos(wx, y0 - 1, wz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+			// Carve shimmering waterfall stream spilling cleanly off the northwest cliff edge!
+			for (int step = 0; step <= 18; step++) {
+				int fx = wx - step, fz = wz - (step / 2);
+				for (int w = -1; w <= 1; w++) {
+					relto.setBlock(new BlockPos(fx, y0, fz + w), Blocks.WATER.defaultBlockState(), 3);
+					relto.setBlock(new BlockPos(fx, y0 + 1, fz + w), Blocks.AIR.defaultBlockState(), 2);
+					relto.setBlock(new BlockPos(fx, y0 + 2, fz + w), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+			data.markReltoPageBuilt(ReltoPageType.PAGE_OF_WATERS);
+		}
+
+		// 2. Page of the Garden Isle: Floating Cherry-Blossom Sister Isle at (+74, y0, 0) + Railed Lantern Sky-Bridge!
+		if (data.isReltoPageEnabled(ReltoPageType.PAGE_OF_GARDEN_ISLE) && !data.isReltoPageBuilt(ReltoPageType.PAGE_OF_GARDEN_ISLE)) {
+			// Railed Lantern Sky-Bridge from East shore (x = 42) to Sister Isle (x = 62)
+			for (int x = 42; x <= 62; x++) {
+				for (int dz = -1; dz <= 1; dz++) {
+					relto.setBlock(new BlockPos(x, y0, dz), Blocks.BIRCH_PLANKS.defaultBlockState(), 2);
+					for (int dy = 1; dy <= 4; dy++) relto.setBlock(new BlockPos(x, y0 + dy, dz), Blocks.AIR.defaultBlockState(), 2);
+				}
+				relto.setBlock(new BlockPos(x, y0 + 1, -2), Blocks.OAK_FENCE.defaultBlockState(), 2);
+				relto.setBlock(new BlockPos(x, y0 + 1, 2), Blocks.OAK_FENCE.defaultBlockState(), 2);
+				relto.setBlock(new BlockPos(x, y0, -2), Blocks.SMOOTH_QUARTZ.defaultBlockState(), 2);
+				relto.setBlock(new BlockPos(x, y0, 2), Blocks.SMOOTH_QUARTZ.defaultBlockState(), 2);
+				if (x % 5 == 2) {
+					relto.setBlock(new BlockPos(x, y0 + 2, -2), Blocks.LANTERN.defaultBlockState(), 2);
+					relto.setBlock(new BlockPos(x, y0 + 2, 2), Blocks.LANTERN.defaultBlockState(), 2);
+				}
+			}
+			// Tapered Floating Cherry-Blossom Garden Isle (radius 13 centered at x = 74, z = 0)
+			int gx = 74, gz = 0;
+			for (int dx = -13; dx <= 13; dx++) {
+				for (int dz = -13; dz <= 13; dz++) {
+					double d = Math.hypot(dx, dz);
+					if (d > 13.2) continue;
+					int depth = (int) Math.max(2, Math.round((1.0 - d / 13.5) * 14.0));
+					for (int dy = 1; dy <= depth; dy++) {
+						relto.setBlock(new BlockPos(gx + dx, y0 - dy, gz + dz),
+							dy <= 2 ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState(), 2);
+					}
+					boolean pond = (d <= 3.6);
+					relto.setBlock(new BlockPos(gx + dx, y0, gz + dz),
+						pond ? Blocks.WATER.defaultBlockState() : Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+					for (int dy = 1; dy <= 8; dy++) relto.setBlock(new BlockPos(gx + dx, y0 + dy, gz + dz), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+			relto.setBlock(new BlockPos(gx, y0 - 1, gz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+			// Four Lush Cherry Blossom & Flowering Azalea Trees + Beehives
+			for (int[] t : new int[][]{{-6, -6}, {6, -6}, {-6, 6}, {6, 6}}) {
+				int tx = gx + t[0], tz = gz + t[1];
+				for (int y = 1; y <= 5; y++) relto.setBlock(new BlockPos(tx, y0 + y, tz), Blocks.CHERRY_LOG.defaultBlockState(), 2);
+				for (int ox = -2; ox <= 2; ox++) {
+					for (int oz = -2; oz <= 2; oz++) {
+						for (int oy = 4; oy <= 6; oy++) {
+							if (Math.abs(ox) == 2 && Math.abs(oz) == 2 && oy != 4) continue;
+							BlockPos lp = new BlockPos(tx + ox, y0 + oy, tz + oz);
+							if (relto.getBlockState(lp).isAir()) {
+								relto.setBlock(lp, ((ox + oz) & 1) == 0 ? Blocks.CHERRY_LEAVES.defaultBlockState() : Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState(), 2);
+							}
+						}
+					}
+				}
+				relto.setBlock(new BlockPos(tx, y0 + 3, tz + 1), Blocks.BEEHIVE.defaultBlockState(), 2);
+			}
+			data.markReltoPageBuilt(ReltoPageType.PAGE_OF_GARDEN_ISLE);
+		}
+	}
+
 	// =========================================================================
 	// 2. ARRIVAL DAIS at (0, Y, 0) — 4 ARCHITECTURAL STYLES
 	// =========================================================================
@@ -638,7 +735,17 @@ public final class AgeStructureGenerator {
 				} else if (nextY < curY) {
 					level.setBlock(new BlockPos(rx, curY, rz), stair.setValue(StairBlock.FACING, moveDir.getOpposite()), 2);
 				} else {
-					level.setBlock(new BlockPos(rx, nextY, rz), road, 2);
+					BlockState pave = road;
+					if (style == VillageStyle.CLASSIC_VILLAGE || style == VillageStyle.PRIMITIVE_SHANTY) {
+						int roll = rand.nextInt(10);
+						if (roll < 4) pave = Blocks.DIRT_PATH.defaultBlockState();
+						else if (roll < 7) pave = Blocks.COBBLESTONE.defaultBlockState();
+						else if (roll == 7) pave = Blocks.MOSSY_COBBLESTONE.defaultBlockState();
+						else if (roll == 8) pave = Blocks.GRAVEL.defaultBlockState();
+					} else if (rand.nextInt(6) == 0) {
+						pave = Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
+					}
+					level.setBlock(new BlockPos(rx, nextY, rz), pave, 2);
 				}
 			}
 
@@ -836,7 +943,7 @@ public final class AgeStructureGenerator {
 		level.setBlock(outside, pal.buildStone().defaultBlockState(), 2);
 		level.setBlock(outside.above(), Blocks.AIR.defaultBlockState(), 2);
 		level.setBlock(outside.above(2), Blocks.AIR.defaultBlockState(), 2);
-		// Place faction banner on the porch post next to the doorway (leaving door lintel solid!)
+		// Place faction banner on one side of porch + warm porch lantern on the opposite side!
 		Direction sideDir = doorFacing.getClockWise();
 		BlockPos bannerPos = outside.relative(sideDir).above();
 		if (level.getBlockState(bannerPos).isAir()) {
@@ -844,9 +951,19 @@ public final class AgeStructureGenerator {
 			level.setBlock(new BlockPos(bannerPos.getX(), y0, bannerPos.getZ()), pal.buildStone().defaultBlockState(), 2);
 			level.setBlock(bannerPos, banner, 2);
 		}
+		BlockPos porchLampPost = outside.relative(sideDir.getOpposite()).above();
+		if (level.getBlockState(porchLampPost).isAir()) {
+			fillFoundationDown(level, porchLampPost.getX(), y0, porchLampPost.getZ(), pal.primaryStoneState(), 10);
+			level.setBlock(new BlockPos(porchLampPost.getX(), y0, porchLampPost.getZ()), pal.buildStone().defaultBlockState(), 2);
+			level.setBlock(porchLampPost, pal.fenceBlock().defaultBlockState(), 2);
+			level.setBlock(porchLampPost.above(), pal.lightBlock().defaultBlockState(), 2);
+		}
 
-		// Cozy Lived-In Interior: Lantern, Bed, Workstation, Bookshelves / Ladder!
+		// Cozy Lived-In Interior: Lantern, Bed, Carpet, Furnace, Workstation, Bookshelves / Ladder!
 		level.setBlock(new BlockPos(cx, y0 + (twoStory ? 3 : wallH - 1), cz), pal.lightBlock().defaultBlockState(), 2);
+		if (level.getBlockState(new BlockPos(cx, y0 + 1, cz)).isAir()) {
+			level.setBlock(new BlockPos(cx, y0 + 1, cz), Blocks.CARPET.red().defaultBlockState(), 2);
+		}
 		if (twoStory) {
 			level.setBlock(new BlockPos(cx, y0 + wallH - 1, cz), pal.lightBlock().defaultBlockState(), 2);
 			// Interior ladder up to 2nd floor!
@@ -863,13 +980,19 @@ public final class AgeStructureGenerator {
 		if (workstation != Blocks.AIR) {
 			level.setBlock(new BlockPos(cx - doorFacing.getStepX(), y0 + 1, cz - doorFacing.getStepZ()), workstation.defaultBlockState(), 2);
 		}
+		if (halfW >= 3 && halfD >= 3) {
+			BlockPos hearth = new BlockPos(cx - halfW + 1, y0 + 1, cz + halfD - 1);
+			if (level.getBlockState(hearth).isAir()) {
+				level.setBlock(hearth, Blocks.FURNACE.defaultBlockState(), 2);
+			}
+		}
 		if (addBookshelves && halfW >= 3) {
 			for (int k = -1; k <= 1; k++) {
 				level.setBlock(new BlockPos(cx - halfW + 1, y0 + 1, cz + k), Blocks.BOOKSHELF.defaultBlockState(), 2);
 				level.setBlock(new BlockPos(cx - halfW + 1, y0 + 2, cz + k), Blocks.BOOKSHELF.defaultBlockState(), 2);
 			}
 		}
-		if (addChimney) {
+		if (addChimney || (twoStory && halfW >= 3)) {
 			for (int cy = wallH; cy <= wallH + 5; cy++) {
 				level.setBlock(new BlockPos(cx, y0 + cy, cz), pal.buildPillar().defaultBlockState(), 2);
 			}
@@ -978,6 +1101,16 @@ public final class AgeStructureGenerator {
 		level.setBlock(new BlockPos(cx - 2, y0 + 1, cz - 1), Blocks.HAY_BLOCK.defaultBlockState(), 2);
 		level.setBlock(new BlockPos(cx - 2, y0 + 1, cz), Blocks.HAY_BLOCK.defaultBlockState(), 2);
 		level.setBlock(new BlockPos(cx + 2, y0, cz + 1), Blocks.WATER.defaultBlockState(), 2);
+
+		// Populate the pen with real living farm animals (Sheep, Cows & Pigs!)
+		var sheep1 = net.minecraft.world.entity.EntityTypes.SHEEP.create(level, net.minecraft.world.entity.EntitySpawnReason.STRUCTURE);
+		if (sheep1 != null) { sheep1.snapTo(cx - 0.5, y0 + 1, cz - 0.5, 0, 0); sheep1.setPersistenceRequired(); level.addFreshEntity(sheep1); }
+		var sheep2 = net.minecraft.world.entity.EntityTypes.SHEEP.create(level, net.minecraft.world.entity.EntitySpawnReason.STRUCTURE);
+		if (sheep2 != null) { sheep2.snapTo(cx + 1.5, y0 + 1, cz - 1.0, 90, 0); sheep2.setPersistenceRequired(); level.addFreshEntity(sheep2); }
+		var cow = net.minecraft.world.entity.EntityTypes.COW.create(level, net.minecraft.world.entity.EntitySpawnReason.STRUCTURE);
+		if (cow != null) { cow.snapTo(cx + 0.5, y0 + 1, cz + 1.5, 180, 0); cow.setPersistenceRequired(); level.addFreshEntity(cow); }
+		var pig = net.minecraft.world.entity.EntityTypes.PIG.create(level, net.minecraft.world.entity.EntitySpawnReason.STRUCTURE);
+		if (pig != null) { pig.snapTo(cx - 1.5, y0 + 1, cz + 1.5, 270, 0); pig.setPersistenceRequired(); level.addFreshEntity(pig); }
 	}
 
 	private static void buildMarketStalls(ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal, BlockState banner, boolean villagers) {
@@ -1347,6 +1480,9 @@ public final class AgeStructureGenerator {
 			AgeConfig.DiscoverySite disc = cfg.resolveMajorDiscovery();
 			if (disc != null && r.nextFloat() < 0.70f) {
 				chest.setItem(5, com.relto.registry.BookDataHelper.createExplorerNote(disc));
+			}
+			if (r.nextFloat() < 0.30f) {
+				chest.setItem(6, com.relto.registry.BookDataHelper.createReltoPage(ReltoPageType.randomPage(r)));
 			}
 		}
 	}
