@@ -233,10 +233,30 @@ public final class AgeStructureGenerator {
 			buildDiamondHollowsDescent(level, baseY);
 		}
 
-		// 2. Ensure all 4 cardinal Dais exit landings blend cleanly with stairs + lights into surrounding ground!
-		StructureNodeGraph.addPerimeterTerrainStairs(level, 0, baseY, 0, daisHalf + 4, pal, cfg);
+		// 2. Pave ALL 4 cardinal stone walkways straight across the Dais Surround Yard (no dead-ending into grass/walls!)
+		BlockState walkStone = pal.buildStone().defaultBlockState();
+		BlockState walkCenter = pal.buildPolished().defaultBlockState();
+		for (Direction dir : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
+			Direction side = dir.getClockWise();
+			for (int step = daisHalf - 1; step <= daisHalf + 5; step++) {
+				int px = dir.getStepX() * step;
+				int pz = dir.getStepZ() * step;
+				for (int w = -1; w <= 1; w++) {
+					int wx = px + side.getStepX() * w;
+					int wz = pz + side.getStepZ() * w;
+					fillFoundationDown(level, wx, baseY, wz, pal.primaryStoneState(), 14);
+					level.setBlock(new BlockPos(wx, baseY, wz), (w == 0 ? walkCenter : walkStone), 2);
+					for (int dy = 1; dy <= 6; dy++) {
+						level.setBlock(new BlockPos(wx, baseY + dy, wz), Blocks.AIR.defaultBlockState(), 2);
+					}
+				}
+			}
+		}
 
-		// 3. Match Dais condition to World Era (weathered & decayed in Post-Civ Ruined worlds, lightly aged in Frontier!)
+		// 3. Add neat staircases aligned with the OTHER 3 cardinal walkways (skipping primaryExit where the main road leads out!)
+		StructureNodeGraph.addPerimeterTerrainStairs(level, 0, baseY, 0, daisHalf + 5, primaryExit, pal, cfg);
+
+		// 4. Match Dais condition to World Era (weathered & decayed in Post-Civ Ruined worlds, lightly aged in Frontier!)
 		if (cfg.isRuinedCivilization() || cfg.civilizationEra() == CivilizationEra.FRONTIER) {
 			applyDaisWeathering(level, baseY, daisHalf + 3, cfg.isRuinedCivilization(), r);
 		}
@@ -257,13 +277,13 @@ public final class AgeStructureGenerator {
 	}
 
 	/**
-	 * Computes the Arrival Dais's registered Perimeter Road Node (always clear, stair-accessible, and at dais ground level).
+	 * Computes the Arrival Dais's registered Perimeter Road Node (cleanly aligned at the end of the primary stone walkway).
 	 */
 	public static StructureNodeGraph.ConnectionNode computeDaisExitNode(ServerLevel level, AgeConfig cfg) {
 		int baseY = computeSafeGroundY(level, 0, 0);
 		int daisHalf = (cfg.resolvedDaisStyle() == DaisStyle.CANTILEVERED) ? 12 : 9;
 		Direction exitDir = resolveDaisExitDirection(cfg);
-		int dist = daisHalf + 4;
+		int dist = daisHalf + 5;
 		return new StructureNodeGraph.ConnectionNode(
 			exitDir.getStepX() * dist, baseY, exitDir.getStepZ() * dist,
 			exitDir, StructureNodeGraph.NodeKind.DAIS_EXIT, -1
@@ -778,7 +798,7 @@ public final class AgeStructureGenerator {
 
 		// 5. Final village-rim stair pass: eliminate any double-height abrupt terrain edges bordering the town!
 		if (style != VillageStyle.UNDERGROUND_CAVERN) {
-			StructureNodeGraph.addPerimeterTerrainStairs(level, cx, cy, cz, Math.min(34, mainLen / 2 + 6), pal, cfg);
+			StructureNodeGraph.addPerimeterTerrainStairs(level, cx, cy, cz, Math.min(34, mainLen / 2 + 6), towardDais, pal, cfg);
 		}
 	}
 

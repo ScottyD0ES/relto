@@ -65,7 +65,7 @@ public final class WorldInfrastructureGenerator {
 					primary.centerX(), AgeStructureGenerator.computeSafeGroundY(level, primary.centerX(), primary.centerZ()), primary.centerZ(),
 					Direction.NORTH, StructureNodeGraph.NodeKind.PLAZA_HUB, primary.tribeId()
 				);
-			StructureNodeGraph.connectSurfaceNodes(level, ageGen, daisNode, primaryHub, pal, cfg, ruined, rand);
+			StructureNodeGraph.connectSurfaceNodes(level, ageGen, daisNode, primaryHub, pal, cfg, layout, ruined, rand);
 		}
 
 		// 2. Inter-Tribe Connectivity: Lit Stair Trade Road for cooperating tribes; Contested Border Watchpost for warring factions!
@@ -80,7 +80,7 @@ public final class WorldInfrastructureGenerator {
 					StructureNodeGraph.ConnectionNode n1 = (layout != null && layout.tribeHubNodes.containsKey(t1.tribeId()))
 						? layout.tribeHubNodes.get(t1.tribeId())
 						: new StructureNodeGraph.ConnectionNode(t1.centerX(), AgeStructureGenerator.computeSafeGroundY(level, t1.centerX(), t1.centerZ()), t1.centerZ(), Direction.WEST, StructureNodeGraph.NodeKind.PLAZA_HUB, t1.tribeId());
-					StructureNodeGraph.connectSurfaceNodes(level, ageGen, n0, n1, pal, cfg, ruined, rand);
+					StructureNodeGraph.connectSurfaceNodes(level, ageGen, n0, n1, pal, cfg, layout, ruined, rand);
 				} else {
 					int midX = (t0.centerX() + t1.centerX()) / 2;
 					int midZ = (t0.centerZ() + t1.centerZ()) / 2;
@@ -93,12 +93,12 @@ public final class WorldInfrastructureGenerator {
 			}
 		}
 
-		// 3. Island-to-Island Arched Wooden Bridges (scan up to 68 blocks across water from Dais & every Settlement!)
+		// 3. Cardinal De-Duplicated Island-to-Island Arched Wooden Bridges (zero diagonal holes or duplicate bridges!)
 		if (!floating && cfg.worldStyle() == WorldStyle.OVERWORLD && cfg.landWaterRatio() < 88) {
-			connectNearbyIslands(level, ageGen, 0, 0, pal, ruined, rand);
+			connectNearbyIslands(level, ageGen, 0, 0, pal, layout, ruined, rand);
 			for (AgeConfig.TribeInfo tribe : tribes) {
 				if (!tribe.underground()) {
-					connectNearbyIslands(level, ageGen, tribe.centerX(), tribe.centerZ(), pal, ruined, rand);
+					connectNearbyIslands(level, ageGen, tribe.centerX(), tribe.centerZ(), pal, layout, ruined, rand);
 				}
 			}
 		}
@@ -114,7 +114,7 @@ public final class WorldInfrastructureGenerator {
 
 			// 4a. Elaborate Island Harbor, Boathouse with real moored Boats, Fish-Drying Racks & Walkable Lighthouse!
 			if (!floating && cfg.worldStyle() == WorldStyle.OVERWORLD) {
-				tryBuildCoastalHarborAndLighthouse(level, ageGen, tribe.centerX(), tribe.centerZ(), hubNode, cfg, pal, ruined, rand);
+				tryBuildCoastalHarborAndLighthouse(level, ageGen, tribe.centerX(), tribe.centerZ(), hubNode, cfg, pal, layout, ruined, rand);
 			}
 
 			// 4b. Resource-Driven Civilization Industry Site (with cleared Surround + Node-Graph Road back to town!)
@@ -217,25 +217,26 @@ public final class WorldInfrastructureGenerator {
 	}
 
 	// =========================================================================
-	// 2. ISLAND-TO-ISLAND ARCHED WOODEN BRIDGES (WITHIN SWIMMING DISTANCE!)
+	// 2. CARDINAL DE-DUPLICATED ISLAND-TO-ISLAND ARCHED WOODEN BRIDGES!
 	// =========================================================================
 
 	private static void connectNearbyIslands(
 		ServerLevel level, AgeChunkGenerator ageGen,
-		int originX, int originZ, AgePalette.BlockPalette pal, boolean ruined, Random r
+		int originX, int originZ, AgePalette.BlockPalette pal,
+		StructureNodeGraph.WorldLayout layout, boolean ruined, Random r
 	) {
 		int bridgesBuilt = 0;
-		// Scan 8 compass bearings for shoreline -> water gap (10..68 blocks) -> neighboring island shore!
-		double[] angles = {0, Math.PI * 0.25, Math.PI * 0.5, Math.PI * 0.75, Math.PI, Math.PI * 1.25, Math.PI * 1.5, Math.PI * 1.75};
-		for (double ang : angles) {
-			if (bridgesBuilt >= 2) break; // Up to 2 iconic bridges per landmass so coastlines stay scenic!
-			double dx = Math.cos(ang), dz = Math.sin(ang);
+		// Strictly scan TRUE CARDINAL directions (N/S/E/W) — never diagonals!
+		Direction[] dirs = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
+		for (Direction dir : dirs) {
+			if (bridgesBuilt >= 2) break;
 
 			int shoreStartDist = -1;
 			int farShoreDist = -1;
-			for (int d = 16; d <= 120; d += 2) {
-				int sx = originX + (int) Math.round(dx * d);
-				int sz = originZ + (int) Math.round(dz * d);
+			int farShoreY = AgeChunkGenerator.SEA_LEVEL;
+			for (int d = 18; d <= 116; d += 2) {
+				int sx = originX + dir.getStepX() * d;
+				int sz = originZ + dir.getStepZ() * d;
 				int sy = ageGen.computeSurfaceY(sx, sz);
 
 				if (shoreStartDist < 0) {
@@ -244,10 +245,11 @@ public final class WorldInfrastructureGenerator {
 					}
 				} else {
 					int gap = d - shoreStartDist;
-					if (gap > 70) break; // Too wide for a realistic wooden bridge
-					if (sy >= AgeChunkGenerator.SEA_LEVEL + 2) {
-						if (gap >= 10) {
+					if (gap > 66) break;
+					if (sy >= AgeChunkGenerator.SEA_LEVEL + 1) {
+						if (gap >= 10 && sy <= AgeChunkGenerator.SEA_LEVEL + 8) {
 							farShoreDist = d;
+							farShoreY = sy;
 						}
 						break;
 					}
@@ -255,60 +257,124 @@ public final class WorldInfrastructureGenerator {
 			}
 
 			if (shoreStartDist > 0 && farShoreDist > shoreStartDist) {
-				int ax = originX + (int) Math.round(dx * shoreStartDist);
-				int az = originZ + (int) Math.round(dz * shoreStartDist);
-				int bx = originX + (int) Math.round(dx * farShoreDist);
-				int bz = originZ + (int) Math.round(dz * farShoreDist);
-				buildArchedIslandBridge(level, ax, az, bx, bz, pal, ruined, r);
+				int ax = originX + dir.getStepX() * shoreStartDist;
+				int az = originZ + dir.getStepZ() * shoreStartDist;
+				int bx = originX + dir.getStepX() * farShoreDist;
+				int bz = originZ + dir.getStepZ() * farShoreDist;
+				int midX = (ax + bx) / 2;
+				int midZ = (az + bz) / 2;
+
+				// De-duplicate against already-built Dais/Village/Island bridges so parallel bridges never stack!
+				if (layout != null && (layout.hasBridgeNear(ax, az, 24) || layout.hasBridgeNear(midX, midZ, 24) || layout.hasBridgeNear(bx, bz, 24))) {
+					continue;
+				}
+				int nearShoreY = Math.max(AgeChunkGenerator.SEA_LEVEL + 1, ageGen.computeSurfaceY(ax, az));
+				buildCardinalArchedBridge(level, ax, az, dir, farShoreDist - shoreStartDist, nearShoreY, farShoreY, pal, layout, ruined, r);
 				bridgesBuilt++;
 			}
 		}
 	}
 
-	private static void buildArchedIslandBridge(
-		ServerLevel level, int x1, int z1, int x2, int z2,
-		AgePalette.BlockPalette pal, boolean ruined, Random r
+	/**
+	 * Builds a razor-clean Cardinal 2-Pass Arched Wooden Bridge with:
+	 * - 100% solid 3-wide plank deck (ZERO diagonal holes!)
+	 * - Facing wooden stairs on EVERY arch elevation step + shore approach stairs at both ends
+	 * - Strict Pass 2 outer logs, seabed pilings, crisp straight fences & warm lanterns (never inside the deck!)
+	 */
+	private static void buildCardinalArchedBridge(
+		ServerLevel level, int startX, int startZ, Direction dir, int spanLen,
+		int startShoreY, int endShoreY, AgePalette.BlockPalette pal,
+		StructureNodeGraph.WorldLayout layout, boolean ruined, Random r
 	) {
-		double dist = Math.hypot(x2 - x1, z2 - z1);
-		int steps = Math.max(8, (int) Math.ceil(dist * 1.35));
-		double perpX = -(z2 - z1) / Math.max(1.0, dist);
-		double perpZ = (x2 - x1) / Math.max(1.0, dist);
-
+		if (spanLen < 6) return;
+		Direction side = dir.getClockWise();
 		BlockState plank = pal.plankBlock().defaultBlockState();
+		BlockState woodStair = pal.woodStairBlock().defaultBlockState();
 		BlockState log = pal.logBlock().defaultBlockState();
 		BlockState fence = pal.fenceBlock().defaultBlockState();
 		BlockState light = pal.lightBlock().defaultBlockState();
+
 		int baseDeck = AgeChunkGenerator.SEA_LEVEL + 2;
+		int[] ys = new int[spanLen + 1];
+		ys[0] = Math.max(baseDeck, Math.min(baseDeck + 2, startShoreY));
+		for (int s = 1; s <= spanLen; s++) {
+			double t = s / (double) spanLen;
+			int desired = (s == spanLen)
+				? Math.max(baseDeck, Math.min(baseDeck + 2, endShoreY))
+				: baseDeck + (int) Math.round(Math.sin(t * Math.PI) * 3.0);
+			// Clamp strictly to +/-1 per step so every arch transition is a crisp walkable wooden stair!
+			if (desired > ys[s - 1]) ys[s] = ys[s - 1] + 1;
+			else if (desired < ys[s - 1]) ys[s] = ys[s - 1] - 1;
+			else ys[s] = ys[s - 1];
+		}
 
-		for (int s = 0; s <= steps; s++) {
-			double t = s / (double) steps;
-			int cx = x1 + (int) Math.round((x2 - x1) * t);
-			int cz = z1 + (int) Math.round((z2 - z1) * t);
-			// Graceful 3-block vertical arch peaking mid-channel so boats glide smoothly underneath!
-			int archY = baseDeck + (int) Math.round(Math.sin(t * Math.PI) * 3.2);
-			boolean brokenPlank = ruined && s > 4 && s < steps - 4 && (s % 13 == 6);
+		// PASS 1: Clear 5-wide headroom + lay 100% solid 3-wide deck + crisp facing stairs on EVERY arch step!
+		for (int s = 0; s <= spanLen; s++) {
+			int cx = startX + dir.getStepX() * s;
+			int cz = startZ + dir.getStepZ() * s;
+			int y = ys[s];
+			int dy = (s == 0) ? 0 : (ys[s] - ys[s - 1]);
+			if (layout != null && s % 4 == 0) layout.registerBridgePoint(cx, cz);
 
-			for (int w = -1; w <= 1; w++) {
-				int px = cx + (int) Math.round(perpX * w);
-				int pz = cz + (int) Math.round(perpZ * w);
-				if (brokenPlank && w == 0) continue;
-				level.setBlock(new BlockPos(px, archY, pz), plank, 2);
-				for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(px, archY + dy, pz), Blocks.AIR.defaultBlockState(), 2);
-			}
-			for (int side : new int[]{-2, 2}) {
-				int rx = cx + (int) Math.round(perpX * side);
-				int rz = cz + (int) Math.round(perpZ * side);
-				if (!ruined || r.nextInt(5) != 0) {
-					level.setBlock(new BlockPos(rx, archY, rz), log, 2);
-					level.setBlock(new BlockPos(rx, archY + 1, rz), fence, 2);
+			for (int w = -2; w <= 2; w++) {
+				int px = cx + side.getStepX() * w;
+				int pz = cz + side.getStepZ() * w;
+				int clearBase = (dy < 0) ? y : (y - Math.max(0, dy));
+				for (int h = 1; h <= 6; h++) {
+					level.setBlock(new BlockPos(px, clearBase + h, pz), Blocks.AIR.defaultBlockState(), 2);
 				}
-				if (s == 0 || s == steps || s % 8 == 0) {
-					AgeStructureGenerator.fillFoundationDown(level, rx, archY, rz, log, 24);
+			}
+
+			boolean brokenPlank = ruined && dy == 0 && s > 4 && s < spanLen - 4 && (s % 15 == 7);
+			for (int w = -1; w <= 1; w++) {
+				int px = cx + side.getStepX() * w;
+				int pz = cz + side.getStepZ() * w;
+				if (brokenPlank && w == 0) {
+					level.setBlock(new BlockPos(px, y, pz), Blocks.AIR.defaultBlockState(), 2);
+					continue;
+				}
+				if (dy > 0) {
+					level.setBlock(new BlockPos(px, y - 1, pz), plank, 2);
+					level.setBlock(new BlockPos(px, y, pz), woodStair.setValue(StairBlock.FACING, dir), 2);
+				} else if (dy < 0) {
+					level.setBlock(new BlockPos(px, y, pz), plank, 2);
+					level.setBlock(new BlockPos(px, y + 1, pz), woodStair.setValue(StairBlock.FACING, dir.getOpposite()), 2);
+				} else {
+					level.setBlock(new BlockPos(px, y, pz), plank, 2);
+				}
+			}
+		}
+
+		// PASS 2: Outer edge logs, seabed pilings, straight fences & warm lanterns strictly at w = +/-2!
+		for (int s = 0; s <= spanLen; s++) {
+			int cx = startX + dir.getStepX() * s;
+			int cz = startZ + dir.getStepZ() * s;
+			int dy = (s == 0) ? 0 : (ys[s] - ys[s - 1]);
+			int railY = (dy < 0) ? ys[s] + 1 : ys[s];
+			for (int sgn : new int[]{-2, 2}) {
+				int rx = cx + side.getStepX() * sgn;
+				int rz = cz + side.getStepZ() * sgn;
+				if (!ruined || r.nextInt(6) != 0) {
+					level.setBlock(new BlockPos(rx, railY, rz), log, 2);
+					level.setBlock(new BlockPos(rx, railY + 1, rz), fence, 2);
+				}
+				if (s == 0 || s == spanLen || s % 7 == 0) {
+					AgeStructureGenerator.fillFoundationDown(level, rx, railY, rz, log, 24);
 					if (!ruined || r.nextBoolean()) {
-						level.setBlock(new BlockPos(rx, archY + 2, rz), light, 2);
+						level.setBlock(new BlockPos(rx, railY + 2, rz), light, 2);
 					}
 				}
 			}
+		}
+
+		// Clean shore approach stairs if either island shore sits 2+ blocks above/below the bridge landing!
+		int endX = startX + dir.getStepX() * spanLen;
+		int endZ = startZ + dir.getStepZ() * spanLen;
+		if (Math.abs(startShoreY - ys[0]) >= 2) {
+			StructureNodeGraph.buildTerrainStairFlight(level, startX - dir.getStepX(), ys[0], startZ - dir.getStepZ(), dir.getOpposite(), startShoreY - ys[0], pal, pal.buildStair().defaultBlockState(), ruined);
+		}
+		if (Math.abs(endShoreY - ys[spanLen]) >= 2) {
+			StructureNodeGraph.buildTerrainStairFlight(level, endX + dir.getStepX(), ys[spanLen], endZ + dir.getStepZ(), dir, endShoreY - ys[spanLen], pal, pal.buildStair().defaultBlockState(), ruined);
 		}
 	}
 
@@ -319,7 +385,7 @@ public final class WorldInfrastructureGenerator {
 	private static void tryBuildCoastalHarborAndLighthouse(
 		ServerLevel level, AgeChunkGenerator ageGen,
 		int townX, int townZ, StructureNodeGraph.ConnectionNode hubNode,
-		AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
+		AgeConfig cfg, AgePalette.BlockPalette pal, StructureNodeGraph.WorldLayout layout, boolean ruined, Random r
 	) {
 		// Search outward from town for a true shoreline opening onto open water!
 		for (int dirIdx = 0; dirIdx < 4; dirIdx++) {
@@ -335,7 +401,7 @@ public final class WorldInfrastructureGenerator {
 						sx - dir.getStepX() * 3, AgeChunkGenerator.SEA_LEVEL + 1, sz - dir.getStepZ() * 3,
 						dir.getOpposite(), StructureNodeGraph.NodeKind.HARBOR_ENTRY, hubNode.groupId()
 					);
-					StructureNodeGraph.connectSurfaceNodes(level, ageGen, harborNode, hubNode, pal, cfg, ruined, r);
+					StructureNodeGraph.connectSurfaceNodes(level, ageGen, harborNode, hubNode, pal, cfg, layout, ruined, r);
 					return;
 				}
 			}
@@ -512,7 +578,7 @@ public final class WorldInfrastructureGenerator {
 			AgeStructureGenerator.applyPostCivWeathering(level, ix, iy, iz, 14, 16, r);
 		}
 		// Connect Industry Perimeter Node straight back to the Village Hub Node via lit stair road!
-		StructureNodeGraph.connectSurfaceNodes(level, ageGen, indNode, hubNode, pal, cfg, ruined, r);
+		StructureNodeGraph.connectSurfaceNodes(level, ageGen, indNode, hubNode, pal, cfg, layout, ruined, r);
 	}
 
 	private static void buildMineheadAndSmelter(

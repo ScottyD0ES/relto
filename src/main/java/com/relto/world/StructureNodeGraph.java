@@ -18,9 +18,11 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * Unified Parcel (Structure + Decorated Surround) & Node-Graph Connector Engine.
@@ -80,6 +82,7 @@ public final class StructureNodeGraph {
 		public final List<HatchSlot> safeHatchSlots = new ArrayList<>();
 		public final Map<Integer, ConnectionNode> tribeHubNodes = new HashMap<>();
 		public final Map<Integer, Integer> tribeLowestY = new HashMap<>();
+		public final List<int[]> bridgePoints = new ArrayList<>();
 		public ConnectionNode daisNode = null;
 
 		public void registerBuilding(PlotFootprint fp) {
@@ -92,6 +95,20 @@ public final class StructureNodeGraph {
 
 		public void registerHatchSlot(HatchSlot slot) {
 			safeHatchSlots.add(slot);
+		}
+
+		public void registerBridgePoint(int x, int z) {
+			bridgePoints.add(new int[]{x, z});
+		}
+
+		public boolean hasBridgeNear(int x, int z, int radius) {
+			int r2 = radius * radius;
+			for (int[] p : bridgePoints) {
+				int dx = p[0] - x;
+				int dz = p[1] - z;
+				if (dx * dx + dz * dz <= r2) return true;
+			}
+			return false;
 		}
 
 		public void noteTribeElevation(int tribeId, int y) {
@@ -428,16 +445,24 @@ public final class StructureNodeGraph {
 
 	/**
 	 * Sweeps the perimeter of a settlement or Dais and adds clean stepped staircases wherever surrounding terrain
-	 * jumps 2..7 blocks above or below the rim—so no village ever sits trapped behind abrupt cliff edges!
+	 * jumps 2..7 blocks above or below the rim—skipping skipDir (the connected road exit side) so stairs never collide!
 	 */
 	public static void addPerimeterTerrainStairs(
 		ServerLevel level, int cx, int baseY, int cz, int radius,
+		AgePalette.BlockPalette pal, AgeConfig cfg
+	) {
+		addPerimeterTerrainStairs(level, cx, baseY, cz, radius, null, pal, cfg);
+	}
+
+	public static void addPerimeterTerrainStairs(
+		ServerLevel level, int cx, int baseY, int cz, int radius, Direction skipDir,
 		AgePalette.BlockPalette pal, AgeConfig cfg
 	) {
 		boolean ruined = cfg.isRuinedCivilization();
 		BlockState stair = pal.buildStair().defaultBlockState();
 		Direction[] dirs = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
 		for (Direction dir : dirs) {
+			if (dir == skipDir) continue; // Let the outgoing Node-Graph road handle stairs cleanly on this side!
 			int edgeX = cx + dir.getStepX() * radius;
 			int edgeZ = cz + dir.getStepZ() * radius;
 			int nearY = AgeStructureGenerator.computeSafeGroundY(level, edgeX, edgeZ);
@@ -468,7 +493,6 @@ public final class StructureNodeGraph {
 
 		int minAcross = -1;
 		int maxAcross = doubleDoor ? 2 : 1;
-		// Protect 2 blocks inside (alongInward 0..2) AND 2 blocks outside (alongInward -2..0)
 		return alongInward >= -2 && alongInward <= 2 && acrossRight >= minAcross && acrossRight <= maxAcross;
 	}
 
@@ -482,13 +506,12 @@ public final class StructureNodeGraph {
 	) {
 		Direction inward = doorFacing.getOpposite();
 		Direction rightOfInward = inward.getClockWise();
-		int minAcross = doubleDoor ? -1 : -1;
+		int minAcross = -1;
 		int maxAcross = doubleDoor ? 2 : 1;
 
 		for (int along = -2; along <= 2; along++) {
-			if (along == 0) continue; // Keep the placed door blocks themselves intact!
+			if (along == 0) continue;
 			for (int across = minAcross; across <= maxAcross; across++) {
-				// Keep narrow corner side walls intact on the flanks of a single door
 				if (!doubleDoor && Math.abs(across) == 1 && Math.abs(along) == 2) continue;
 				int wx = doorX + inward.getStepX() * along + rightOfInward.getStepX() * across;
 				int wz = doorZ + inward.getStepZ() * along + rightOfInward.getStepZ() * across;
@@ -496,7 +519,6 @@ public final class StructureNodeGraph {
 				if (level.getBlockState(floorPos).isAir() || level.getBlockState(floorPos).liquid()) {
 					level.setBlock(floorPos, along > 0 ? insideFloor : outsideFloor, 2);
 				}
-				// Clear obstacles inside the direct doorway throat (across 0..1 for double door, 0 for single door, plus 1-block inner buffer!)
 				boolean directThroat = doubleDoor ? (across >= 0 && across <= 1) : (across == 0);
 				if (directThroat || (along == 1 && across >= 0 && across <= (doubleDoor ? 1 : 0))) {
 					level.setBlock(new BlockPos(wx, y0 + 1, wz), Blocks.AIR.defaultBlockState(), 2);
@@ -510,27 +532,113 @@ public final class StructureNodeGraph {
 	}
 
 	// =========================================================================
-	// 3. NODE-GRAPH SURFACE CONNECTOR (ROADS, STAIRS, BRIDGES & LANTERNS!)
+	// 3. CARDINAL 2-PASS NODE-GRAPH SURFACE CONNECTOR (ZERO HOLES, CRISP STAIRS!)
 	// =========================================================================
 
-	/**
-	 * Connects two Surface ConnectionNodes with a continuous, walkable 3-wide road/bridge:
-	 * - Smoothly steps +/-1 block at a time with real facing Stairs on EVERY height change (zero abrupt ledges!)
-	 * - Clears 5 blocks of air headroom above every single step
-	 * - Automatically builds an arched wooden bridge over water with stair entry/exit ramps
-	 * - Spaces themed lantern posts cleanly along the route!
-	 */
+	private record RoadStep(int x, int y, int z, Direction dir, int dy, boolean overWater, boolean cornerLanding) {}
+
+	private static long packXZ(int x, int z) {
+		return (((long) x) << 32) ^ (z & 0xFFFFFFFFL);
+	}
+
 	public static void connectSurfaceNodes(
 		ServerLevel level, AgeChunkGenerator ageGen,
 		ConnectionNode a, ConnectionNode b,
 		AgePalette.BlockPalette pal, AgeConfig cfg, boolean ruined, Random r
 	) {
-		double dist = Math.hypot(b.x() - a.x(), b.z() - a.z());
-		if (dist < 2.0) return;
+		connectSurfaceNodes(level, ageGen, a, b, pal, cfg, null, ruined, r);
+	}
 
-		int steps = Math.max(4, (int) Math.ceil(dist * 1.45));
-		double perpX = -(b.z() - a.z()) / dist;
-		double perpZ = (b.x() - a.x()) / dist;
+	/**
+	 * Connects two Surface ConnectionNodes using crisp CARDINAL (N/S/E/W) 2-Pass geometry:
+	 * - Leads straight out from Node A along a.facing() clear past any Surround retaining wall before turning
+	 * - Uses clean axis-aligned legs with flat 5x5 lantern landings at 90-degree corners (zero diagonal holes or jagged stairs!)
+	 * - Pass 1 clears a 5-wide x 6-tall headroom corridor and lays 100% solid 3-wide road/plank decks + real facing stairs
+	 * - Pass 2 places bridge logs, pilings, straight fences & roadside lanterns STRICTLY outside the walked deck set!
+	 */
+	public static void connectSurfaceNodes(
+		ServerLevel level, AgeChunkGenerator ageGen,
+		ConnectionNode a, ConnectionNode b,
+		AgePalette.BlockPalette pal, AgeConfig cfg, WorldLayout layout, boolean ruined, Random r
+	) {
+		int distMan = Math.abs(b.x() - a.x()) + Math.abs(b.z() - a.z());
+		if (distMan < 2) return;
+
+		// Build clean cardinal polyline waypoints: A -> straight lead-out -> corner -> B
+		List<int[]> rawCells = new ArrayList<>();
+		List<Direction> rawDirs = new ArrayList<>();
+		List<Boolean> rawCorners = new ArrayList<>();
+
+		int curX = a.x();
+		int curZ = a.z();
+		Direction outDir = a.facing() != null ? a.facing() : AgeStructureGenerator.directionFromDelta(b.x() - a.x(), b.z() - a.z());
+		rawCells.add(new int[]{curX, curZ});
+		rawDirs.add(outDir);
+		rawCorners.add(false);
+
+		// 1. Straight lead-out (up to 6 blocks along a.facing() if moving away from/parallel to Surround)
+		int leadDist = (a.kind() == NodeKind.DAIS_EXIT || a.kind() == NodeKind.PLAZA_HUB) ? 6 : 3;
+		int axisDelta = (outDir.getAxis() == Direction.Axis.X)
+			? (b.x() - curX) * outDir.getStepX()
+			: (b.z() - curZ) * outDir.getStepZ();
+		int actualLead = (axisDelta > 0) ? Math.min(leadDist, axisDelta) : Math.min(4, distMan / 3);
+		for (int i = 0; i < actualLead; i++) {
+			curX += outDir.getStepX();
+			curZ += outDir.getStepZ();
+			rawCells.add(new int[]{curX, curZ});
+			rawDirs.add(outDir);
+			rawCorners.add(false);
+		}
+
+		// 2. Finish first axis leg, then mark 90-degree corner landing, then finish second axis leg!
+		boolean xFirst = (outDir.getAxis() == Direction.Axis.X);
+		if (xFirst) {
+			appendCardinalSegment(rawCells, rawDirs, rawCorners, curX, curZ, b.x(), curZ);
+			curX = b.x();
+			if (curZ != b.z() && !rawCorners.isEmpty()) rawCorners.set(rawCorners.size() - 1, true);
+			appendCardinalSegment(rawCells, rawDirs, rawCorners, curX, curZ, curX, b.z());
+		} else {
+			appendCardinalSegment(rawCells, rawDirs, rawCorners, curX, curZ, curX, b.z());
+			curZ = b.z();
+			if (curX != b.x() && !rawCorners.isEmpty()) rawCorners.set(rawCorners.size() - 1, true);
+			appendCardinalSegment(rawCells, rawDirs, rawCorners, curX, curZ, b.x(), curZ);
+		}
+
+		int total = rawCells.size();
+		if (total < 2) return;
+
+		// 3. Compute smooth, stair-friendly elevations (strictly +/-1 per step, smooth ramp onto/off bridges!)
+		int bridgeDeckY = AgeChunkGenerator.SEA_LEVEL + 3;
+		List<RoadStep> steps = new ArrayList<>(total);
+		int curY = a.y();
+		for (int i = 0; i < total; i++) {
+			int cx = rawCells.get(i)[0];
+			int cz = rawCells.get(i)[1];
+			Direction dir = rawDirs.get(i);
+			boolean corner = rawCorners.get(i);
+			int rawY = ageGen.computeSurfaceY(cx, cz);
+			boolean overWater = (rawY <= AgeChunkGenerator.SEA_LEVEL);
+
+			int targetY;
+			if (i <= 2) {
+				targetY = a.y();
+			} else if (total - 1 - i <= 4) {
+				targetY = b.y();
+			} else {
+				targetY = overWater ? bridgeDeckY : rawY;
+			}
+
+			int nextY = curY;
+			if (targetY > curY) nextY = curY + 1;
+			else if (targetY < curY) nextY = curY - 1;
+			int dy = nextY - curY;
+			curY = nextY;
+
+			steps.add(new RoadStep(cx, curY, cz, dir, dy, overWater, corner));
+			if (overWater && layout != null && (i % 4 == 0)) {
+				layout.registerBridgePoint(cx, cz);
+			}
+		}
 
 		BlockState roadStone = pal.buildStone().defaultBlockState();
 		BlockState roadAlt = pal.buildPolished().defaultBlockState();
@@ -542,107 +650,152 @@ public final class StructureNodeGraph {
 		BlockState wall = pal.buildWall().defaultBlockState();
 		BlockState light = pal.lightBlock().defaultBlockState();
 
-		int bridgeDeckY = AgeChunkGenerator.SEA_LEVEL + 3;
-		int curY = a.y();
-		int lastX = a.x();
-		int lastZ = a.z();
+		// 4. PASS 1: Clear 5-wide headroom + lay 100% SOLID 3-wide road/bridge deck + crisp facing stairs!
+		Set<Long> deckSet = new HashSet<>();
+		for (int i = 0; i < steps.size(); i++) {
+			RoadStep st = steps.get(i);
+			Direction side = st.dir().getClockWise();
 
-		for (int s = 0; s <= steps; s++) {
-			double frac = s / (double) steps;
-			int cx = a.x() + (int) Math.round((b.x() - a.x()) * frac);
-			int cz = a.z() + (int) Math.round((b.z() - a.z()) * frac);
-			if (s > 0 && cx == lastX && cz == lastZ) continue;
-
-			Direction moveDir = AgeStructureGenerator.directionFromDelta(cx - lastX, cz - lastZ);
-			int rawY = ageGen.computeSurfaceY(cx, cz);
-			boolean overWater = (rawY <= AgeChunkGenerator.SEA_LEVEL);
-
-			// Blend smoothly into exact destination elevation near node B
-			int targetY;
-			if (s <= 2) {
-				targetY = a.y();
-			} else if (steps - s <= 4) {
-				targetY = b.y();
-			} else {
-				targetY = overWater ? bridgeDeckY : rawY;
-			}
-
-			// Clamp vertical transition to +/-1 block per step so stairs are ALWAYS smooth and walkable!
-			int nextY = curY;
-			if (targetY > curY) nextY = curY + 1;
-			else if (targetY < curY) nextY = curY - 1;
-
-			boolean ruinedGap = ruined && overWater && (s % 13 == 6);
-
-			for (int w = -1; w <= 1; w++) {
-				int px = cx + (int) Math.round(perpX * w);
-				int pz = cz + (int) Math.round(perpZ * w);
-				if (ruinedGap && w == 0) continue;
-
-				// Clear 5 full blocks of headroom above BOTH curY and nextY so terrain/coral never blocks the path!
-				int clearBase = Math.min(curY, nextY);
-				for (int dy = 1; dy <= 6; dy++) {
-					level.setBlock(new BlockPos(px, clearBase + dy, pz), Blocks.AIR.defaultBlockState(), 2);
-				}
-
-				if (overWater) {
-					if (nextY > curY) {
-						level.setBlock(new BlockPos(px, nextY - 1, pz), plank, 2);
-						level.setBlock(new BlockPos(px, nextY, pz), woodStair.setValue(StairBlock.FACING, moveDir), 2);
-					} else if (nextY < curY) {
-						level.setBlock(new BlockPos(px, curY - 1, pz), plank, 2);
-						level.setBlock(new BlockPos(px, curY, pz), woodStair.setValue(StairBlock.FACING, moveDir.getOpposite()), 2);
-					} else {
-						level.setBlock(new BlockPos(px, nextY, pz), plank, 2);
-					}
-				} else {
-					AgeStructureGenerator.fillFoundationDown(level, px, nextY, pz, pal.primaryStoneState(), 12);
-					if (nextY > curY) {
-						level.setBlock(new BlockPos(px, nextY, pz), stair.setValue(StairBlock.FACING, moveDir), 2);
-					} else if (nextY < curY) {
-						level.setBlock(new BlockPos(px, nextY, pz), roadStone, 2);
-						level.setBlock(new BlockPos(px, curY, pz), stair.setValue(StairBlock.FACING, moveDir.getOpposite()), 2);
-					} else {
-						BlockState pave = (ruined && r.nextInt(3) == 0)
-							? Blocks.MOSSY_COBBLESTONE.defaultBlockState()
-							: (w == 0 ? roadAlt : roadStone);
-						level.setBlock(new BlockPos(px, nextY, pz), pave, 2);
-					}
+			// Clear a full 5-wide x 6-tall headroom corridor so retaining walls NEVER pinch or jut into the path!
+			for (int w = -2; w <= 2; w++) {
+				int px = st.x() + side.getStepX() * w;
+				int pz = st.z() + side.getStepZ() * w;
+				int clearBase = (st.dy() < 0) ? st.y() : (st.y() - Math.max(0, st.dy()));
+				for (int h = 1; h <= 6; h++) {
+					level.setBlock(new BlockPos(px, clearBase + h, pz), Blocks.AIR.defaultBlockState(), 2);
 				}
 			}
 
-			// Railings & seabed pilings over water; lantern mileposts & retaining curbs on land!
-			if (overWater) {
-				for (int side : new int[]{-2, 2}) {
-					int rx = cx + (int) Math.round(perpX * side);
-					int rz = cz + (int) Math.round(perpZ * side);
-					if (!ruined || r.nextInt(5) != 0) {
-						level.setBlock(new BlockPos(rx, nextY, rz), log, 2);
-						level.setBlock(new BlockPos(rx, nextY + 1, rz), fence, 2);
-					}
-					if (s % 7 == 0) {
-						AgeStructureGenerator.fillFoundationDown(level, rx, nextY, rz, log, 22);
-						if (!ruined || r.nextBoolean()) {
-							level.setBlock(new BlockPos(rx, nextY + 2, rz), light, 2);
+			// Corner 90-degree turn: build a clean flat 5x5 stone/plank plaza landing!
+			if (st.cornerLanding()) {
+				for (int ox = -2; ox <= 2; ox++) {
+					for (int oz = -2; oz <= 2; oz++) {
+						int px = st.x() + ox;
+						int pz = st.z() + oz;
+						deckSet.add(packXZ(px, pz));
+						if (!st.overWater()) {
+							AgeStructureGenerator.fillFoundationDown(level, px, st.y(), pz, pal.primaryStoneState(), 14);
+						}
+						boolean rim = Math.abs(ox) == 2 || Math.abs(oz) == 2;
+						BlockState mat = st.overWater() ? (rim ? log : plank) : (rim ? roadStone : roadAlt);
+						level.setBlock(new BlockPos(px, st.y(), pz), mat, 2);
+						for (int h = 1; h <= 6; h++) {
+							level.setBlock(new BlockPos(px, st.y() + h, pz), Blocks.AIR.defaultBlockState(), 2);
 						}
 					}
 				}
-			} else if (s > 2 && s < steps - 2 && s % 9 == 4) {
-				int side = ((s / 9) % 2 == 0) ? 2 : -2;
-				int lx = cx + (int) Math.round(perpX * side);
-				int lz = cz + (int) Math.round(perpZ * side);
-				AgeStructureGenerator.fillFoundationDown(level, lx, nextY, lz, pal.primaryStoneState(), 10);
-				level.setBlock(new BlockPos(lx, nextY, lz), roadAlt, 2);
-				level.setBlock(new BlockPos(lx, nextY + 1, lz), wall, 2);
-				level.setBlock(new BlockPos(lx, nextY + 2, lz), fence, 2);
-				if (!ruined || r.nextInt(3) != 0) {
-					level.setBlock(new BlockPos(lx, nextY + 3, lz), light, 2);
-				}
+				continue;
 			}
 
-			curY = nextY;
-			lastX = cx;
-			lastZ = cz;
+			boolean ruinedGap = ruined && st.overWater() && st.dy() == 0 && (i % 15 == 7);
+			for (int w = -1; w <= 1; w++) {
+				int px = st.x() + side.getStepX() * w;
+				int pz = st.z() + side.getStepZ() * w;
+				deckSet.add(packXZ(px, pz));
+				if (ruinedGap && w == 0) {
+					level.setBlock(new BlockPos(px, st.y(), pz), Blocks.AIR.defaultBlockState(), 2);
+					continue;
+				}
+
+				if (st.overWater()) {
+					if (st.dy() > 0) {
+						level.setBlock(new BlockPos(px, st.y() - 1, pz), plank, 2);
+						level.setBlock(new BlockPos(px, st.y(), pz), woodStair.setValue(StairBlock.FACING, st.dir()), 2);
+					} else if (st.dy() < 0) {
+						level.setBlock(new BlockPos(px, st.y(), pz), plank, 2);
+						level.setBlock(new BlockPos(px, st.y() + 1, pz), woodStair.setValue(StairBlock.FACING, st.dir().getOpposite()), 2);
+					} else {
+						level.setBlock(new BlockPos(px, st.y(), pz), plank, 2);
+					}
+				} else {
+					AgeStructureGenerator.fillFoundationDown(level, px, st.y(), pz, pal.primaryStoneState(), 14);
+					if (st.dy() > 0) {
+						level.setBlock(new BlockPos(px, st.y() - 1, pz), pal.primaryStoneState(), 2);
+						level.setBlock(new BlockPos(px, st.y(), pz), stair.setValue(StairBlock.FACING, st.dir()), 2);
+					} else if (st.dy() < 0) {
+						level.setBlock(new BlockPos(px, st.y(), pz), roadStone, 2);
+						level.setBlock(new BlockPos(px, st.y() + 1, pz), stair.setValue(StairBlock.FACING, st.dir().getOpposite()), 2);
+					} else {
+						BlockState pave = (ruined && r.nextInt(4) == 0)
+							? Blocks.MOSSY_COBBLESTONE.defaultBlockState()
+							: (w == 0 ? roadAlt : roadStone);
+						level.setBlock(new BlockPos(px, st.y(), pz), pave, 2);
+					}
+				}
+			}
+		}
+
+		// 5. PASS 2: Bridge edge logs, pilings, crisp straight fences & roadside lanterns STRICTLY OUTSIDE deckSet!
+		for (int i = 0; i < steps.size(); i++) {
+			RoadStep st = steps.get(i);
+			Direction side = st.dir().getClockWise();
+
+			if (st.cornerLanding()) {
+				// Place 4 subtle corner lantern bollards on outer corners of the 5x5 landing!
+				for (int[] c : new int[][]{{-2, -2}, {2, -2}, {-2, 2}, {2, 2}}) {
+					int lx = st.x() + c[0];
+					int lz = st.z() + c[1];
+					if (st.overWater()) {
+						AgeStructureGenerator.fillFoundationDown(level, lx, st.y(), lz, log, 22);
+						level.setBlock(new BlockPos(lx, st.y() + 1, lz), fence, 2);
+						if (!ruined || r.nextBoolean()) level.setBlock(new BlockPos(lx, st.y() + 2, lz), light, 2);
+					} else if (c[0] == 2 && c[1] == 2 && !ruined) {
+						level.setBlock(new BlockPos(lx, st.y() + 1, lz), wall, 2);
+						level.setBlock(new BlockPos(lx, st.y() + 2, lz), light, 2);
+					}
+				}
+				continue;
+			}
+
+			if (st.overWater()) {
+				for (int sgn : new int[]{-2, 2}) {
+					int rx = st.x() + side.getStepX() * sgn;
+					int rz = st.z() + side.getStepZ() * sgn;
+					if (deckSet.contains(packXZ(rx, rz))) continue; // NEVER place a railing inside a walked deck!
+					int railY = (st.dy() < 0) ? st.y() + 1 : st.y();
+					if (!ruined || r.nextInt(6) != 0) {
+						level.setBlock(new BlockPos(rx, railY, rz), log, 2);
+						level.setBlock(new BlockPos(rx, railY + 1, rz), fence, 2);
+					}
+					if (i % 6 == 0) {
+						AgeStructureGenerator.fillFoundationDown(level, rx, railY, rz, log, 22);
+						if (!ruined || r.nextBoolean()) {
+							level.setBlock(new BlockPos(rx, railY + 2, rz), light, 2);
+						}
+					}
+				}
+			} else if (i > 2 && i < steps.size() - 2 && i % 9 == 4) {
+				int sgn = ((i / 9) % 2 == 0) ? 2 : -2;
+				int lx = st.x() + side.getStepX() * sgn;
+				int lz = st.z() + side.getStepZ() * sgn;
+				if (!deckSet.contains(packXZ(lx, lz))) {
+					AgeStructureGenerator.fillFoundationDown(level, lx, st.y(), lz, pal.primaryStoneState(), 10);
+					level.setBlock(new BlockPos(lx, st.y(), lz), roadAlt, 2);
+					level.setBlock(new BlockPos(lx, st.y() + 1, lz), wall, 2);
+					level.setBlock(new BlockPos(lx, st.y() + 2, lz), fence, 2);
+					if (!ruined || r.nextInt(3) != 0) {
+						level.setBlock(new BlockPos(lx, st.y() + 3, lz), light, 2);
+					}
+				}
+			}
+		}
+	}
+
+	private static void appendCardinalSegment(
+		List<int[]> cells, List<Direction> dirs, List<Boolean> corners,
+		int x1, int z1, int x2, int z2
+	) {
+		int stepX = Integer.compare(x2, x1);
+		int stepZ = Integer.compare(z2, z1);
+		if (stepX == 0 && stepZ == 0) return;
+		Direction dir = AgeStructureGenerator.directionFromDelta(stepX, stepZ);
+		int x = x1, z = z1;
+		while (x != x2 || z != z2) {
+			x += stepX;
+			z += stepZ;
+			cells.add(new int[]{x, z});
+			dirs.add(dir);
+			corners.add(false);
 		}
 	}
 
