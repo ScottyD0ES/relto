@@ -318,23 +318,27 @@ public final class TribeManager {
 		}
 	}
 
+	private static final java.util.Map<Integer, Integer> STRIP_MINE_HEAT = new java.util.HashMap<>();
+
 	/**
-	 * When the player strip-mines precious veins near a living settlement on an unstable/greedy Age,
-	 * the inhabitants feel the tremors and grow distrustful & restless!
+	 * When the player heavily strip-mines precious veins near a living settlement on an unstable/greedy Age,
+	 * the inhabitants feel the tremors and grow distrustful & restless (requires sustained extraction, not 1-2 blocks!).
 	 */
 	public static void onStripMineUnrest(ServerLevel level, AgeState state, ServerPlayer player, BlockPos pos) {
 		AgeConfig cfg = state.getConfig();
 		if (!cfg.hasLivingInhabitants()) return;
-		if (state.getStability() > 65.0f && cfg.resourceFocus().unrestBonus < 0.25f) return;
+		if (state.getStability() > 70.0f && cfg.resourceFocus().unrestBonus < 0.25f) return;
+
+		int heat = STRIP_MINE_HEAT.merge(state.getAgeId(), 1, Integer::sum);
+		// Require at least 12 rare ore blocks mined (then warn every 10 blocks) so casual mining stays peaceful!
+		if (heat < 12 || (heat % 10 != 2)) return;
 
 		for (AgeConfig.TribeInfo tribe : cfg.resolveTribes()) {
 			if (Math.hypot(pos.getX() - tribe.centerX(), pos.getZ() - tribe.centerZ()) <= 72.0) {
-				state.addTribeStanding(tribe.tribeId(), -4);
+				state.addTribeStanding(tribe.tribeId(), -3);
 				ReltoSavedData.get(level.getServer()).setDirty();
-				if (level.getGameTime() % 6L == 0L) {
-					player.sendOverlayMessage(Component.literal("§c" + tribe.name() + " grow restless as you strip their veins... (Use Stabilizer Crystals)"));
-					level.playSound(null, pos, SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, 0.55f, 0.85f);
-				}
+				player.sendOverlayMessage(Component.literal("§c" + tribe.name() + " grow restless as you strip their veins... (Use Stabilizer Crystals)"));
+				level.playSound(null, pos, SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, 0.55f, 0.85f);
 				break;
 			}
 		}

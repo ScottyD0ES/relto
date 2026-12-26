@@ -348,19 +348,19 @@ public record AgeConfig(
 	}
 
 	public float initialStability() {
-		if (lostAgePreset == LostAgePreset.DIAMOND_HOLLOWS) return 70.0f; // Rich pocket vault — pure Riven tension!
+		if (lostAgePreset == LostAgePreset.DIAMOND_HOLLOWS) return 82.0f; // Rich pocket vault — tense Riven mining without instant alarm!
 		if (lostAgePreset == LostAgePreset.EVERBLOOM_SANCTUARY) return 100.0f;
-		if (lostAgePreset == LostAgePreset.ASTRAL_FORGE) return 76.0f;
-		if (lostAgePreset == LostAgePreset.GILDED_REACH || lostAgePreset == LostAgePreset.SUNKEN_TREASURY) return 82.0f;
+		if (lostAgePreset == LostAgePreset.ASTRAL_FORGE) return 86.0f;
+		if (lostAgePreset == LostAgePreset.GILDED_REACH || lostAgePreset == LostAgePreset.SUNKEN_TREASURY) return 90.0f;
 
 		float driftAvg = (landscapeDrift + cosmosDrift + climateDrift) / 3.0f;
-		float stab = 100.0f - (driftAvg * 0.22f + resourceAbundance * 0.28f + resourceFocus.stabilityPenalty);
-		if (worldStyle == WorldStyle.NETHER) stab -= 5.0f;
-		if (worldStyle == WorldStyle.END) stab -= 6.0f;
-		if (developmentTier == DevelopmentTier.INDUSTRIAL_CITY && hasLivingInhabitants()) stab -= 6.0f;
-		// Post-Civilization Ages that forced rare ores already bear the scars of past over-extraction!
-		if (isRuinedCivilization() && resourceFocus.stabilityPenalty >= 20.0f) stab -= 10.0f;
-		return Math.max(24.0f, Math.min(100.0f, stab));
+		float stab = 100.0f - (driftAvg * 0.08f + resourceAbundance * 0.09f + resourceFocus.stabilityPenalty * 0.45f);
+		if (worldStyle == WorldStyle.NETHER) stab -= 2.0f;
+		if (worldStyle == WorldStyle.END) stab -= 3.0f;
+		if (developmentTier == DevelopmentTier.INDUSTRIAL_CITY && hasLivingInhabitants()) stab -= 3.0f;
+		if (isRuinedCivilization() && resourceFocus.stabilityPenalty >= 20.0f) stab -= 6.0f;
+		float floor = (resourceFocus.stabilityPenalty >= 20.0f) ? 78.0f : 84.0f;
+		return Math.max(floor, Math.min(100.0f, stab));
 	}
 
 	public boolean isLostAge() {

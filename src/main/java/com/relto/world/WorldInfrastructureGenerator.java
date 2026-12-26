@@ -39,7 +39,9 @@ import java.util.Random;
 public final class WorldInfrastructureGenerator {
 	private WorldInfrastructureGenerator() {}
 
-	public static void buildWorldInfrastructure(ServerLevel level, AgeState state, AgePalette.BlockPalette pal) {
+	public static void buildWorldInfrastructure(
+		ServerLevel level, AgeState state, AgePalette.BlockPalette pal, StructureNodeGraph.WorldLayout layout
+	) {
 		AgeConfig cfg = state.getConfig();
 		if (!cfg.hasCivilizationStructures()) return;
 		if (!(level.getChunkSource().getGenerator() instanceof AgeChunkGenerator ageGen)) return;
@@ -51,24 +53,40 @@ public final class WorldInfrastructureGenerator {
 		boolean ruined = cfg.isRuinedCivilization();
 		boolean floating = ageGen.isFloatingWorld();
 
-		// 1. Connect Arrival Dais (0, 0) -> Primary Surface Settlement via Lantern Road & Auto-Bridges!
+		// 1. Connect Arrival Dais Exit Node -> Primary Surface Settlement Hub Node via Lit Stair Road & Auto-Bridges!
 		AgeConfig.TribeInfo primary = tribes.get(0);
 		if (!primary.underground() && !floating) {
-			buildTerrainRoadWithBridges(level, ageGen, 0, 0, primary.centerX(), primary.centerZ(), 14, 14, pal, ruined, rand);
+			StructureNodeGraph.ConnectionNode daisNode = (layout != null && layout.daisNode != null)
+				? layout.daisNode
+				: AgeStructureGenerator.computeDaisExitNode(level, cfg);
+			StructureNodeGraph.ConnectionNode primaryHub = (layout != null && layout.tribeHubNodes.containsKey(primary.tribeId()))
+				? layout.tribeHubNodes.get(primary.tribeId())
+				: new StructureNodeGraph.ConnectionNode(
+					primary.centerX(), AgeStructureGenerator.computeSafeGroundY(level, primary.centerX(), primary.centerZ()), primary.centerZ(),
+					Direction.NORTH, StructureNodeGraph.NodeKind.PLAZA_HUB, primary.tribeId()
+				);
+			StructureNodeGraph.connectSurfaceNodes(level, ageGen, daisNode, primaryHub, pal, cfg, ruined, rand);
 		}
 
-		// 2. Inter-Tribe Connectivity: Trade Road for cooperating tribes; Contested Border Watchpost for warring factions!
+		// 2. Inter-Tribe Connectivity: Lit Stair Trade Road for cooperating tribes; Contested Border Watchpost for warring factions!
 		if (tribes.size() >= 2 && !floating) {
 			AgeConfig.TribeInfo t0 = tribes.get(0);
 			AgeConfig.TribeInfo t1 = tribes.get(1);
 			if (!t0.underground() && !t1.underground()) {
 				if (cfg.resolvedTribeRelation() == TribeRelation.COOPERATIVE) {
-					buildTerrainRoadWithBridges(level, ageGen, t0.centerX(), t0.centerZ(), t1.centerX(), t1.centerZ(), 22, 22, pal, ruined, rand);
+					StructureNodeGraph.ConnectionNode n0 = (layout != null && layout.tribeHubNodes.containsKey(t0.tribeId()))
+						? layout.tribeHubNodes.get(t0.tribeId())
+						: new StructureNodeGraph.ConnectionNode(t0.centerX(), AgeStructureGenerator.computeSafeGroundY(level, t0.centerX(), t0.centerZ()), t0.centerZ(), Direction.EAST, StructureNodeGraph.NodeKind.PLAZA_HUB, t0.tribeId());
+					StructureNodeGraph.ConnectionNode n1 = (layout != null && layout.tribeHubNodes.containsKey(t1.tribeId()))
+						? layout.tribeHubNodes.get(t1.tribeId())
+						: new StructureNodeGraph.ConnectionNode(t1.centerX(), AgeStructureGenerator.computeSafeGroundY(level, t1.centerX(), t1.centerZ()), t1.centerZ(), Direction.WEST, StructureNodeGraph.NodeKind.PLAZA_HUB, t1.tribeId());
+					StructureNodeGraph.connectSurfaceNodes(level, ageGen, n0, n1, pal, cfg, ruined, rand);
 				} else {
 					int midX = (t0.centerX() + t1.centerX()) / 2;
 					int midZ = (t0.centerZ() + t1.centerZ()) / 2;
 					int midY = ageGen.computeSurfaceY(midX, midZ);
 					if (midY > AgeChunkGenerator.SEA_LEVEL + 1) {
+						StructureNodeGraph.prepareSurroundPlot(level, midX, midY, midZ, 4, 3, 2, 6, Direction.SOUTH, false, cfg, pal, layout, -3, "border_watchpost", rand);
 						buildBorderWatchpost(level, midX, midY, midZ, pal, t0, t1, ruined, rand);
 					}
 				}
@@ -85,25 +103,28 @@ public final class WorldInfrastructureGenerator {
 			}
 		}
 
-		// 4. Per-Settlement Cultural Layers: Harbor & Boats, Resource Industry Site, and Secret Undercroft Tunnels!
+		// 4. Per-Settlement Cultural Layers: Harbor & Boats, Resource Industry Site, and Post-Town Multi-Node 3x3 Undercroft!
 		for (AgeConfig.TribeInfo tribe : tribes) {
 			if (tribe.underground()) continue;
 
 			int sy = AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ());
+			StructureNodeGraph.ConnectionNode hubNode = (layout != null && layout.tribeHubNodes.containsKey(tribe.tribeId()))
+				? layout.tribeHubNodes.get(tribe.tribeId())
+				: new StructureNodeGraph.ConnectionNode(tribe.centerX(), sy, tribe.centerZ(), Direction.SOUTH, StructureNodeGraph.NodeKind.PLAZA_HUB, tribe.tribeId());
 
 			// 4a. Elaborate Island Harbor, Boathouse with real moored Boats, Fish-Drying Racks & Walkable Lighthouse!
 			if (!floating && cfg.worldStyle() == WorldStyle.OVERWORLD) {
-				tryBuildCoastalHarborAndLighthouse(level, ageGen, tribe.centerX(), tribe.centerZ(), cfg, pal, ruined, rand);
+				tryBuildCoastalHarborAndLighthouse(level, ageGen, tribe.centerX(), tribe.centerZ(), hubNode, cfg, pal, ruined, rand);
 			}
 
-			// 4b. Resource-Driven Civilization Industry Site (when Resources >= 50% OR ResourceFocus explicitly chosen!)
+			// 4b. Resource-Driven Civilization Industry Site (with cleared Surround + Node-Graph Road back to town!)
 			if (!floating && (cfg.resourceAbundance() >= 50 || cfg.resourceFocus() != ResourceFocus.AUTO)) {
-				buildCivilizationIndustrySite(level, ageGen, tribe, cfg, pal, ruined, rand);
+				buildCivilizationIndustrySite(level, ageGen, tribe, hubNode, cfg, pal, layout, ruined, rand);
 			}
 
-			// 4c. Secret Subterranean Undercroft Tunnel Network beneath every surface village!
+			// 4c. Post-Town Multi-Node 3x3 Themed Undercroft Tunnel Network (strictly clear of topside buildings!)
 			if (!floating && !tribe.treetop() && sy >= AgeChunkGenerator.SEA_LEVEL + 2) {
-				buildSecretUndercroftNetwork(level, tribe.centerX(), sy, tribe.centerZ(), cfg, pal, ruined, rand);
+				StructureNodeGraph.buildMultiNodeUndercroft(level, tribe.tribeId(), tribe.centerX(), sy, tribe.centerZ(), cfg, pal, layout, ruined, rand);
 			}
 		}
 	}
@@ -297,18 +318,24 @@ public final class WorldInfrastructureGenerator {
 
 	private static void tryBuildCoastalHarborAndLighthouse(
 		ServerLevel level, AgeChunkGenerator ageGen,
-		int townX, int townZ, AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
+		int townX, int townZ, StructureNodeGraph.ConnectionNode hubNode,
+		AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
 	) {
 		// Search outward from town for a true shoreline opening onto open water!
 		for (int dirIdx = 0; dirIdx < 4; dirIdx++) {
 			Direction dir = Direction.from2DDataValue(dirIdx);
-			for (int dist = 22; dist <= 56; dist += 3) {
+			for (int dist = 24; dist <= 58; dist += 3) {
 				int sx = townX + dir.getStepX() * dist;
 				int sz = townZ + dir.getStepZ() * dist;
 				int yShore = ageGen.computeSurfaceY(sx, sz);
 				int ySea = ageGen.computeSurfaceY(sx + dir.getStepX() * 8, sz + dir.getStepZ() * 8);
 				if (yShore >= AgeChunkGenerator.SEA_LEVEL && yShore <= AgeChunkGenerator.SEA_LEVEL + 5 && ySea <= AgeChunkGenerator.SEA_LEVEL - 2) {
 					buildHarborComplex(level, sx, sz, dir, cfg, pal, ruined, r);
+					StructureNodeGraph.ConnectionNode harborNode = new StructureNodeGraph.ConnectionNode(
+						sx - dir.getStepX() * 3, AgeChunkGenerator.SEA_LEVEL + 1, sz - dir.getStepZ() * 3,
+						dir.getOpposite(), StructureNodeGraph.NodeKind.HARBOR_ENTRY, hubNode.groupId()
+					);
+					StructureNodeGraph.connectSurfaceNodes(level, ageGen, harborNode, hubNode, pal, cfg, ruined, r);
 					return;
 				}
 			}
@@ -458,17 +485,20 @@ public final class WorldInfrastructureGenerator {
 
 	private static void buildCivilizationIndustrySite(
 		ServerLevel level, AgeChunkGenerator ageGen, AgeConfig.TribeInfo tribe,
-		AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
+		StructureNodeGraph.ConnectionNode hubNode, AgeConfig cfg, AgePalette.BlockPalette pal,
+		StructureNodeGraph.WorldLayout layout, boolean ruined, Random r
 	) {
 		double ang = (tribe.tribeId() * 2.1 + 0.9) + r.nextDouble() * 0.5;
-		int ix = tribe.centerX() + (int) Math.round(Math.cos(ang) * 44.0);
-		int iz = tribe.centerZ() + (int) Math.round(Math.sin(ang) * 44.0);
-		if (Math.hypot(ix, iz) < 28.0) return;
+		int ix = tribe.centerX() + (int) Math.round(Math.cos(ang) * 48.0);
+		int iz = tribe.centerZ() + (int) Math.round(Math.sin(ang) * 48.0);
+		if (Math.hypot(ix, iz) < 30.0) return;
 		int iy = ageGen.computeSurfaceY(ix, iz);
 		if (iy <= AgeChunkGenerator.SEA_LEVEL + 1) return;
 
-		// Connect industry site straight back into town with a road!
-		buildTerrainRoadWithBridges(level, ageGen, tribe.centerX(), tribe.centerZ(), ix, iz, 14, 7, pal, ruined, r);
+		Direction towardTown = AgeStructureGenerator.directionFromDelta(tribe.centerX() - ix, tribe.centerZ() - iz);
+		StructureNodeGraph.ConnectionNode indNode = StructureNodeGraph.prepareSurroundPlot(
+			level, ix, iy, iz, 8, 8, 3, 16, towardTown, true, cfg, pal, layout, tribe.tribeId(), "industry_" + tribe.tribeId(), r
+		);
 
 		IndustryType industry = cfg.resolvedIndustry();
 		switch (industry) {
@@ -476,11 +506,13 @@ public final class WorldInfrastructureGenerator {
 			case LUMBER_MILL -> buildLumberMillCamp(level, ix, iy, iz, pal, ruined, r);
 			case CRYSTAL_QUARRY -> buildCrystalQuarryDerrick(level, ix, iy, iz, cfg, pal, ruined, r);
 			case WINDMILL_GRANARY -> buildWalkableWindmill(level, ix, iy, iz, pal, ruined, r);
-			case HARBOR_FISHERY -> buildLumberMillCamp(level, ix, iy, iz, pal, ruined, r); // Inland boatwright timber yard complementing coastal harbor!
+			case HARBOR_FISHERY -> buildLumberMillCamp(level, ix, iy, iz, pal, ruined, r);
 		}
 		if (ruined) {
 			AgeStructureGenerator.applyPostCivWeathering(level, ix, iy, iz, 14, 16, r);
 		}
+		// Connect Industry Perimeter Node straight back to the Village Hub Node via lit stair road!
+		StructureNodeGraph.connectSurfaceNodes(level, ageGen, indNode, hubNode, pal, cfg, ruined, r);
 	}
 
 	private static void buildMineheadAndSmelter(

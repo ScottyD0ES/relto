@@ -65,7 +65,7 @@ public final class CollapseEngine {
 		if (drain <= 0.0f) return;
 		if (age.getConfig().lostAgePreset() == LostAgePreset.EVERBLOOM_SANCTUARY) return;
 		if (age.getConfig().lostAgePreset() == LostAgePreset.DIAMOND_HOLLOWS) {
-			drain *= 1.65f; // Rich diamond hollows are extra fragile — pure Riven risk/reward!
+			drain *= 1.45f; // Rich diamond hollows are still noticeably more fragile — fair Riven risk/reward!
 		}
 
 		CollapseStage before = age.getCollapseStage();
@@ -73,7 +73,7 @@ public final class CollapseEngine {
 		CollapseStage after = age.getCollapseStage();
 		ReltoSavedData.get(level.getServer()).setDirty();
 
-		if (drain >= 0.9f && age.getConfig().hasLivingInhabitants()) {
+		if (drain >= 0.16f && age.getConfig().hasLivingInhabitants()) {
 			TribeManager.onStripMineUnrest(level, age, player, pos);
 		}
 
@@ -86,13 +86,19 @@ public final class CollapseEngine {
 	}
 
 	private static float getExtractionDrain(Block b) {
-		if (b == Blocks.ANCIENT_DEBRIS) return 3.2f;
-		if (b == Blocks.DIAMOND_ORE || b == Blocks.DEEPSLATE_DIAMOND_ORE || b == Blocks.EMERALD_ORE) return 1.8f;
-		if (b == Blocks.GOLD_ORE || b == Blocks.DEEPSLATE_GOLD_ORE || b == Blocks.NETHER_GOLD_ORE || b == Blocks.AMETHYST_BLOCK) return 0.9f;
-		if (b == Blocks.IRON_ORE || b == Blocks.DEEPSLATE_IRON_ORE || b == Blocks.LAPIS_ORE || b == Blocks.REDSTONE_ORE || b == Blocks.COPPER_ORE || b == Blocks.COAL_ORE || b == Blocks.NETHER_QUARTZ_ORE) return 0.45f;
-		if (b == Blocks.OAK_LOG || b == Blocks.SPRUCE_LOG || b == Blocks.DARK_OAK_LOG || b == Blocks.BIRCH_LOG || b == Blocks.WARPED_STEM || b == Blocks.CRIMSON_STEM) return 0.22f;
-		if (b == Blocks.STONE || b == Blocks.DEEPSLATE || b == Blocks.RED_SANDSTONE || b == Blocks.BASALT || b == Blocks.BLACKSTONE || b == Blocks.TERRACOTTA || b == Blocks.TUFF) return 0.06f;
-		return 0.02f;
+		// Real heavy resource extraction drains stability gradually; casual dirt/grass/coral/flowers/decor drain ZERO!
+		if (b == Blocks.ANCIENT_DEBRIS) return 0.65f;
+		if (b == Blocks.DIAMOND_ORE || b == Blocks.DEEPSLATE_DIAMOND_ORE || b == Blocks.EMERALD_ORE || b == Blocks.DEEPSLATE_EMERALD_ORE) return 0.35f;
+		if (b == Blocks.GOLD_ORE || b == Blocks.DEEPSLATE_GOLD_ORE || b == Blocks.NETHER_GOLD_ORE || b == Blocks.AMETHYST_BLOCK) return 0.16f;
+		if (b == Blocks.IRON_ORE || b == Blocks.DEEPSLATE_IRON_ORE || b == Blocks.LAPIS_ORE || b == Blocks.DEEPSLATE_LAPIS_ORE
+			|| b == Blocks.REDSTONE_ORE || b == Blocks.DEEPSLATE_REDSTONE_ORE || b == Blocks.COPPER_ORE || b == Blocks.DEEPSLATE_COPPER_ORE
+			|| b == Blocks.COAL_ORE || b == Blocks.DEEPSLATE_COAL_ORE || b == Blocks.NETHER_QUARTZ_ORE) return 0.08f;
+		if (b == Blocks.OAK_LOG || b == Blocks.SPRUCE_LOG || b == Blocks.DARK_OAK_LOG || b == Blocks.BIRCH_LOG
+			|| b == Blocks.ACACIA_LOG || b == Blocks.JUNGLE_LOG || b == Blocks.CHERRY_LOG || b == Blocks.MANGROVE_LOG
+			|| b == Blocks.WARPED_STEM || b == Blocks.CRIMSON_STEM) return 0.035f;
+		if (b == Blocks.STONE || b == Blocks.DEEPSLATE || b == Blocks.RED_SANDSTONE || b == Blocks.BASALT
+			|| b == Blocks.BLACKSTONE || b == Blocks.TERRACOTTA || b == Blocks.TUFF) return 0.008f;
+		return 0.0f;
 	}
 
 	/**
