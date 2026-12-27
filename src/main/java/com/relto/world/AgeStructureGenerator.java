@@ -211,40 +211,45 @@ public final class AgeStructureGenerator {
 	public static int buildArrivalDais(ServerLevel level, AgeState state) {
 		AgeConfig cfg = state.getConfig();
 		AgePalette.BlockPalette pal = AgePalette.resolveBlocks(cfg);
-		int baseY = computeSafeGroundY(level, 0, 0);
+		boolean oreCavern = cfg.lostAgePreset().isOreCavern();
+		boolean floating = (cfg.terrainRelief() == TerrainRelief.FLOATING_ISLES || cfg.worldStyle() == WorldStyle.END);
+		boolean mars = (cfg.primaryBiome() == PrimaryBiome.RED_WASTELAND);
+		int baseY = oreCavern ? 48 : computeSafeGroundY(level, 0, 0);
 		DaisStyle style = cfg.resolvedDaisStyle();
 		Random r = new Random(cfg.seed() ^ 0xD415A771L);
 
-		// 1. Prepare generous cleared Surround Yard around the Arrival Dais so high terrain/coral never blocks exits!
+		// 1. Prepare cleared Surround Yard around the Arrival Dais (compact on Floating Islands; skip ceiling-breaking clear inside Ore Cavern!)
 		int daisHalf = (style == DaisStyle.CANTILEVERED) ? 12 : 9;
+		int surroundRad = floating ? 2 : 4;
 		Direction primaryExit = resolveDaisExitDirection(cfg);
-		StructureNodeGraph.prepareSurroundPlot(
-			level, 0, baseY, 0, daisHalf, daisHalf, 4, 14, primaryExit, true,
-			cfg, pal, null, -1, "arrival_dais", r
-		);
+		if (!oreCavern) {
+			StructureNodeGraph.prepareSurroundPlot(
+				level, 0, baseY, 0, daisHalf, daisHalf, surroundRad, 14, primaryExit, true,
+				cfg, pal, null, -1, "arrival_dais", r
+			);
+		}
 
 		switch (style) {
-			case CANTILEVERED -> buildCantileveredDais(level, baseY, pal, cfg.daisHasPools());
-			case ZIGGURAT -> buildZigguratDais(level, baseY, pal);
-			case COLONNADE -> buildColonnadeDais(level, baseY, pal);
-			case CAVERN_SHRINE -> buildCavernShrineDais(level, baseY, pal, cfg);
-		}
-		if (cfg.lostAgePreset() == LostAgePreset.DIAMOND_HOLLOWS) {
-			buildDiamondHollowsDescent(level, baseY);
+			case CANTILEVERED -> buildCantileveredDais(level, baseY, pal, cfg.daisHasPools(), floating);
+			case ZIGGURAT -> buildZigguratDais(level, baseY, pal, floating);
+			case COLONNADE -> buildColonnadeDais(level, baseY, pal, floating);
+			case CAVERN_SHRINE -> buildCavernShrineDais(level, baseY, pal, cfg, floating);
 		}
 
 		// 2. Pave ALL 4 cardinal stone walkways straight across the Dais Surround Yard (no dead-ending into grass/walls!)
 		BlockState walkStone = pal.buildStone().defaultBlockState();
 		BlockState walkCenter = pal.buildPolished().defaultBlockState();
+		int walkEnd = daisHalf + surroundRad + 1;
 		for (Direction dir : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
 			Direction side = dir.getClockWise();
-			for (int step = daisHalf - 1; step <= daisHalf + 5; step++) {
+			for (int step = daisHalf - 1; step <= walkEnd; step++) {
 				int px = dir.getStepX() * step;
 				int pz = dir.getStepZ() * step;
 				for (int w = -1; w <= 1; w++) {
 					int wx = px + side.getStepX() * w;
 					int wz = pz + side.getStepZ() * w;
-					fillFoundationDown(level, wx, baseY, wz, pal.primaryStoneState(), 14);
+					if (!floating) fillFoundationDown(level, wx, baseY, wz, pal.primaryStoneState(), 14);
+					else level.setBlock(new BlockPos(wx, baseY - 1, wz), pal.primaryStoneState(), 2);
 					level.setBlock(new BlockPos(wx, baseY, wz), (w == 0 ? walkCenter : walkStone), 2);
 					for (int dy = 1; dy <= 6; dy++) {
 						level.setBlock(new BlockPos(wx, baseY + dy, wz), Blocks.AIR.defaultBlockState(), 2);
@@ -253,12 +258,14 @@ public final class AgeStructureGenerator {
 			}
 		}
 
-		// 3. Add neat staircases aligned with the OTHER 3 cardinal walkways (skipping primaryExit where the main road leads out!)
-		StructureNodeGraph.addPerimeterTerrainStairs(level, 0, baseY, 0, daisHalf + 5, primaryExit, pal, cfg);
+		// 3. Add neat staircases aligned with the OTHER 3 cardinal walkways (skip on Floating Islands & Ore Cavern!)
+		if (!floating && !oreCavern) {
+			StructureNodeGraph.addPerimeterTerrainStairs(level, 0, baseY, 0, walkEnd, primaryExit, pal, cfg);
+		}
 
-		// 4. Match Dais condition to World Era (weathered & decayed in Post-Civ Ruined worlds, lightly aged in Frontier!)
-		if (cfg.isRuinedCivilization() || cfg.civilizationEra() == CivilizationEra.FRONTIER) {
-			applyDaisWeathering(level, baseY, daisHalf + 3, cfg.isRuinedCivilization(), r);
+		// 4. Match Dais condition to World Era — Mars surface Dais is ALWAYS a heavily degraded ruin!
+		if (mars || cfg.isRuinedCivilization() || cfg.civilizationEra() == CivilizationEra.FRONTIER) {
+			applyDaisWeathering(level, baseY, daisHalf + surroundRad, mars || cfg.isRuinedCivilization(), r);
 		}
 
 		return baseY + 3;
@@ -280,10 +287,13 @@ public final class AgeStructureGenerator {
 	 * Computes the Arrival Dais's registered Perimeter Road Node (cleanly aligned at the end of the primary stone walkway).
 	 */
 	public static StructureNodeGraph.ConnectionNode computeDaisExitNode(ServerLevel level, AgeConfig cfg) {
-		int baseY = computeSafeGroundY(level, 0, 0);
+		boolean oreCavern = cfg.lostAgePreset().isOreCavern();
+		boolean floating = (cfg.terrainRelief() == TerrainRelief.FLOATING_ISLES || cfg.worldStyle() == WorldStyle.END);
+		int baseY = oreCavern ? 48 : computeSafeGroundY(level, 0, 0);
 		int daisHalf = (cfg.resolvedDaisStyle() == DaisStyle.CANTILEVERED) ? 12 : 9;
+		int surroundRad = floating ? 2 : 4;
 		Direction exitDir = resolveDaisExitDirection(cfg);
-		int dist = daisHalf + 5;
+		int dist = daisHalf + surroundRad + 1;
 		return new StructureNodeGraph.ConnectionNode(
 			exitDir.getStepX() * dist, baseY, exitDir.getStepZ() * dist,
 			exitDir, StructureNodeGraph.NodeKind.DAIS_EXIT, -1
@@ -345,7 +355,7 @@ public final class AgeStructureGenerator {
 		}
 	}
 
-	private static void buildCantileveredDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, boolean withPools) {
+	private static void buildCantileveredDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, boolean withPools, boolean floating) {
 		BlockState main = pal.buildStone().defaultBlockState();
 		BlockState polished = pal.buildPolished().defaultBlockState();
 		BlockState pillar = pal.buildPillar().defaultBlockState();
@@ -359,7 +369,8 @@ public final class AgeStructureGenerator {
 				for (int dy = 1; dy <= 13; dy++) {
 					level.setBlock(new BlockPos(dx, y0 + dy, dz), Blocks.AIR.defaultBlockState(), 2);
 				}
-				fillFoundationDown(level, dx, y0, dz, pal.primaryStoneState(), 14);
+				if (!floating) fillFoundationDown(level, dx, y0, dz, pal.primaryStoneState(), 14);
+				else level.setBlock(new BlockPos(dx, y0 - 1, dz), pal.primaryStoneState(), 2);
 				level.setBlock(new BlockPos(dx, y0, dz), main, 2);
 			}
 		}
@@ -426,7 +437,7 @@ public final class AgeStructureGenerator {
 		level.setBlock(new BlockPos(0, y0 + 3, 0), polished, 2);
 	}
 
-	private static void buildZigguratDais(ServerLevel level, int y0, AgePalette.BlockPalette pal) {
+	private static void buildZigguratDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, boolean floating) {
 		BlockState main = pal.buildStone().defaultBlockState();
 		BlockState polished = pal.buildPolished().defaultBlockState();
 		BlockState pillar = pal.buildPillar().defaultBlockState();
@@ -436,7 +447,8 @@ public final class AgeStructureGenerator {
 		for (int dx = -9; dx <= 9; dx++) {
 			for (int dz = -9; dz <= 9; dz++) {
 				for (int dy = 1; dy <= 14; dy++) level.setBlock(new BlockPos(dx, y0 + dy, dz), Blocks.AIR.defaultBlockState(), 2);
-				fillFoundationDown(level, dx, y0, dz, pal.primaryStoneState(), 14);
+				if (!floating) fillFoundationDown(level, dx, y0, dz, pal.primaryStoneState(), 14);
+				else level.setBlock(new BlockPos(dx, y0 - 1, dz), pal.primaryStoneState(), 2);
 				level.setBlock(new BlockPos(dx, y0, dz), main, 2);
 			}
 		}
@@ -464,7 +476,7 @@ public final class AgeStructureGenerator {
 		}
 	}
 
-	private static void buildColonnadeDais(ServerLevel level, int y0, AgePalette.BlockPalette pal) {
+	private static void buildColonnadeDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, boolean floating) {
 		BlockState main = pal.buildStone().defaultBlockState();
 		BlockState polished = pal.buildPolished().defaultBlockState();
 		BlockState pillar = pal.buildPillar().defaultBlockState();
@@ -475,7 +487,8 @@ public final class AgeStructureGenerator {
 			for (int dz = -8; dz <= 8; dz++) {
 				if (dx * dx + dz * dz > 68) continue;
 				for (int dy = 1; dy <= 10; dy++) level.setBlock(new BlockPos(dx, y0 + dy, dz), Blocks.AIR.defaultBlockState(), 2);
-				fillFoundationDown(level, dx, y0, dz, pal.primaryStoneState(), 14);
+				if (!floating) fillFoundationDown(level, dx, y0, dz, pal.primaryStoneState(), 14);
+				else level.setBlock(new BlockPos(dx, y0 - 1, dz), pal.primaryStoneState(), 2);
 				level.setBlock(new BlockPos(dx, y0, dz), main, 2);
 				if (dx * dx + dz * dz <= 42) level.setBlock(new BlockPos(dx, y0 + 1, dz), main, 2);
 				if (dx * dx + dz * dz <= 28) level.setBlock(new BlockPos(dx, y0 + 2, dz), polished, 2);
@@ -499,8 +512,8 @@ public final class AgeStructureGenerator {
 		}
 	}
 
-	private static void buildCavernShrineDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, AgeConfig cfg) {
-		buildZigguratDais(level, y0, pal);
+	private static void buildCavernShrineDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, AgeConfig cfg, boolean floating) {
+		buildZigguratDais(level, y0, pal, floating);
 		List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
 		if (tribes.isEmpty()) return;
 		AgeConfig.TribeInfo hub = tribes.get(0);
@@ -539,11 +552,13 @@ public final class AgeStructureGenerator {
 		List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
 		VillageStyle style = cfg.resolvedVillageStyle();
 		boolean ruined = cfg.isRuinedCivilization();
+		boolean oreCavern = cfg.lostAgePreset().isOreCavern();
+		boolean mars = (cfg.primaryBiome() == PrimaryBiome.RED_WASTELAND);
 		Random r = new Random(cfg.seed() ^ 0x4A91F2E3L);
 
 		// Shared WorldLayout registry for Pass 1 (Dais + Settlements) -> Pass 2 (Roads, Bridges, Harbors & 3x3 Undercrofts!)
 		StructureNodeGraph.WorldLayout layout = new StructureNodeGraph.WorldLayout();
-		int daisY = computeSafeGroundY(level, 0, 0);
+		int daisY = oreCavern ? 48 : computeSafeGroundY(level, 0, 0);
 		int daisHalf = (cfg.resolvedDaisStyle() == DaisStyle.CANTILEVERED) ? 12 : 9;
 		layout.daisNode = computeDaisExitNode(level, cfg);
 		layout.registerBuilding(new StructureNodeGraph.PlotFootprint(-daisHalf, daisHalf, -daisHalf, daisHalf, daisY, daisY + 13, 4, "arrival_dais"));
@@ -569,29 +584,29 @@ public final class AgeStructureGenerator {
 			}
 
 			// 2. Pass 2 — Cohesive Node-Graph Infrastructure:
-			//    Dais -> Village Lit Stair Roads, Island-to-Island Arched Bridges, Elaborate Harbors & Boats,
-			//    Trade Roads, Resource Industry Sites & Post-Town Multi-Node 3x3 Themed Undercroft Tunnels!
+			//    Dais -> Village Lit Stair Roads, Floating Sky-Bridges, Island-to-Island Arched Bridges,
+			//    Elaborate Harbors & Boats, Trade Roads, Resource Industry Sites & Post-Town Multi-Node 3x3 Undercrofts!
 			WorldInfrastructureGenerator.buildWorldInfrastructure(level, state, pal, layout);
 		}
 
-		// 3. Scatter Biome- & URU-Inspired Ancient Ruins (each with a cleared Surround Plot & perimeter steps!)
+		// 3. Scatter Biome- & URU-Inspired Ancient Ruins (Mars surface structures are ALWAYS heavily weathered ruins!)
 		if (cfg.shouldGenerateWildRuins()) {
 			boolean allowObservatoryDome = (cfg.primaryBiome() == PrimaryBiome.LUMINOUS_GLADE
 				|| cfg.primaryBiome() == PrimaryBiome.VIOLET_CANOPY
 				|| cfg.worldStyle() == WorldStyle.END
 				|| cfg.landscapeDrift() >= 55);
 
-			int ruinCount = ruined ? 5 : 4;
+			int ruinCount = (ruined || mars) ? 5 : 4;
 			for (int i = 0; i < ruinCount; i++) {
 				double angle = (i * (Math.PI * 2.0 / ruinCount)) + r.nextDouble() * 0.55;
-				int dist = 110 + r.nextInt(55);
+				int dist = mars ? (78 + r.nextInt(60)) : (110 + r.nextInt(55));
 				int rx = (int) Math.round(Math.cos(angle) * dist);
 				int rz = (int) Math.round(Math.sin(angle) * dist);
 				if (level.getChunkSource().getGenerator() instanceof AgeChunkGenerator ageGen && !ageGen.hasSolidGroundAt(rx, rz)) {
 					continue;
 				}
 				int ry = computeSafeGroundY(level, rx, rz);
-				if (ry > AgeChunkGenerator.SEA_LEVEL) {
+				if (mars || ry > AgeChunkGenerator.SEA_LEVEL) {
 					StructureNodeGraph.prepareSurroundPlot(
 						level, rx, ry, rz, 6, 6, 3, 22, Direction.SOUTH, true, cfg, pal, layout, -2, "wild_ruin_" + i, r
 					);
@@ -599,7 +614,7 @@ public final class AgeStructureGenerator {
 						case 0 -> buildDniSplitMonolithRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
 						case 1 -> buildGahreesenBastionRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
 						case 2 -> {
-							if (allowObservatoryDome) {
+							if (allowObservatoryDome && !mars) {
 								buildObservatoryDomeRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
 							} else {
 								buildWeatheredWatchtowerRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
@@ -607,6 +622,9 @@ public final class AgeStructureGenerator {
 						}
 						case 3 -> buildSteppedMonolithRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
 						case 4 -> buildOvergrownArchRuin(level, new BlockPos(rx, ry, rz), pal, r);
+					}
+					if (mars || ruined) {
+						applyPostCivWeathering(level, rx, ry, rz, 12, 18, r);
 					}
 				}
 			}
@@ -617,11 +635,11 @@ public final class AgeStructureGenerator {
 	}
 
 	/**
-	 * Builds a cohesive, organic, non-symmetrical functioning village using the Parcel (Surround + Node Graph) system:
+	 * Builds a cohesive, snap-grid aligned functioning village using the Parcel (Surround + Node Graph) system:
 	 * - Central Shrine Square with cleared Surround, Well/Fountain, Bell & Offering Shrine + registered Hub Node
-	 * - 3–4 asymmetric winding streets + branching lanes with guaranteed directional stairs & headroom
-	 * - Every building receives its own cleared, biome-landscaped Surround Plot (2–3 block radius), front-door
-	 *   walkway to a Perimeter Node, and Doorway Clear Zone so entrances are NEVER blocked by terrain or decor!
+	 * - Ruler-straight Cardinal (N/S/E/W) Snap-Grid streets + perpendicular 90° cross-streets with flat 5x5 landings
+	 * - Asymmetric avenue lengths so towns feel organic while every road & doorway meets cleanly at exact 90°!
+	 * - On Floating Islands, respects the sky-island perimeter with compact buildings & tapered natural stone underbellies!
 	 */
 	private static void buildOrganicVillage(
 		ServerLevel level, int cx, int cy, int cz,
@@ -629,6 +647,8 @@ public final class AgeStructureGenerator {
 		StructureNodeGraph.WorldLayout layout
 	) {
 		Random rand = new Random(cfg.seed() ^ (tribe.tribeId() * 0x9E3779B9L + 0x517CC1B7L));
+		boolean floating = (cfg.terrainRelief() == TerrainRelief.FLOATING_ISLES || cfg.worldStyle() == WorldStyle.END);
+		AgeChunkGenerator ageGen = (level.getChunkSource().getGenerator() instanceof AgeChunkGenerator g) ? g : null;
 		BlockState road = pal.buildStone().defaultBlockState();
 		BlockState roadAlt = pal.buildPolished().defaultBlockState();
 		BlockState light = pal.lightBlock().defaultBlockState();
@@ -637,11 +657,11 @@ public final class AgeStructureGenerator {
 		List<Box2D> occupied = new ArrayList<>();
 		List<RoadNode> roadNodes = new ArrayList<>();
 
-		// 1. Central Town Square (cleared radius ~9 + terraced rim so high ridges NEVER loom over the plaza!)
+		// 1. Central Town Square (cleared radius ~9 + terraced rim; tapered stone pad on Floating Islands!)
 		Direction towardDais = directionToward(cx, cz, 0, 0);
 		if (style != VillageStyle.UNDERGROUND_CAVERN) {
 			StructureNodeGraph.prepareSurroundPlot(
-				level, cx, cy, cz, 7, 7, 3, 12, towardDais, true,
+				level, cx, cy, cz, 7, 7, floating ? 2 : 3, 12, towardDais, true,
 				cfg, pal, layout, tribe.tribeId(), "plaza_" + tribe.tribeId(), rand
 			);
 		}
@@ -649,7 +669,8 @@ public final class AgeStructureGenerator {
 			for (int dz = -7; dz <= 7; dz++) {
 				if (dx * dx + dz * dz > 52) continue;
 				for (int dy = 1; dy <= 12; dy++) level.setBlock(new BlockPos(cx + dx, cy + dy, cz + dz), Blocks.AIR.defaultBlockState(), 2);
-				fillFoundationDown(level, cx + dx, cy, cz + dz, pal.primaryStoneState(), 14);
+				if (!floating) fillFoundationDown(level, cx + dx, cy, cz + dz, pal.primaryStoneState(), 14);
+				else level.setBlock(new BlockPos(cx + dx, cy - 1, cz + dz), pal.primaryStoneState(), 2);
 				boolean rim = dx * dx + dz * dz >= 40;
 				level.setBlock(new BlockPos(cx + dx, cy, cz + dz), rim ? roadAlt : road, 2);
 			}
@@ -658,7 +679,7 @@ public final class AgeStructureGenerator {
 
 		// Register the Village Plaza Hub Node facing toward the Arrival Dais!
 		StructureNodeGraph.ConnectionNode hubNode = new StructureNodeGraph.ConnectionNode(
-			cx + towardDais.getStepX() * 10, cy, cz + towardDais.getStepZ() * 10,
+			cx + towardDais.getStepX() * (floating ? 9 : 10), cy, cz + towardDais.getStepZ() * (floating ? 9 : 10),
 			towardDais, StructureNodeGraph.NodeKind.PLAZA_HUB, tribe.tribeId()
 		);
 		if (layout != null) {
@@ -693,48 +714,49 @@ public final class AgeStructureGenerator {
 			}
 		}
 
-		// 2. Generate 4 asymmetric winding main streets + 2–3 branching side lanes!
-		int streetCount = (cfg.developmentTier() == DevelopmentTier.TRIBAL) ? 3 : 4;
+		// 2. Snap-Grid Cardinal Street Network: straight N/S/E/W main avenues with asymmetric lengths + 90° cross-streets!
 		int mainLen = switch (cfg.developmentTier()) {
-			case TRIBAL -> 34;
-			case TOWN -> 46;
-			case INDUSTRIAL_CITY -> 54;
+			case TRIBAL -> 32;
+			case TOWN -> 42;
+			case INDUSTRIAL_CITY -> 50;
 		};
-		if (style == VillageStyle.UNDERGROUND_CAVERN) mainLen = 24;
+		if (style == VillageStyle.UNDERGROUND_CAVERN) mainLen = 22;
+		if (floating) mainLen = 24; // Fits comfortably inside the 52-radius Central Sky-Island!
 
-		double baseAngle = rand.nextDouble() * Math.PI * 2.0;
+		Direction[] cardinalDirs = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
 		List<RoadNode> branchStarts = new ArrayList<>();
-
-		for (int s = 0; s < streetCount; s++) {
-			double angle = baseAngle + (s * (Math.PI * 2.0 / streetCount)) + (rand.nextDouble() - 0.5) * 0.45;
-			int len = mainLen - 6 + rand.nextInt(14);
-			carveWindingRoad(level, cx, cy, cz, angle, 8, len, style, pal, rand, roadNodes, branchStarts);
+		for (int s = 0; s < cardinalDirs.length; s++) {
+			Direction dir = cardinalDirs[s];
+			// Asymmetric avenue lengths keep the settlement feeling lived-in while staying 100% Snap-Grid straight!
+			int jitter = floating ? (rand.nextInt(5) - 2) : (rand.nextInt(13) - 6);
+			int len = Math.max(14, mainLen + jitter);
+			carveSnapGridStreet(level, ageGen, cx, cy, cz, dir, 8, len, style, floating, pal, rand, roadNodes, branchStarts);
 		}
 
-		int branches = Math.min(branchStarts.size(), (cfg.developmentTier() == DevelopmentTier.TRIBAL) ? 2 : 3);
-		for (int b = 0; b < branches; b++) {
+		// Perpendicular 90-degree cross-streets branching cleanly off grid intersections!
+		int maxBranches = floating ? 2 : (cfg.developmentTier() == DevelopmentTier.TRIBAL ? 2 : 4);
+		int branchLen = floating ? 14 : (style == VillageStyle.UNDERGROUND_CAVERN ? 14 : 20);
+		for (int b = 0; b < Math.min(branchStarts.size(), maxBranches); b++) {
 			RoadNode start = branchStarts.get(b);
-			double turn = (rand.nextBoolean() ? 1.0 : -1.0) * (Math.PI * 0.42 + rand.nextDouble() * 0.25);
-			double startAngle = Math.atan2(start.dir.getStepZ(), start.dir.getStepX()) + turn;
-			carveWindingRoad(level, start.x, start.y, start.z, startAngle, 1, 20 + rand.nextInt(10), style, pal, rand, roadNodes, null);
+			Direction crossDir = ((b + rand.nextInt(2)) % 2 == 0) ? start.dir.getClockWise() : start.dir.getCounterClockWise();
+			carveSnapGridStreet(level, ageGen, start.x, start.y, start.z, crossDir, 2, branchLen, style, floating, pal, rand, roadNodes, null);
 		}
 
-		// 3. Mandatory Functioning Village Paradigm Roster!
-		List<BuildingRole> roster = buildMandatoryRoster(cfg.developmentTier(), cfg.indigenousType(), rand);
-		AgeChunkGenerator ageGen = (level.getChunkSource().getGenerator() instanceof AgeChunkGenerator g) ? g : null;
+		// 3. Mandatory Functioning Village Paradigm Roster (compact & well-proportioned on Floating Islands!)
+		List<BuildingRole> roster = buildMandatoryRoster(cfg.developmentTier(), cfg.indigenousType(), floating, rand);
 
-		// 4. Place EVERY mandatory building inside its own cleared Surround Plot + connect its Door Node to the street!
+		// 4. Snap EVERY mandatory building onto exact cardinal street grid offsets so front walkways meet streets at 90°!
 		int nodeCursor = 0;
 		for (BuildingRole role : roster) {
 			boolean placed = false;
 			int[] dims = getRoleDimensions(role);
 			int halfW = dims[0];
 			int halfD = dims[1];
-			int surroundRad = getSurroundRadius(role);
+			int surroundRad = floating ? Math.min(2, getSurroundRadius(role)) : getSurroundRadius(role);
 			int roofClearH = getRoofClearHeight(role);
 			boolean doubleDoor = (role == BuildingRole.TOWN_HALL || role == BuildingRole.LIBRARY);
 
-			int attempts = Math.min(roadNodes.size(), 110);
+			int attempts = Math.min(roadNodes.size(), 120);
 			for (int a = 0; a < attempts; a++) {
 				RoadNode node = roadNodes.get((nodeCursor + a * 3) % roadNodes.size());
 				int side = ((a + rand.nextInt(2)) % 2 == 0) ? 1 : -1;
@@ -748,19 +770,20 @@ public final class AgeStructureGenerator {
 				Box2D candidate = new Box2D(bx - halfW - surroundRad, bx + halfW + surroundRad, bz - halfD - surroundRad, bz + halfD + surroundRad);
 				if (overlapsAny(candidate, occupied, 1)) continue;
 				if (Math.hypot(bx, bz) < 26.0) continue;
+				if (floating && !isPlotInsideFloatingIsland(ageGen, bx, bz, halfW + surroundRad + 1, halfD + surroundRad + 1)) continue;
 
 				// Step A: Prepare cleared, terraced, biome-landscaped Surround Plot + Front-Door Perimeter Node!
 				StructureNodeGraph.ConnectionNode doorNode = (style == VillageStyle.UNDERGROUND_CAVERN)
 					? new StructureNodeGraph.ConnectionNode(bx + doorFacing.getStepX() * (halfD + 2), node.y, bz + doorFacing.getStepZ() * (halfD + 2), doorFacing, StructureNodeGraph.NodeKind.BUILDING_DOOR, tribe.tribeId())
 					: StructureNodeGraph.prepareSurroundPlot(level, bx, node.y, bz, halfW, halfD, surroundRad, roofClearH, doorFacing, doubleDoor, cfg, pal, layout, tribe.tribeId(), role.name(), rand);
 
-				// Step B: Place the building cleanly inside the prepared Surround!
-				placeVillageStructure(level, bx, node.y, bz, doorFacing, role, style, cfg, pal, banner, rand);
+				// Step B: Place the building cleanly inside the prepared Surround (no boxy stilts on Floating Islands!)
+				placeVillageStructure(level, bx, node.y, bz, doorFacing, role, style, cfg, pal, banner, floating, rand);
 
-				// Step C: Connect Building Perimeter Node straight into the Winding Street Node!
+				// Step C: Connect Building Perimeter Node directly to the Snap-Grid Street Node (straight or 2-turn 90°+90°!)
 				StructureNodeGraph.ConnectionNode streetNode = new StructureNodeGraph.ConnectionNode(node.x, node.y, node.z, perp, StructureNodeGraph.NodeKind.PLAZA_HUB, tribe.tribeId());
 				if (ageGen != null && style != VillageStyle.UNDERGROUND_CAVERN) {
-					StructureNodeGraph.connectSurfaceNodes(level, ageGen, doorNode, streetNode, pal, cfg, cfg.isRuinedCivilization(), rand);
+					StructureNodeGraph.connectSurfaceNodes(level, ageGen, doorNode, streetNode, pal, cfg, layout, cfg.isRuinedCivilization(), rand);
 				} else {
 					carveConnectorPath(level, doorNode.x(), node.y, doorNode.z(), node.x, node.z, pal);
 				}
@@ -770,23 +793,25 @@ public final class AgeStructureGenerator {
 				placed = true;
 				break;
 			}
-			// Fallback ring placement if winding roads were tightly packed — connects via Node-Graph spur!
+			// Fallback Snap-Grid cardinal offset placement (guarantees clean 90°+90° two-turn spur, never diagonal!)
 			if (!placed && !roadNodes.isEmpty()) {
 				RoadNode anchor = roadNodes.get(rand.nextInt(roadNodes.size()));
-				for (int dist = 14; dist <= 34; dist += 4) {
-					double ang = rand.nextDouble() * Math.PI * 2.0;
-					int bx = anchor.x + (int) Math.round(Math.cos(ang) * dist);
-					int bz = anchor.z + (int) Math.round(Math.sin(ang) * dist);
+				for (int dist = 16; dist <= (floating ? 24 : 34); dist += 6) {
+					Direction offsetDir = cardinalDirs[rand.nextInt(4)];
+					Direction sideShift = offsetDir.getClockWise();
+					int bx = anchor.x + offsetDir.getStepX() * dist + sideShift.getStepX() * (rand.nextBoolean() ? 6 : -6);
+					int bz = anchor.z + offsetDir.getStepZ() * dist + sideShift.getStepZ() * (rand.nextBoolean() ? 6 : -6);
 					Box2D candidate = new Box2D(bx - halfW - surroundRad, bx + halfW + surroundRad, bz - halfD - surroundRad, bz + halfD + surroundRad);
 					if (overlapsAny(candidate, occupied, 1) || Math.hypot(bx, bz) < 26.0) continue;
-					Direction facing = directionToward(bx, bz, anchor.x, anchor.z);
+					if (floating && !isPlotInsideFloatingIsland(ageGen, bx, bz, halfW + surroundRad + 1, halfD + surroundRad + 1)) continue;
+					Direction facing = offsetDir.getOpposite();
 					StructureNodeGraph.ConnectionNode doorNode = (style == VillageStyle.UNDERGROUND_CAVERN)
 						? new StructureNodeGraph.ConnectionNode(bx + facing.getStepX() * (halfD + 2), anchor.y, bz + facing.getStepZ() * (halfD + 2), facing, StructureNodeGraph.NodeKind.BUILDING_DOOR, tribe.tribeId())
 						: StructureNodeGraph.prepareSurroundPlot(level, bx, anchor.y, bz, halfW, halfD, surroundRad, roofClearH, facing, doubleDoor, cfg, pal, layout, tribe.tribeId(), role.name(), rand);
-					placeVillageStructure(level, bx, anchor.y, bz, facing, role, style, cfg, pal, banner, rand);
-					StructureNodeGraph.ConnectionNode anchorNode = new StructureNodeGraph.ConnectionNode(anchor.x, anchor.y, anchor.z, facing.getOpposite(), StructureNodeGraph.NodeKind.PLAZA_HUB, tribe.tribeId());
+					placeVillageStructure(level, bx, anchor.y, bz, facing, role, style, cfg, pal, banner, floating, rand);
+					StructureNodeGraph.ConnectionNode anchorNode = new StructureNodeGraph.ConnectionNode(anchor.x, anchor.y, anchor.z, offsetDir, StructureNodeGraph.NodeKind.PLAZA_HUB, tribe.tribeId());
 					if (ageGen != null && style != VillageStyle.UNDERGROUND_CAVERN) {
-						StructureNodeGraph.connectSurfaceNodes(level, ageGen, doorNode, anchorNode, pal, cfg, cfg.isRuinedCivilization(), rand);
+						StructureNodeGraph.connectSurfaceNodes(level, ageGen, doorNode, anchorNode, pal, cfg, layout, cfg.isRuinedCivilization(), rand);
 					} else {
 						carveConnectorPath(level, doorNode.x(), anchor.y, doorNode.z(), anchor.x, anchor.z, pal);
 					}
@@ -797,9 +822,18 @@ public final class AgeStructureGenerator {
 		}
 
 		// 5. Final village-rim stair pass: eliminate any double-height abrupt terrain edges bordering the town!
-		if (style != VillageStyle.UNDERGROUND_CAVERN) {
+		if (style != VillageStyle.UNDERGROUND_CAVERN && !floating) {
 			StructureNodeGraph.addPerimeterTerrainStairs(level, cx, cy, cz, Math.min(34, mainLen / 2 + 6), towardDais, pal, cfg);
 		}
+	}
+
+	private static boolean isPlotInsideFloatingIsland(AgeChunkGenerator ageGen, int cx, int cz, int halfW, int halfD) {
+		if (ageGen == null) return true;
+		return ageGen.hasSolidGroundAt(cx, cz)
+			&& ageGen.hasSolidGroundAt(cx - halfW, cz - halfD)
+			&& ageGen.hasSolidGroundAt(cx + halfW, cz - halfD)
+			&& ageGen.hasSolidGroundAt(cx - halfW, cz + halfD)
+			&& ageGen.hasSolidGroundAt(cx + halfW, cz + halfD);
 	}
 
 	private static int getSurroundRadius(BuildingRole role) {
@@ -818,29 +852,33 @@ public final class AgeStructureGenerator {
 		};
 	}
 
-	private static List<BuildingRole> buildMandatoryRoster(DevelopmentTier tier, IndigenousType people, Random r) {
+	private static List<BuildingRole> buildMandatoryRoster(DevelopmentTier tier, IndigenousType people, boolean floating, Random r) {
 		List<BuildingRole> list = new ArrayList<>();
 		// Core functioning village paradigm — mandatory civic, agricultural, craft, and residential buildings!
 		list.add(BuildingRole.TOWN_HALL);
 		list.add(BuildingRole.BLACKSMITH);
 		list.add(BuildingRole.FARM_PLOT);
-		list.add(BuildingRole.FARM_PLOT);
-		list.add(BuildingRole.ANIMAL_PEN);
 		list.add(BuildingRole.MARKET_STALLS);
+		if (!floating) {
+			list.add(BuildingRole.FARM_PLOT);
+			list.add(BuildingRole.ANIMAL_PEN);
+		}
 
 		if (tier != DevelopmentTier.TRIBAL) {
 			list.add(BuildingRole.LIBRARY);
 			list.add(BuildingRole.SPIRE_TOWER);
-			list.add(BuildingRole.WORKSHOP_LOOM);
-			list.add(BuildingRole.FARM_PLOT);
+			if (!floating) {
+				list.add(BuildingRole.WORKSHOP_LOOM);
+				list.add(BuildingRole.FARM_PLOT);
+			}
 		}
 		if (tier == DevelopmentTier.INDUSTRIAL_CITY) {
 			list.add(BuildingRole.FOUNDRY);
-			list.add(BuildingRole.FOUNDRY);
+			if (!floating) list.add(BuildingRole.FOUNDRY);
 		}
 
-		// Varied residential homes (small cottages, medium gabled homes, and 2-story townhouses!)
-		int homes = switch (tier) {
+		// Varied residential homes (sized cleanly to fit Floating Islands without crowding the sky-cliffs!)
+		int homes = floating ? 3 : switch (tier) {
 			case TRIBAL -> 4 + r.nextInt(2);          // Total ~10 structures
 			case TOWN -> 6 + r.nextInt(3);            // Total ~15 structures
 			case INDUSTRIAL_CITY -> 8 + r.nextInt(3); // Total ~19 structures
@@ -849,7 +887,7 @@ public final class AgeStructureGenerator {
 			int pick = r.nextInt(3);
 			if (pick == 0) list.add(BuildingRole.SMALL_COTTAGE);
 			else if (pick == 1) list.add(BuildingRole.MEDIUM_HOUSE);
-			else list.add(tier == DevelopmentTier.TRIBAL ? BuildingRole.MEDIUM_HOUSE : BuildingRole.TWO_STORY_HOUSE);
+			else list.add((tier == DevelopmentTier.TRIBAL || floating) ? BuildingRole.MEDIUM_HOUSE : BuildingRole.TWO_STORY_HOUSE);
 		}
 		return list;
 	}
@@ -867,83 +905,95 @@ public final class AgeStructureGenerator {
 		};
 	}
 
-	private static void carveWindingRoad(
-		ServerLevel level, int startX, int startY, int startZ, double initialAngle,
-		int skipStart, int length, VillageStyle style, AgePalette.BlockPalette pal,
+	/**
+	 * Carves a pure ruler-straight Cardinal (N/S/E/W) Snap-Grid street with 3-block paved width,
+	 * crisp directional stairs on elevation steps, flat 5x5 cross-street intersection landings,
+	 * roadside lanterns, and Floating Island cliff edge guards!
+	 */
+	private static void carveSnapGridStreet(
+		ServerLevel level, AgeChunkGenerator ageGen,
+		int startX, int startY, int startZ, Direction moveDir,
+		int skipStart, int length, VillageStyle style, boolean floating, AgePalette.BlockPalette pal,
 		Random rand, List<RoadNode> outNodes, List<RoadNode> branchCandidates
 	) {
 		BlockState road = pal.buildStone().defaultBlockState();
+		BlockState roadTrim = pal.buildPolished().defaultBlockState();
 		BlockState curb = pal.buildSlab().defaultBlockState();
 		BlockState stair = pal.buildStair().defaultBlockState();
 		BlockState wall = pal.buildWall().defaultBlockState();
 		BlockState light = pal.lightBlock().defaultBlockState();
-
-		double fx = startX + Math.cos(initialAngle) * skipStart;
-		double fz = startZ + Math.sin(initialAngle) * skipStart;
-		double angle = initialAngle;
-		double curveDrift = (rand.nextDouble() - 0.5) * 0.045;
+		Direction perp = moveDir.getClockWise();
 		int curY = startY;
-		int lastX = (int) Math.round(fx);
-		int lastZ = (int) Math.round(fz);
 
 		for (int step = 0; step < length; step++) {
-			angle += curveDrift;
-			if (step % 9 == 0) curveDrift = (rand.nextDouble() - 0.5) * 0.06;
+			int dist = skipStart + step;
+			int x = startX + moveDir.getStepX() * dist;
+			int z = startZ + moveDir.getStepZ() * dist;
 
-			fx += Math.cos(angle);
-			fz += Math.sin(angle);
-			int x = (int) Math.round(fx);
-			int z = (int) Math.round(fz);
-			if (x == lastX && z == lastZ) continue;
+			// On Floating Islands, stop cleanly before stepping off the sky-island cliff rim!
+			if (floating && ageGen != null && !ageGen.hasSolidGroundAt(x + moveDir.getStepX() * 5, z + moveDir.getStepZ() * 5)) {
+				break;
+			}
 
-			Direction moveDir = directionFromDelta(x - lastX, z - lastZ);
-			Direction perp = moveDir.getClockWise();
-
-			// Deliberate level terrace stepping with proper directional stairs!
 			int nextY = curY;
-			if (style != VillageStyle.UNDERGROUND_CAVERN && step % 5 == 0) {
+			if (style != VillageStyle.UNDERGROUND_CAVERN && !floating && step > 0 && step % 5 == 0) {
 				int ground = computeSafeGroundY(level, x, z);
 				if (ground > curY + 1) nextY = curY + 1;
 				else if (ground < curY - 1 && curY > AgeChunkGenerator.SEA_LEVEL + 2) nextY = curY - 1;
 			}
 
-			// 3-block wide paved street + arched stone foundation piers down into dips/hillsides
+			// 3-block wide ruler-straight paved avenue + crisp directional stairs on ±1 steps!
 			for (int w = -1; w <= 1; w++) {
 				int rx = x + perp.getStepX() * w;
 				int rz = z + perp.getStepZ() * w;
 				for (int dy = 1; dy <= 6; dy++) {
 					level.setBlock(new BlockPos(rx, nextY + dy, rz), Blocks.AIR.defaultBlockState(), 2);
 				}
-				fillFoundationDown(level, rx, nextY, rz, pal.primaryStoneState(), 14);
+				if (!floating) fillFoundationDown(level, rx, nextY, rz, pal.primaryStoneState(), 14);
+				else level.setBlock(new BlockPos(rx, nextY - 1, rz), pal.primaryStoneState(), 2);
+
 				if (nextY > curY) {
 					level.setBlock(new BlockPos(rx, nextY, rz), stair.setValue(StairBlock.FACING, moveDir), 2);
 				} else if (nextY < curY) {
 					level.setBlock(new BlockPos(rx, curY, rz), stair.setValue(StairBlock.FACING, moveDir.getOpposite()), 2);
+					level.setBlock(new BlockPos(rx, nextY, rz), road, 2);
 				} else {
-					BlockState pave = road;
+					BlockState pave = (w == 0) ? roadTrim : road;
 					if (style == VillageStyle.CLASSIC_VILLAGE || style == VillageStyle.PRIMITIVE_SHANTY) {
 						int roll = rand.nextInt(10);
 						if (roll < 4) pave = Blocks.DIRT_PATH.defaultBlockState();
 						else if (roll < 7) pave = Blocks.COBBLESTONE.defaultBlockState();
 						else if (roll == 7) pave = Blocks.MOSSY_COBBLESTONE.defaultBlockState();
 						else if (roll == 8) pave = Blocks.GRAVEL.defaultBlockState();
-					} else if (rand.nextInt(6) == 0) {
+					} else if (rand.nextInt(7) == 0) {
 						pave = Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
 					}
 					level.setBlock(new BlockPos(rx, nextY, rz), pave, 2);
 				}
 			}
 
-			// Street lanterns every 8 blocks along outer curb
-			if (step % 8 == 4) {
+			// Crisp 5x5 intersection landing pad at cross-street junction milestones
+			boolean isBranchPoint = (branchCandidates != null && step == Math.max(10, length / 2));
+			if (isBranchPoint) {
+				for (int ox = -2; ox <= 2; ox++) {
+					for (int oz = -2; oz <= 2; oz++) {
+						int lx = x + ox, lz = z + oz;
+						if (!floating) fillFoundationDown(level, lx, nextY, lz, pal.primaryStoneState(), 12);
+						else level.setBlock(new BlockPos(lx, nextY - 1, lz), pal.primaryStoneState(), 2);
+						level.setBlock(new BlockPos(lx, nextY, lz), (Math.abs(ox) == 2 || Math.abs(oz) == 2) ? road : roadTrim, 2);
+						for (int dy = 1; dy <= 6; dy++) level.setBlock(new BlockPos(lx, nextY + dy, lz), Blocks.AIR.defaultBlockState(), 2);
+					}
+				}
+			} else if (step % 9 == 4) {
 				int lx = x + perp.getStepX() * 2;
 				int lz = z + perp.getStepZ() * 2;
-				fillFoundationDown(level, lx, nextY, lz, pal.primaryStoneState(), 10);
-				level.setBlock(new BlockPos(lx, nextY, lz), pal.buildPolished().defaultBlockState(), 2);
+				if (!floating) fillFoundationDown(level, lx, nextY, lz, pal.primaryStoneState(), 10);
+				else level.setBlock(new BlockPos(lx, nextY - 1, lz), pal.primaryStoneState(), 2);
+				level.setBlock(new BlockPos(lx, nextY, lz), roadTrim, 2);
 				level.setBlock(new BlockPos(lx, nextY + 1, lz), wall, 2);
 				level.setBlock(new BlockPos(lx, nextY + 2, lz), wall, 2);
 				level.setBlock(new BlockPos(lx, nextY + 3, lz), light, 2);
-			} else if (step % 3 == 0 && nextY != curY) {
+			} else if (!floating && step % 3 == 0 && nextY != curY) {
 				for (int s : new int[]{-2, 2}) {
 					int bx = x + perp.getStepX() * s;
 					int bz = z + perp.getStepZ() * s;
@@ -954,27 +1004,35 @@ public final class AgeStructureGenerator {
 
 			curY = nextY;
 			RoadNode rn = new RoadNode(x, curY, z, moveDir);
-			if (step >= 3 && step % 3 == 0) outNodes.add(rn);
-			if (branchCandidates != null && step == length / 2) branchCandidates.add(rn);
-			lastX = x;
-			lastZ = z;
+			if (step >= 3 && step % 4 == 0) outNodes.add(rn);
+			if (isBranchPoint) branchCandidates.add(rn);
 		}
 	}
 
 	private static void carveConnectorPath(ServerLevel level, int x1, int y, int z1, int x2, int z2, AgePalette.BlockPalette pal) {
-		int steps = Math.max(1, (int) Math.ceil(Math.hypot(x2 - x1, z2 - z1)));
+		// Pure Cardinal L-bend connector for underground cavern villages (zero diagonal gaps!)
 		BlockState road = pal.buildStone().defaultBlockState();
-		for (int i = 0; i <= steps; i++) {
-			double t = (double) i / steps;
-			int px = x1 + (int) Math.round((x2 - x1) * t);
-			int pz = z1 + (int) Math.round((z2 - z1) * t);
-			for (int ox = -1; ox <= 1; ox++) {
-				for (int oz = -1; oz <= 1; oz++) {
-					fillFoundationDown(level, px + ox, y, pz + oz, pal.primaryStoneState(), 12);
-					level.setBlock(new BlockPos(px + ox, y, pz + oz), road, 2);
-					level.setBlock(new BlockPos(px + ox, y + 1, pz + oz), Blocks.AIR.defaultBlockState(), 2);
-					level.setBlock(new BlockPos(px + ox, y + 2, pz + oz), Blocks.AIR.defaultBlockState(), 2);
-				}
+		int x = x1, z = z1;
+		int stepX = Integer.compare(x2, x1);
+		while (x != x2) {
+			paveConnectorCell(level, x, y, z, road, pal);
+			x += stepX;
+		}
+		int stepZ = Integer.compare(z2, z1);
+		while (z != z2) {
+			paveConnectorCell(level, x, y, z, road, pal);
+			z += stepZ;
+		}
+		paveConnectorCell(level, x2, y, z2, road, pal);
+	}
+
+	private static void paveConnectorCell(ServerLevel level, int px, int y, int pz, BlockState road, AgePalette.BlockPalette pal) {
+		for (int ox = -1; ox <= 1; ox++) {
+			for (int oz = -1; oz <= 1; oz++) {
+				fillFoundationDown(level, px + ox, y, pz + oz, pal.primaryStoneState(), 12);
+				level.setBlock(new BlockPos(px + ox, y, pz + oz), road, 2);
+				level.setBlock(new BlockPos(px + ox, y + 1, pz + oz), Blocks.AIR.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(px + ox, y + 2, pz + oz), Blocks.AIR.defaultBlockState(), 2);
 			}
 		}
 	}
@@ -1022,30 +1080,31 @@ public final class AgeStructureGenerator {
 	private static void placeVillageStructure(
 		ServerLevel level, int cx, int y0, int cz, Direction doorFacing,
 		BuildingRole role, VillageStyle style, AgeConfig cfg, AgePalette.BlockPalette pal,
-		BlockState banner, Random rand
+		BlockState banner, boolean floating, Random rand
 	) {
 		boolean villagers = (cfg.indigenousType() == IndigenousType.VILLAGERS);
+		boolean groundFound = !floating;
 		switch (role) {
-			case FARM_PLOT -> buildFarmPlot(level, cx, y0, cz, pal, cfg, villagers, rand);
-			case ANIMAL_PEN -> buildAnimalPen(level, cx, y0, cz, doorFacing, pal, !cfg.isRuinedCivilization());
-			case MARKET_STALLS -> buildMarketStalls(level, cx, y0, cz, pal, banner, villagers);
-			case BLACKSMITH -> buildBlacksmithForge(level, cx, y0, cz, doorFacing, pal, cfg, banner, rand);
-			case SPIRE_TOWER -> buildVillageSpire(level, cx, y0, cz, doorFacing, pal, style, cfg, banner, villagers, rand);
+			case FARM_PLOT -> buildFarmPlot(level, cx, y0, cz, pal, cfg, villagers, groundFound, rand);
+			case ANIMAL_PEN -> buildAnimalPen(level, cx, y0, cz, doorFacing, pal, !cfg.isRuinedCivilization(), groundFound);
+			case MARKET_STALLS -> buildMarketStalls(level, cx, y0, cz, pal, banner, villagers, groundFound);
+			case BLACKSMITH -> buildBlacksmithForge(level, cx, y0, cz, doorFacing, pal, cfg, banner, groundFound, rand);
+			case SPIRE_TOWER -> buildVillageSpire(level, cx, y0, cz, doorFacing, pal, style, cfg, banner, villagers, groundFound, rand);
 			case TOWN_HALL -> buildEnclosedBuilding(level, cx, y0, cz, 4, 4, 5, false, true, doorFacing, pal, style,
-				role, villagers ? Blocks.CARTOGRAPHY_TABLE : Blocks.CRAFTING_TABLE, banner, true, false, true);
+				role, villagers ? Blocks.CARTOGRAPHY_TABLE : Blocks.CRAFTING_TABLE, banner, true, false, groundFound);
 			case LIBRARY -> buildEnclosedBuilding(level, cx, y0, cz, 3, 3, 7, true, true, doorFacing, pal, style,
-				role, villagers ? Blocks.LECTERN : Blocks.BOOKSHELF, banner, true, false, true);
+				role, villagers ? Blocks.LECTERN : Blocks.BOOKSHELF, banner, true, false, groundFound);
 			case FOUNDRY -> buildEnclosedBuilding(level, cx, y0, cz, 3, 3, 5, false, false, doorFacing, pal,
 				style == VillageStyle.DNI_MONOLITHIC ? VillageStyle.DNI_MONOLITHIC : VillageStyle.MEDIEVAL_STONE,
-				role, Blocks.BLAST_FURNACE, banner, false, true, true);
+				role, Blocks.BLAST_FURNACE, banner, false, true, groundFound);
 			case WORKSHOP_LOOM -> buildEnclosedBuilding(level, cx, y0, cz, 3, 3, 4, false, false, doorFacing, pal, style,
-				role, villagers ? Blocks.LOOM : Blocks.BARREL, banner, false, false, true);
+				role, villagers ? Blocks.LOOM : Blocks.BARREL, banner, false, false, groundFound);
 			case TWO_STORY_HOUSE -> buildEnclosedBuilding(level, cx, y0, cz, 3, 3, 8, true, false, doorFacing, pal, style,
-				role, villagers ? Blocks.FLETCHING_TABLE : Blocks.BARREL, banner, false, false, true);
+				role, villagers ? Blocks.FLETCHING_TABLE : Blocks.BARREL, banner, false, false, groundFound);
 			case MEDIUM_HOUSE -> buildEnclosedBuilding(level, cx, y0, cz, 3, 3, 4, false, false, doorFacing, pal, style,
-				role, Blocks.BARREL, banner, false, false, true);
+				role, Blocks.BARREL, banner, false, false, groundFound);
 			case SMALL_COTTAGE -> buildEnclosedBuilding(level, cx, y0, cz, 2, 2, 4, false, false, doorFacing, pal, style,
-				role, Blocks.CRAFTING_TABLE, banner, false, false, true);
+				role, Blocks.CRAFTING_TABLE, banner, false, false, groundFound);
 		}
 	}
 
@@ -1348,12 +1407,12 @@ public final class AgeStructureGenerator {
 
 	private static void buildBlacksmithForge(
 		ServerLevel level, int cx, int y0, int cz, Direction doorFacing,
-		AgePalette.BlockPalette pal, AgeConfig cfg, BlockState banner, Random r
+		AgePalette.BlockPalette pal, AgeConfig cfg, BlockState banner, boolean groundFoundation, Random r
 	) {
 		// Cozy enclosed smithy living/workshop room + open-air covered forge porch strictly on the SIDE wall (never blocking front door!)
 		buildEnclosedBuilding(level, cx, y0, cz, 3, 3, 4, false, false, doorFacing, pal,
 			cfg.resolvedVillageStyle() == VillageStyle.DNI_MONOLITHIC ? VillageStyle.DNI_MONOLITHIC : VillageStyle.MEDIEVAL_STONE,
-			BuildingRole.BLACKSMITH, Blocks.SMITHING_TABLE, banner, false, true, true);
+			BuildingRole.BLACKSMITH, Blocks.SMITHING_TABLE, banner, false, true, groundFoundation);
 
 		Direction porchSide = doorFacing.getClockWise();
 		Direction inward = doorFacing.getOpposite();
@@ -1365,7 +1424,8 @@ public final class AgeStructureGenerator {
 			for (int along = -2; along <= 2; along++) {
 				int px = cx + porchSide.getStepX() * out + inward.getStepX() * along;
 				int pz = cz + porchSide.getStepZ() * out + inward.getStepZ() * along;
-				fillFoundationDown(level, px, y0, pz, pal.primaryStoneState(), 14);
+				if (groundFoundation) fillFoundationDown(level, px, y0, pz, pal.primaryStoneState(), 14);
+				else level.setBlock(new BlockPos(px, y0 - 1, pz), pal.primaryStoneState(), 2);
 				level.setBlock(new BlockPos(px, y0, pz), stone, 2);
 				for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(px, y0 + dy, pz), Blocks.AIR.defaultBlockState(), 2);
 				level.setBlock(new BlockPos(px, y0 + 4, pz), slab, 2);
@@ -1401,7 +1461,7 @@ public final class AgeStructureGenerator {
 	 */
 	private static void buildVillageSpire(
 		ServerLevel level, int cx, int y0, int cz, Direction doorFacing,
-		AgePalette.BlockPalette pal, VillageStyle style, AgeConfig cfg, BlockState banner, boolean villagers, Random r
+		AgePalette.BlockPalette pal, VillageStyle style, AgeConfig cfg, BlockState banner, boolean villagers, boolean groundFoundation, Random r
 	) {
 		BlockState stone = pal.buildStone().defaultBlockState();
 		BlockState pillar = pal.buildPillar().defaultBlockState();
@@ -1412,7 +1472,8 @@ public final class AgeStructureGenerator {
 
 		for (int dx = -2; dx <= 2; dx++) {
 			for (int dz = -2; dz <= 2; dz++) {
-				fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 14);
+				if (groundFoundation) fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 14);
+				else level.setBlock(new BlockPos(cx + dx, y0 - 1, cz + dz), pal.primaryStoneState(), 2);
 				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), pal.buildPolished().defaultBlockState(), 2);
 				boolean wall = Math.abs(dx) == 2 || Math.abs(dz) == 2;
 				boolean corner = Math.abs(dx) == 2 && Math.abs(dz) == 2;
@@ -1483,7 +1544,7 @@ public final class AgeStructureGenerator {
 	 * - Nether/Volcanic: Nether Wart on Soul Sand
 	 * - Post-Civilization (Ruined): Overgrown fallow coarse dirt with scattered wild crops!
 	 */
-	private static void buildFarmPlot(ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal, AgeConfig cfg, boolean villagers, Random r) {
+	private static void buildFarmPlot(ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal, AgeConfig cfg, boolean villagers, boolean groundFoundation, Random r) {
 		BlockState border = pal.logBlock().defaultBlockState();
 		boolean ruined = cfg.isRuinedCivilization();
 		boolean netherFarm = (cfg.worldStyle() == WorldStyle.NETHER || cfg.primaryBiome() == PrimaryBiome.VOLCANIC_ASH);
@@ -1495,7 +1556,8 @@ public final class AgeStructureGenerator {
 			// Real usable Glow Berry Hanging Trellises + Harvestable Mushroom Beds!
 			for (int dx = -4; dx <= 4; dx++) {
 				for (int dz = -3; dz <= 3; dz++) {
-					fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+					if (groundFoundation) fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+					else level.setBlock(new BlockPos(cx + dx, y0 - 1, cz + dz), pal.primaryStoneState(), 2);
 					for (int dy = 1; dy <= 5; dy++) level.setBlock(new BlockPos(cx + dx, y0 + dy, cz + dz), Blocks.AIR.defaultBlockState(), 2);
 					boolean edge = Math.abs(dx) == 4 || Math.abs(dz) == 3;
 					if (edge) {
@@ -1509,13 +1571,13 @@ public final class AgeStructureGenerator {
 					}
 				}
 			}
-			// Overhead wooden pergola trellis with hanging real Glow Berry vines!
+			// Overhead full-plank pergola trellis with hanging real Glow Berry vines (full block guarantees vines NEVER pop!)
 			for (int dx : new int[]{-3, 0, 3}) {
 				for (int dz : new int[]{-2, 2}) {
 					for (int dy = 1; dy <= 3; dy++) level.setBlock(new BlockPos(cx + dx, y0 + dy, cz + dz), pal.fenceBlock().defaultBlockState(), 2);
 				}
 				for (int dz = -2; dz <= 2; dz++) {
-					level.setBlock(new BlockPos(cx + dx, y0 + 4, cz + dz), pal.buildSlab().defaultBlockState(), 2);
+					level.setBlock(new BlockPos(cx + dx, y0 + 4, cz + dz), dz == 0 ? pal.plankBlock().defaultBlockState() : pal.buildSlab().defaultBlockState(), 2);
 					if (dz == 0 && (!ruined || r.nextBoolean())) {
 						level.setBlock(new BlockPos(cx + dx, y0 + 3, cz + dz), Blocks.CAVE_VINES.defaultBlockState(), 2);
 					}
@@ -1537,7 +1599,8 @@ public final class AgeStructureGenerator {
 
 		for (int dx = -4; dx <= 4; dx++) {
 			for (int dz = -3; dz <= 3; dz++) {
-				fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+				if (groundFoundation) fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+				else level.setBlock(new BlockPos(cx + dx, y0 - 1, cz + dz), pal.primaryStoneState(), 2);
 				for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(cx + dx, y0 + dy, cz + dz), Blocks.AIR.defaultBlockState(), 2);
 				boolean edge = Math.abs(dx) == 4 || Math.abs(dz) == 3;
 				if (edge) {
@@ -1562,11 +1625,12 @@ public final class AgeStructureGenerator {
 		level.setBlock(new BlockPos(cx + 4, y0 + 2, cz + 3), pal.lightBlock().defaultBlockState(), 2);
 	}
 
-	private static void buildAnimalPen(ServerLevel level, int cx, int y0, int cz, Direction gateFacing, AgePalette.BlockPalette pal, boolean spawnLivestock) {
+	private static void buildAnimalPen(ServerLevel level, int cx, int y0, int cz, Direction gateFacing, AgePalette.BlockPalette pal, boolean spawnLivestock, boolean groundFoundation) {
 		BlockState fence = pal.fenceBlock().defaultBlockState();
 		for (int dx = -4; dx <= 4; dx++) {
 			for (int dz = -3; dz <= 3; dz++) {
-				fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+				if (groundFoundation) fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+				else level.setBlock(new BlockPos(cx + dx, y0 - 1, cz + dz), pal.primaryStoneState(), 2);
 				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), Blocks.GRASS_BLOCK.defaultBlockState(), 2);
 				for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(cx + dx, y0 + dy, cz + dz), Blocks.AIR.defaultBlockState(), 2);
 				if (Math.abs(dx) == 4 || Math.abs(dz) == 3) {
@@ -1593,13 +1657,14 @@ public final class AgeStructureGenerator {
 		}
 	}
 
-	private static void buildMarketStalls(ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal, BlockState banner, boolean villagers) {
+	private static void buildMarketStalls(ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal, BlockState banner, boolean villagers, boolean groundFoundation) {
 		BlockState floor = pal.buildStone().defaultBlockState();
 		BlockState fence = pal.fenceBlock().defaultBlockState();
 		BlockState awning = pal.buildSlab().defaultBlockState();
 		for (int dx = -4; dx <= 4; dx++) {
 			for (int dz = -2; dz <= 2; dz++) {
-				fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+				if (groundFoundation) fillFoundationDown(level, cx + dx, y0, cz + dz, pal.primaryStoneState(), 12);
+				else level.setBlock(new BlockPos(cx + dx, y0 - 1, cz + dz), pal.primaryStoneState(), 2);
 				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), floor, 2);
 				for (int dy = 1; dy <= 5; dy++) level.setBlock(new BlockPos(cx + dx, y0 + dy, cz + dz), Blocks.AIR.defaultBlockState(), 2);
 			}

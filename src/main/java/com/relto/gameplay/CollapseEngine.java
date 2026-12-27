@@ -423,8 +423,34 @@ public final class CollapseEngine {
 
 	private static void tickWeatherParticles(ServerLevel level, AgeState age, long gameTime) {
 		WeatherType w = age.getActiveWeather();
-		if (w == WeatherType.CLEAR) return;
+		boolean mars = (age.getConfig().primaryBiome() == PrimaryBiome.RED_WASTELAND);
+		if (w == WeatherType.CLEAR && !mars) return;
+		Random wr = new Random(gameTime * 17L ^ age.getConfig().seed());
+
 		for (ServerPlayer sp : level.players()) {
+			// Skip outdoor storm particles when safely sheltered inside an underground Martian cavern!
+			if (mars && sp.getY() < 54.0) continue;
+
+			if (mars && (w == WeatherType.DUST_ASH || w == WeatherType.THUNDERSTORM)) {
+				// Heavy Martian red dust storm billows + distant dry lightning strikes!
+				level.sendParticles(ParticleTypes.CRIMSON_SPORE, sp.getX(), sp.getY() + 4.0, sp.getZ(), 36, 16.0, 5.0, 16.0, 0.04);
+				level.sendParticles(ParticleTypes.ASH, sp.getX(), sp.getY() + 5.0, sp.getZ(), 28, 16.0, 5.0, 16.0, 0.06);
+				if (wr.nextInt(w == WeatherType.THUNDERSTORM ? 5 : 10) == 0) {
+					double ang = wr.nextDouble() * Math.PI * 2.0;
+					double dist = 28.0 + wr.nextDouble() * 34.0;
+					int lx = (int) Math.round(sp.getX() + Math.cos(ang) * dist);
+					int lz = (int) Math.round(sp.getZ() + Math.sin(ang) * dist);
+					int ly = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, lx, lz);
+					var bolt = net.minecraft.world.entity.EntityTypes.LIGHTNING_BOLT.create(level, net.minecraft.world.entity.EntitySpawnReason.EVENT);
+					if (bolt != null) {
+						bolt.snapTo(lx + 0.5, ly, lz + 0.5, 0.0f, 0.0f);
+						bolt.setVisualOnly(true); // Dramatic red-storm lightning without burning player gear!
+						level.addFreshEntity(bolt);
+					}
+				}
+				continue;
+			}
+
 			var particle = switch (w) {
 				case DUST_ASH -> ParticleTypes.WHITE_ASH;
 				case STARFALL -> ParticleTypes.END_ROD;

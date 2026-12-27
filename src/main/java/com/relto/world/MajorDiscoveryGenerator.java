@@ -674,44 +674,64 @@ public final class MajorDiscoveryGenerator {
 
 	private static void buildLostAgeSignatureLandmarks(ServerLevel level, AgeConfig cfg, AgePalette.BlockPalette pal) {
 		Random r = new Random(cfg.seed() ^ 0x55AA99BB33CCL);
+		boolean oreCavern = cfg.lostAgePreset().isOreCavern();
 		for (int i = 0; i < 3; i++) {
-			double ang = (i * (Math.PI * 2.0 / 3.0)) + r.nextDouble() * 0.5;
-			int dist = 42 + r.nextInt(24); // Tightly nested inside the compact ~92-block Pocket Vault deposit!
+			double ang = (i * (Math.PI * 2.0 / 3.0)) + r.nextDouble() * 0.45;
+			int dist = oreCavern ? (36 + r.nextInt(22)) : (42 + r.nextInt(24));
 			int lx = (int) Math.round(Math.cos(ang) * dist);
 			int lz = (int) Math.round(Math.sin(ang) * dist);
 
-			switch (cfg.lostAgePreset()) {
-				case DIAMOND_HOLLOWS -> buildDiamondGeodeSanctum(level, lx, 34, lz, r);
-				case GILDED_REACH -> buildGildedSunTemple(level, lx, lz, r);
-				case ASTRAL_FORGE -> buildObsidianForgeSpire(level, lx, lz, r);
-				case SUNKEN_TREASURY -> buildSubmergedEmeraldVault(level, lx, lz, r);
-				case EVERBLOOM_SANCTUARY -> buildEverbloomGazebo(level, lx, lz, pal);
-				case NONE -> {}
+			if (oreCavern) {
+				// Unified Sparkling Bioluminescent Multi-Ore Cavern treasure shrines right on the y=48 cavern floor!
+				buildDiamondGeodeSanctum(level, lx, 52, lz, i, r);
+			} else if (cfg.lostAgePreset() == LostAgePreset.EVERBLOOM_SANCTUARY) {
+				buildEverbloomGazebo(level, lx, lz, pal);
 			}
 		}
 	}
 
-	private static void buildDiamondGeodeSanctum(ServerLevel level, int cx, int cy, int cz, Random r) {
-		// Hollow glowing crystal cavern chamber lined with Amethyst, Sea Lanterns & exposed Diamond Ore/Blocks!
+	private static void buildDiamondGeodeSanctum(ServerLevel level, int cx, int cy, int cz, int variant, Random r) {
+		// Open-arched sparkling bioluminescent crystal shrine on the cavern floor (y=48) packed with rich ores!
+		int floorY = cy - 4; // 48
 		int rad = 7;
+		BlockState primaryOre = switch (variant % 3) {
+			case 0 -> Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState();
+			case 1 -> Blocks.DEEPSLATE_EMERALD_ORE.defaultBlockState();
+			default -> Blocks.RAW_GOLD_BLOCK.defaultBlockState();
+		};
+		BlockState pedestalBlock = switch (variant % 3) {
+			case 0 -> Blocks.DIAMOND_BLOCK.defaultBlockState();
+			case 1 -> Blocks.EMERALD_BLOCK.defaultBlockState();
+			default -> Blocks.GOLD_BLOCK.defaultBlockState();
+		};
+		BlockState glow = (variant % 2 == 0) ? Blocks.VERDANT_FROGLIGHT.defaultBlockState() : Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState();
+
 		for (int dx = -rad; dx <= rad; dx++) {
-			for (int dy = -rad; dy <= rad; dy++) {
+			for (int dy = -4; dy <= rad; dy++) {
 				for (int dz = -rad; dz <= rad; dz++) {
 					double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
 					BlockPos p = new BlockPos(cx + dx, cy + dy, cz + dz);
-					if (d <= rad - 1.4) {
+					if (dy == -4 && Math.hypot(dx, dz) <= rad) {
+						level.setBlock(p, (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) ? Blocks.SEA_LANTERN.defaultBlockState() : Blocks.AMETHYST_BLOCK.defaultBlockState(), 2);
+					} else if (dy > -4 && d <= rad - 1.3) {
 						level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
-					} else if (d <= rad + 0.5) {
-						float roll = r.nextFloat();
-						BlockState b = roll < 0.14f ? Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState()
-							: (roll < 0.22f ? Blocks.SEA_LANTERN.defaultBlockState() : Blocks.AMETHYST_BLOCK.defaultBlockState());
-						level.setBlock(p, b, 2);
+					} else if (dy > -4 && d <= rad + 0.4) {
+						// Leave crisp walk-in cardinal arches open at floor level!
+						if (dy <= 0 && (Math.abs(dx) <= 2 || Math.abs(dz) <= 2)) {
+							level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+						} else {
+							float roll = r.nextFloat();
+							BlockState b = roll < 0.22f ? primaryOre
+								: (roll < 0.28f ? Blocks.ANCIENT_DEBRIS.defaultBlockState()
+								: (roll < 0.38f ? glow : Blocks.AMETHYST_BLOCK.defaultBlockState()));
+							level.setBlock(p, b, 2);
+						}
 					}
 				}
 			}
 		}
-		level.setBlock(new BlockPos(cx, cy - 5, cz), Blocks.DIAMOND_BLOCK.defaultBlockState(), 2);
-		placeLostAgeCacheChest(level, new BlockPos(cx, cy - 4, cz), LostAgePreset.DIAMOND_HOLLOWS, r);
+		level.setBlock(new BlockPos(cx, floorY + 1, cz), pedestalBlock, 2);
+		placeLostAgeCacheChest(level, new BlockPos(cx, floorY + 2, cz), LostAgePreset.DIAMOND_HOLLOWS, r);
 	}
 
 	private static void buildGildedSunTemple(ServerLevel level, int cx, int cz, Random r) {

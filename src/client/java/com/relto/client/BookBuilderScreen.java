@@ -357,15 +357,15 @@ public final class BookBuilderScreen extends Screen {
 				landWater = 70; landscapeDrift = 60; cosmosDrift = 55; climateDrift = 55; resources = 65;
 				w1 = WeatherType.THICK_FOG; w2 = WeatherType.RAIN; w3 = WeatherType.CLEAR;
 			}
-			case 10 -> { // Red Badlands & Benthusi Monoliths
+			case 10 -> { // Mars Red Plains & Underground Shelters
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;
-				terrainRelief = TerrainRelief.CANYONS_MESAS; primaryBiome = PrimaryBiome.RED_WASTELAND;
+				terrainRelief = TerrainRelief.FLAT_EXPANSE; primaryBiome = PrimaryBiome.RED_WASTELAND;
 				subterranean = SubterraneanType.LUSH_OASIS; dayLength = DayLength.LONG;
 				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
-				civilizationEra = CivilizationEra.FRONTIER; resourceFocus = ResourceFocus.GOLD_EMERALD;
+				civilizationEra = CivilizationEra.FRONTIER; resourceFocus = ResourceFocus.IRON_COAL;
 				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.UNDERGROUND_CAVERN;
-				landWater = 92; landscapeDrift = 68; cosmosDrift = 60; climateDrift = 55; resources = 60;
-				w1 = WeatherType.DUST_ASH; w2 = WeatherType.CLEAR; w3 = WeatherType.THICK_FOG;
+				landWater = 100; landscapeDrift = 40; cosmosDrift = 38; climateDrift = 55; resources = 60;
+				w1 = WeatherType.DUST_ASH; w2 = WeatherType.THUNDERSTORM; w3 = WeatherType.DUST_ASH;
 			}
 			case 11 -> { // Flat Meadow Builder
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_PLANET;

@@ -52,10 +52,11 @@ public final class WorldInfrastructureGenerator {
 		Random rand = new Random(cfg.seed() ^ 0x8F4C2B1AL);
 		boolean ruined = cfg.isRuinedCivilization();
 		boolean floating = ageGen.isFloatingWorld();
+		boolean mars = (cfg.primaryBiome() == PrimaryBiome.RED_WASTELAND);
 
-		// 1. Connect Arrival Dais Exit Node -> Primary Surface Settlement Hub Node via Lit Stair Road & Auto-Bridges!
+		// 1. Connect Arrival Dais Exit Node -> Primary Surface Settlement Hub Node via Cardinal Road / Sky-Bridge!
 		AgeConfig.TribeInfo primary = tribes.get(0);
-		if (!primary.underground() && !floating) {
+		if (!primary.underground()) {
 			StructureNodeGraph.ConnectionNode daisNode = (layout != null && layout.daisNode != null)
 				? layout.daisNode
 				: AgeStructureGenerator.computeDaisExitNode(level, cfg);
@@ -66,6 +67,24 @@ public final class WorldInfrastructureGenerator {
 					Direction.NORTH, StructureNodeGraph.NodeKind.PLAZA_HUB, primary.tribeId()
 				);
 			StructureNodeGraph.connectSurfaceNodes(level, ageGen, daisNode, primaryHub, pal, cfg, layout, ruined, rand);
+		}
+
+		// 1b. Floating Islands: Connect the Bigger Central Sky-Island (0, 72) to its 3 Surrounding Offshoot Sky-Islands via Cardinal Sky-Bridges!
+		if (floating) {
+			int centralY = AgeStructureGenerator.computeSafeGroundY(level, 0, 72);
+			int[][] offshoots = {
+				{34, 72, 60, 72, Direction.EAST.get2DDataValue()},
+				{-34, 72, -60, 72, Direction.WEST.get2DDataValue()},
+				{0, 106, 0, 132, Direction.SOUTH.get2DDataValue()}
+			};
+			for (int[] off : offshoots) {
+				Direction dir = Direction.from2DDataValue(off[4]);
+				int sy = AgeStructureGenerator.computeSafeGroundY(level, off[0], off[1]);
+				int ey = AgeStructureGenerator.computeSafeGroundY(level, off[2], off[3]);
+				StructureNodeGraph.ConnectionNode a = new StructureNodeGraph.ConnectionNode(off[0], Math.max(centralY, sy), off[1], dir, StructureNodeGraph.NodeKind.PLAZA_HUB, 0);
+				StructureNodeGraph.ConnectionNode b = new StructureNodeGraph.ConnectionNode(off[2], Math.max(centralY, ey), off[3], dir.getOpposite(), StructureNodeGraph.NodeKind.PLAZA_HUB, 0);
+				StructureNodeGraph.connectSurfaceNodes(level, ageGen, a, b, pal, cfg, layout, ruined, rand);
+			}
 		}
 
 		// 2. Inter-Tribe Connectivity: Lit Stair Trade Road for cooperating tribes; Contested Border Watchpost for warring factions!
@@ -93,8 +112,8 @@ public final class WorldInfrastructureGenerator {
 			}
 		}
 
-		// 3. Cardinal De-Duplicated Island-to-Island Arched Wooden Bridges (zero diagonal holes or duplicate bridges!)
-		if (!floating && cfg.worldStyle() == WorldStyle.OVERWORLD && cfg.landWaterRatio() < 88) {
+		// 3. Cardinal De-Duplicated Island-to-Island Arched Wooden Bridges (skipped on Floating Islands & dry Mars!)
+		if (!floating && !mars && cfg.worldStyle() == WorldStyle.OVERWORLD && cfg.landWaterRatio() < 88) {
 			connectNearbyIslands(level, ageGen, 0, 0, pal, layout, ruined, rand);
 			for (AgeConfig.TribeInfo tribe : tribes) {
 				if (!tribe.underground()) {
@@ -113,12 +132,12 @@ public final class WorldInfrastructureGenerator {
 				: new StructureNodeGraph.ConnectionNode(tribe.centerX(), sy, tribe.centerZ(), Direction.SOUTH, StructureNodeGraph.NodeKind.PLAZA_HUB, tribe.tribeId());
 
 			// 4a. Elaborate Island Harbor, Boathouse with real moored Boats, Fish-Drying Racks & Walkable Lighthouse!
-			if (!floating && cfg.worldStyle() == WorldStyle.OVERWORLD) {
+			if (!floating && !mars && cfg.worldStyle() == WorldStyle.OVERWORLD) {
 				tryBuildCoastalHarborAndLighthouse(level, ageGen, tribe.centerX(), tribe.centerZ(), hubNode, cfg, pal, layout, ruined, rand);
 			}
 
-			// 4b. Resource-Driven Civilization Industry Site (with cleared Surround + Node-Graph Road back to town!)
-			if (!floating && (cfg.resourceAbundance() >= 50 || cfg.resourceFocus() != ResourceFocus.AUTO)) {
+			// 4b. Resource-Driven Civilization Industry Site (skipped on Mars surface — surface is degraded ruins only!)
+			if (!floating && !mars && (cfg.resourceAbundance() >= 50 || cfg.resourceFocus() != ResourceFocus.AUTO)) {
 				buildCivilizationIndustrySite(level, ageGen, tribe, hubNode, cfg, pal, layout, ruined, rand);
 			}
 

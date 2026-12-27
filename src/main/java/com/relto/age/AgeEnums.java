@@ -305,10 +305,10 @@ public final class AgeEnums {
 
 	public enum LostAgePreset {
 		NONE("Standard Age", "", ""),
-		DIAMOND_HOLLOWS("The Diamond Hollows", "Fragile crystalline caverns overflowing with diamonds", "descriptive_book_lost_diamond"),
-		GILDED_REACH("Aurelia, The Gilded Reach", "Sun-drenched mesas of gold guarded by fierce Brutes", "descriptive_book_lost_gold"),
-		ASTRAL_FORGE("The Astral Forge", "Floating obsidian sky-spires veined with ancient debris", "descriptive_book_lost_astral"),
-		SUNKEN_TREASURY("The Sunken Treasury", "Luminous crystal seas hiding emerald & prismarine vaults", "descriptive_book_lost_sunken"),
+		DIAMOND_HOLLOWS("The Glittering Hollows", "Bioluminescent crystal caverns densely packed with diamonds, emeralds, gold & debris", "descriptive_book_lost_diamond"),
+		GILDED_REACH("The Glittering Hollows (Gilded)", "Bioluminescent crystal caverns overflowing with gold, diamonds & emeralds", "descriptive_book_lost_gold"),
+		ASTRAL_FORGE("The Glittering Hollows (Astral)", "Bioluminescent crystal caverns veined with ancient debris, diamonds & gold", "descriptive_book_lost_astral"),
+		SUNKEN_TREASURY("The Glittering Hollows (Prism)", "Bioluminescent crystal caverns glowing with emeralds, lapis & diamonds", "descriptive_book_lost_sunken"),
 		EVERBLOOM_SANCTUARY("The Everbloom Sanctuary", "A tranquil, eternal golden-hour paradise of scholars", "descriptive_book_lost_everbloom");
 
 		public final String title;
@@ -321,14 +321,17 @@ public final class AgeEnums {
 			this.coverModel = coverModel;
 		}
 
+		public boolean isOreCavern() {
+			return this == DIAMOND_HOLLOWS || this == GILDED_REACH || this == ASTRAL_FORGE || this == SUNKEN_TREASURY;
+		}
+
 		public static LostAgePreset byOrdinal(int idx) {
 			LostAgePreset[] v = values();
 			return v[Math.floorMod(idx, v.length)];
 		}
 
 		public static LostAgePreset randomLost(java.util.Random r) {
-			LostAgePreset[] pool = { DIAMOND_HOLLOWS, GILDED_REACH, ASTRAL_FORGE, SUNKEN_TREASURY, EVERBLOOM_SANCTUARY };
-			return pool[r.nextInt(pool.length)];
+			return r.nextFloat() < 0.68f ? DIAMOND_HOLLOWS : EVERBLOOM_SANCTUARY;
 		}
 	}
 

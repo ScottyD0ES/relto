@@ -6,6 +6,7 @@ import com.relto.age.AgeConfig;
 import com.relto.age.AgeEnums.*;
 import com.relto.age.AgePalette;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.ChunkPos;
@@ -16,6 +17,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -123,32 +125,40 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		}
 
 		// Biome-signature macro sculpting (for monumental alien vistas when not overridden by Flat/Floating!)
-		if (config.terrainRelief() != TerrainRelief.FLAT_EXPANSE && config.terrainRelief() != TerrainRelief.FLOATING_ISLES) {
+		if (config.lostAgePreset().isOreCavern()) {
+			// Bioluminescent Ore-Cavern Lost Age: floor sits gently around y=48 inside the glittering cavern dome!
+			return 48 + (int) Math.round(hills * 2.2);
+		}
+		if (config.primaryBiome() == PrimaryBiome.RED_WASTELAND && config.terrainRelief() != TerrainRelief.FLOATING_ISLES) {
+			// Mars Planet: broad, flatter wind-swept red plains with subtle dunes & very few low mesas (zero water!)
+			double gentleMesa = (cont > 0.48) ? Math.min(7.0, (cont - 0.48) * 18.0) : 0.0;
+			h = SEA_LEVEL + 5.5 + cont * 4.0 + hills * 2.1 + gentleMesa;
+		} else if (config.terrainRelief() != TerrainRelief.FLAT_EXPANSE && config.terrainRelief() != TerrainRelief.FLOATING_ISLES) {
 			if (config.primaryBiome() == PrimaryBiome.CRIMSON_SPIRES) {
-				// Broad vivid crimson valleys punctuated by razor-sharp dark charcoal alpine spire peaks!
 				double sharp = Math.pow(Math.max(0.0, detailNoise.ridged2(x * 0.011, z * 0.011, 3)), 1.65);
 				double valleyFloor = SEA_LEVEL + 7.0 + landBias * 0.35 + hills * 4.5;
 				h = valleyFloor + sharp * 74.0;
 			} else if (config.primaryBiome() == PrimaryBiome.ROSE_CHASM) {
-				// Stepped rose-terracotta plateaus sliced by deep misty chasms!
 				double ledge = Math.floor((cont * 2.4 + hills * 0.9) * 2.2) * 7.0;
 				double chasm = Math.abs(detailNoise.fbm2(x * 0.010 - 18, z * 0.010 + 31, 2));
 				double cut = chasm < 0.11 ? (0.11 - chasm) * 230.0 : 0.0;
 				h = SEA_LEVEL + 20.0 + landBias * 0.35 + ledge - cut;
 			} else if (config.primaryBiome() == PrimaryBiome.SPIRAL_FEN) {
-				// Soft undulating misty bioluminescent basins with dark mossy knolls!
 				h = SEA_LEVEL + 5.0 + landBias * 0.35 + cont * 12.0 + hills * 6.0;
 			} else if (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD) {
-				// Gentle ancient mossy cathedral forest floor so 60-block titanic trunks & D'ni arches shine!
 				h = SEA_LEVEL + 8.0 + landBias * 0.25 + cont * 9.0 + hills * 4.5;
 			} else if (config.primaryBiome() == PrimaryBiome.TELEDAHN_LAGOON) {
-				// Moody shallow golden lagoon with mossy islets & giant toadstool flats (Uru photo-1!)
 				h = SEA_LEVEL - 1.0 + landBias * 0.22 + cont * 8.5 + hills * 3.5;
 			}
 		}
 
+		// Floating Islands: keep sky-island decks gently leveled around y=90..94 so cardinal Sky-Bridges span cleanly!
+		if (config.terrainRelief() == TerrainRelief.FLOATING_ISLES) {
+			h = 91.0 + hills * 3.0;
+		}
+
 		// Singular Island radial falloff (compact ~92-block Pocket Vault for Lost Ages; grand Myst Island otherwise!)
-		if (config.worldScope() == WorldScope.SINGLE_ISLAND) {
+		if (config.worldScope() == WorldScope.SINGLE_ISLAND && config.primaryBiome() != PrimaryBiome.RED_WASTELAND) {
 			double dist = Math.hypot(x, z);
 			double islandR = config.isLostAge()
 				? (90.0 + continentNoise.noise2(Math.atan2(z, x) * 2.0, 1.5) * 14.0)
@@ -162,12 +172,12 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 
 		// Always guarantee habitable arrival landmass around (0, 0) even on 0% Water World!
 		double spawnDist = Math.hypot(x, z);
-		int minArrivalY = (config.terrainRelief() == TerrainRelief.FLOATING_ISLES) ? 92 : SEA_LEVEL + 6;
+		int minArrivalY = (config.terrainRelief() == TerrainRelief.FLOATING_ISLES) ? 91 : SEA_LEVEL + 6;
 		if (spawnDist < 68.0) {
 			double blend = Math.max(0.0, 1.0 - (spawnDist / 68.0));
 			double smooth = blend * blend * (3.0 - 2.0 * blend);
 			if (h < minArrivalY) {
-				h = h * (1.0 - smooth) + (minArrivalY + hills * 3.0) * smooth;
+				h = h * (1.0 - smooth) + (minArrivalY + hills * 2.5) * smooth;
 			}
 		}
 
@@ -178,14 +188,19 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	 * Final surface height with Dais (0,0), Settlement terraces, and Major Discovery Citadel plateau sculpting!
 	 */
 	public int computeSurfaceY(int x, int z) {
+		if (config.lostAgePreset().isOreCavern()) {
+			double d = Math.hypot(x, z);
+			if (d <= 16.0) return 48; // Flat gleaming Arrival Dais chamber floor right inside the cavern!
+			return computeRawSurfaceY(x, z);
+		}
 		int raw = computeRawSurfaceY(x, z);
 
 		// Flatten Arrival Dais footprint smoothly at (0, 0)
 		int daisY = Math.max(SEA_LEVEL + 4, computeRawSurfaceY(0, 0));
 		double dSpawn = Math.hypot(x, z);
 		if (dSpawn <= 14.0) return daisY;
-		if (dSpawn < 28.0) {
-			double t = (dSpawn - 14.0) / 14.0;
+		if (dSpawn < 26.0) {
+			double t = (dSpawn - 14.0) / 12.0;
 			double s = t * t * (3.0 - 2.0 * t);
 			return (int) Math.round(daisY * (1.0 - s) + raw * s);
 		}
@@ -209,7 +224,6 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			if (dt < 68.0) {
 				int anchorY = Math.max(SEA_LEVEL + 5, computeRawSurfaceY(tribe.centerX(), tribe.centerZ()));
 				if (dt <= 42.0) {
-					// Step gently into clean 2-block terraces across the expansive village hillside
 					int delta = Math.max(-6, Math.min(6, (raw - anchorY) / 3));
 					int terraced = anchorY + (delta / 2) * 2;
 					return Math.max(SEA_LEVEL + 3, terraced);
@@ -225,30 +239,52 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	public int getArrivalDaisY() {
+		if (config.lostAgePreset().isOreCavern()) return 48;
 		return Math.max(SEA_LEVEL + 4, computeRawSurfaceY(0, 0));
 	}
 
 	/**
-	 * Continuous floating-island density (0..1) using low-frequency smooth blobs & tapered island radii
-	 * so floating islands have clean inverted-cone undersides with ZERO stray 1-block floating crumbs!
+	 * Floating Islands Architecture:
+	 * - Scenic Arrival Dais Sky-Island at (0, 0) [radius 24]
+	 * - BIGGER Central Sky-Island at (0, 72) [radius 52] holding the town comfortably with zero dangling stilts!
+	 * - 3 Surrounding Offshoot Sky-Islands at East (72, 72), West (-72, 72), South (0, 144) [radius 22-24]
+	 *   connected via Cardinal Sky-Bridges!
 	 */
 	public double floatingIslandDensity(int x, int z) {
 		double best = 0.0;
+		// 1. Arrival Dais Sky-Island at (0, 0)
 		double dSpawn = Math.hypot(x, z);
-		if (dSpawn < 46.0) {
-			best = Math.max(best, 1.0 - (dSpawn / 46.0));
+		if (dSpawn < 24.0) {
+			best = Math.max(best, 1.0 - (dSpawn / 24.0));
 		}
+		// 2. Bigger Central Sky-Island at (0, 72)
+		double dCentral = Math.hypot(x, z - 72.0);
+		if (dCentral < 52.0) {
+			best = Math.max(best, 1.0 - (dCentral / 52.0));
+		}
+		// 3. Three Surrounding Offshoot Sky-Islands around the Bigger Central Island!
+		int[][] offshoots = {{72, 72, 23}, {-72, 72, 23}, {0, 144, 24}};
+		for (int[] off : offshoots) {
+			double dOff = Math.hypot(x - off[0], z - off[1]);
+			if (dOff < off[2]) {
+				best = Math.max(best, 1.0 - (dOff / off[2]));
+			}
+		}
+		// 4. Rare Major Discovery Sky-Island
 		if (discoverySite != null) {
 			double dd = Math.hypot(x - discoverySite.x(), z - discoverySite.z());
-			if (dd < 26.0) best = Math.max(best, 1.0 - (dd / 26.0));
+			if (dd < 28.0) best = Math.max(best, 1.0 - (dd / 28.0));
 		}
+		// 5. Additional Settlement Island (if any beyond primary)
 		for (AgeConfig.TribeInfo tribe : tribes) {
 			double dt = Math.hypot(x - tribe.centerX(), z - tribe.centerZ());
-			if (dt < 38.0) best = Math.max(best, 1.0 - (dt / 38.0));
+			double tr = (tribe.tribeId() == 0) ? 52.0 : 38.0;
+			if (dt < tr) best = Math.max(best, 1.0 - (dt / tr));
 		}
-		if (config.worldScope() != WorldScope.SINGLE_ISLAND) {
-			double threshold = 0.44 - (config.landWaterRatio() / 100.0) * 0.36;
-			double n = continentNoise.fbm2(x * 0.0062, z * 0.0062, 2);
+		// 6. Distant scenic sky-archipelago islands beyond the core cluster
+		if (config.worldScope() != WorldScope.SINGLE_ISLAND && Math.hypot(x, z - 72.0) > 96.0) {
+			double threshold = 0.48 - (config.landWaterRatio() / 100.0) * 0.30;
+			double n = continentNoise.fbm2(x * 0.0068, z * 0.0068, 2);
 			if (n > threshold) {
 				best = Math.max(best, Math.min(1.0, (n - threshold) / 0.45));
 			}
@@ -257,12 +293,13 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	public boolean isFloatingWorld() {
+		if (config.lostAgePreset().isOreCavern()) return false;
 		return config.terrainRelief() == TerrainRelief.FLOATING_ISLES || config.worldStyle() == WorldStyle.END;
 	}
 
 	public boolean hasSolidGroundAt(int x, int z) {
 		if (!isFloatingWorld()) return true;
-		return floatingIslandDensity(x, z) > 0.36;
+		return floatingIslandDensity(x, z) > 0.30;
 	}
 
 	private BlockState pickSurfaceBlock(int x, int z, int topY, int subBiome) {
@@ -411,7 +448,9 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 
 		boolean floating = isFloatingWorld();
-		boolean hasFluidSea = !floating && config.landWaterRatio() < 95 && config.worldStyle() != WorldStyle.END;
+		boolean oreCavern = config.lostAgePreset().isOreCavern();
+		boolean hasFluidSea = !floating && !oreCavern && config.primaryBiome() != PrimaryBiome.RED_WASTELAND
+			&& config.landWaterRatio() < 95 && config.worldStyle() != WorldStyle.END;
 		BlockState fluid = palette.fluidState();
 		BlockState stone = palette.primaryStoneState();
 		BlockState deep = palette.deepStoneState();
@@ -425,12 +464,62 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				int wz = minZ + lz;
 				int subBiome = getSubBiomeVariant(wx, wz);
 
+				// UNIFIED BIOLUMINESCENT ORE-CAVERN LOST AGE ("The Glittering Hollows"):
+				// Vaulted subterranean crystal grotto packed densely with Diamonds, Emeralds, Gold, Debris, Lapis & Amethyst!
+				if (oreCavern) {
+					double dist = Math.hypot(wx, wz);
+					double radNoise = continentNoise.noise2(wx * 0.025, wz * 0.025) * 14.0;
+					double cavernR = 92.0 + radNoise;
+					double norm = Math.min(1.0, dist / Math.max(24.0, cavernR));
+					double dome = Math.sqrt(Math.max(0.0, 1.0 - norm * norm));
+
+					int floorY = (dist <= 16.0)
+						? 48
+						: (int) Math.round(45.0 + detailNoise.fbm2(wx * 0.035, wz * 0.035, 3) * 4.5 + (norm > 0.72 ? (norm - 0.72) * 28.0 : 0.0));
+					int ceilY = (int) Math.round(52.0 + dome * 34.0 + detailNoise.fbm2(wx * 0.04, wz * 0.04, 2) * 5.0);
+					// Organic ore-studded rock pillars & hanging stalactites away from Arrival Dais!
+					double pillarN = detailNoise.ridged2(wx * 0.042 + 11.0, wz * 0.042 - 7.0, 2);
+					boolean isPillar = dist > 20.0 && dist < cavernR - 8.0 && pillarN > 0.80;
+					int stalactiteDrop = (dist > 17.0 && pillarN > 0.56) ? (int) Math.round((pillarN - 0.56) * 26.0) : 0;
+
+					for (int y = minY; y <= 98; y++) {
+						pos.set(wx, y, wz);
+						if (y <= minY + 1 || y >= 97) {
+							chunk.setBlockState(pos, bedrock);
+							continue;
+						}
+						boolean inCavernVoid = !isPillar && dist < cavernR && y > floorY && y < (ceilY - stalactiteDrop);
+						if (inCavernVoid) {
+							// Shimmering illuminated crystal pools in low cavern hollows (away from Dais!)
+							if (dist > 18.0 && y <= 45) {
+								chunk.setBlockState(pos, Blocks.WATER.defaultBlockState());
+							}
+							continue;
+						}
+						// Bioluminescent crystal & ore cavern crust!
+						if (y == floorY && dist > 18.0 && floorY <= 44) {
+							chunk.setBlockState(pos, ((wx + wz) & 3) == 0 ? Blocks.SEA_LANTERN.defaultBlockState() : Blocks.AMETHYST_BLOCK.defaultBlockState());
+						} else if (y == floorY && dist <= 16.0) {
+							chunk.setBlockState(pos, Blocks.POLISHED_DEEPSLATE.defaultBlockState());
+						} else if (y == floorY || y == ceilY - stalactiteDrop) {
+							double g = detailNoise.noise2(wx * 0.14 + y * 0.09, wz * 0.14);
+							if (g > 0.58) chunk.setBlockState(pos, Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState());
+							else if (g > 0.42) chunk.setBlockState(pos, Blocks.AMETHYST_BLOCK.defaultBlockState());
+							else if (g < -0.52) chunk.setBlockState(pos, Blocks.VERDANT_FROGLIGHT.defaultBlockState());
+							else chunk.setBlockState(pos, Blocks.DEEPSLATE.defaultBlockState());
+						} else {
+							chunk.setBlockState(pos, (y < 52) ? Blocks.DEEPSLATE.defaultBlockState() : Blocks.TUFF.defaultBlockState());
+						}
+					}
+					continue;
+				}
+
 				if (floating) {
 					double dens = floatingIslandDensity(wx, wz);
 					if (dens <= 0.08) continue; // Clean cutoff eliminates tiny floating crumbs!
 					int top = computeSurfaceY(wx, wz);
 					double rimTaper = Math.sqrt((dens - 0.08) / 0.92);
-					double thickness = 3.0 + rimTaper * (20.0 + Math.abs(detailNoise.fbm2(wx * 0.03, wz * 0.03, 2)) * 8.0);
+					double thickness = 3.0 + rimTaper * (22.0 + Math.abs(detailNoise.fbm2(wx * 0.03, wz * 0.03, 2)) * 8.0);
 					int bot = Math.max(minY + 14, top - (int) Math.round(thickness));
 					BlockState topBlock = pickSurfaceBlock(wx, wz, top, subBiome);
 					for (int y = bot; y <= top; y++) {
@@ -454,9 +543,9 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					for (AgeConfig.TribeInfo t : tribes) {
 						if (t.underground()) {
 							double d = Math.hypot(wx - t.centerX(), wz - t.centerZ());
-							if (d < 34.0) {
+							if (d < 36.0) {
 								inOasisHub = true;
-								double dome = Math.sqrt(Math.max(0.0, 1.0 - (d / 34.0) * (d / 34.0)));
+								double dome = Math.sqrt(Math.max(0.0, 1.0 - (d / 36.0) * (d / 36.0)));
 								oasisCeiling = (int) Math.round(28 + dome * 20);
 								break;
 							}
@@ -494,8 +583,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					}
 
 					if (carved) {
-						if (inOasisHub && y <= oasisFloor + 2) {
-							// Shallow crystal underground lake around oasis perimeter!
+						if (inOasisHub && y <= oasisFloor + 2 && config.primaryBiome() != PrimaryBiome.RED_WASTELAND) {
 							double dCenter = tribes.isEmpty() ? 99 : Math.hypot(wx - tribes.get(0).centerX(), wz - tribes.get(0).centerZ());
 							if (dCenter > 15.0 && dCenter < 27.0) {
 								chunk.setBlockState(pos, Blocks.WATER.defaultBlockState());
@@ -542,31 +630,29 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		int minX = cp.getMinBlockX();
 		int minZ = cp.getMinBlockZ();
 		Random rand = new Random(config.seed() ^ (cp.x() * 341873128712L + cp.z() * 132897987541L));
-		int veins = switch (config.lostAgePreset()) {
-			case DIAMOND_HOLLOWS -> 52;
-			case GILDED_REACH -> 46;
-			case ASTRAL_FORGE -> 44;
-			case SUNKEN_TREASURY -> 42;
-			default -> {
-				int base = 5 + (config.resourceAbundance() / 6); // 5..21 veins per chunk!
-				if (config.resourceFocus() != ResourceFocus.AUTO && config.resourceFocus() != ResourceFocus.TIMBER_HARVEST) {
-					base += 8;
-				}
-				yield base;
+		boolean oreCavern = config.lostAgePreset().isOreCavern();
+		int veins;
+		if (oreCavern) {
+			veins = 88; // Super-dense sparkling treasure cavern dump!
+		} else {
+			int base = 5 + (config.resourceAbundance() / 6);
+			if (config.resourceFocus() != ResourceFocus.AUTO && config.resourceFocus() != ResourceFocus.TIMBER_HARVEST) {
+				base += 8;
 			}
-		};
+			veins = base;
+		}
 
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		for (int i = 0; i < veins; i++) {
 			int ox = minX + rand.nextInt(16);
 			int oz = minZ + rand.nextInt(16);
-			int oy = (config.lostAgePreset() == LostAgePreset.ASTRAL_FORGE)
-				? (56 + rand.nextInt(64))
-				: (config.isLostAge() ? (-40 + rand.nextInt(155)) : (-48 + rand.nextInt(135)));
+			int oy = oreCavern
+				? (26 + rand.nextInt(68))
+				: (-48 + rand.nextInt(135));
 			BlockState ore = pickOreForWorld(oy, rand);
 			if (ore == null) continue;
-			int size = config.isLostAge()
-				? (6 + rand.nextInt(7))
+			int size = oreCavern
+				? (7 + rand.nextInt(8))
 				: (3 + rand.nextInt(3 + config.resourceAbundance() / 28));
 			for (int s = 0; s < size; s++) {
 				int px = ox + rand.nextInt(3) - 1;
@@ -574,11 +660,12 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				int pz = oz + rand.nextInt(3) - 1;
 				if (px < minX || px >= minX + 16 || pz < minZ || pz >= minZ + 16) continue;
 				if (py <= chunk.getMinY() + 2 || py >= chunk.getMaxY() - 2) continue;
+				if (oreCavern && Math.hypot(px, pz) < 16.0 && py >= 47) continue; // Keep Dais floor crisp!
 				pos.set(px, py, pz);
 				BlockState existing = chunk.getBlockState(pos);
 				boolean replaceable = existing.is(palette.primaryStone()) || existing.is(palette.deepStone()) || existing.is(palette.subsurface());
-				if (config.isLostAge() && !existing.isAir() && !existing.is(Blocks.BEDROCK) && !existing.is(Blocks.WATER) && !existing.is(Blocks.LAVA)) {
-					replaceable = true; // Pocket Vault Lost Ages visibly gleam with exposed ore seams!
+				if (oreCavern && !existing.isAir() && !existing.is(Blocks.BEDROCK) && !existing.is(Blocks.WATER) && !existing.is(Blocks.LAVA) && !existing.is(Blocks.POLISHED_DEEPSLATE)) {
+					replaceable = true;
 				}
 				if (replaceable) {
 					chunk.setBlockState(pos, ore);
@@ -591,34 +678,15 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		int rich = config.resourceAbundance();
 		float roll = rand.nextFloat();
 
-		// 1. Bespoke Ridiculously Rich Veins for Compact Pocket Vault Lost Ages!
-		switch (config.lostAgePreset()) {
-			case DIAMOND_HOLLOWS -> {
-				if (roll < 0.56f) return (y < 16 ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.DIAMOND_ORE).defaultBlockState();
-				if (roll < 0.72f) return Blocks.AMETHYST_BLOCK.defaultBlockState();
-				if (roll < 0.85f) return Blocks.LAPIS_ORE.defaultBlockState();
-				if (roll < 0.94f) return Blocks.EMERALD_ORE.defaultBlockState();
-				return Blocks.SEA_LANTERN.defaultBlockState();
-			}
-			case GILDED_REACH -> {
-				if (roll < 0.48f) return Blocks.GOLD_ORE.defaultBlockState();
-				if (roll < 0.72f) return Blocks.RAW_GOLD_BLOCK.defaultBlockState();
-				if (roll < 0.88f) return Blocks.GILDED_BLACKSTONE.defaultBlockState();
-				return Blocks.GOLD_BLOCK.defaultBlockState();
-			}
-			case ASTRAL_FORGE -> {
-				if (roll < 0.34f) return Blocks.ANCIENT_DEBRIS.defaultBlockState();
-				if (roll < 0.65f) return Blocks.NETHER_GOLD_ORE.defaultBlockState();
-				if (roll < 0.85f) return Blocks.GILDED_BLACKSTONE.defaultBlockState();
-				return Blocks.CRYING_OBSIDIAN.defaultBlockState();
-			}
-			case SUNKEN_TREASURY -> {
-				if (roll < 0.44f) return Blocks.EMERALD_ORE.defaultBlockState();
-				if (roll < 0.68f) return Blocks.DIAMOND_ORE.defaultBlockState();
-				if (roll < 0.86f) return Blocks.PRISMARINE_BRICKS.defaultBlockState();
-				return Blocks.SEA_LANTERN.defaultBlockState();
-			}
-			default -> {}
+		// 1. Unified Bioluminescent Multi-Ore Cavern Dump ("The Glittering Hollows"): EVERY valuable real ore & crystal!
+		if (config.lostAgePreset().isOreCavern()) {
+			if (roll < 0.28f) return Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState();
+			if (roll < 0.46f) return Blocks.DEEPSLATE_EMERALD_ORE.defaultBlockState();
+			if (roll < 0.62f) return (rand.nextBoolean() ? Blocks.DEEPSLATE_GOLD_ORE : Blocks.RAW_GOLD_BLOCK).defaultBlockState();
+			if (roll < 0.72f) return Blocks.ANCIENT_DEBRIS.defaultBlockState();
+			if (roll < 0.84f) return Blocks.DEEPSLATE_LAPIS_ORE.defaultBlockState();
+			if (roll < 0.93f) return Blocks.AMETHYST_BLOCK.defaultBlockState();
+			return (rand.nextBoolean() ? Blocks.SEA_LANTERN : Blocks.PEARLESCENT_FROGLIGHT).defaultBlockState();
 		}
 
 		// 2. Player-chosen Resource Focus (real usable Minecraft ores; rare choices destabilize the Age!)
@@ -689,6 +757,12 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		int minX = cp.getMinBlockX();
 		int minZ = cp.getMinBlockZ();
 		Random rand = new Random(config.seed() ^ (cp.x() * 918273L + cp.z() * 482917L));
+
+		// Bioluminescent Ore-Cavern Lost Age: hang sparkling Glow Berry vines, Froglight clusters & ore crystals!
+		if (config.lostAgePreset().isOreCavern()) {
+			decorateBioluminescentOreCavern(level, minX, minZ, rand);
+			return;
+		}
 
 		// Keep Arrival Dais (0,0) and settlement centers clean of stray wild trees & monoliths
 		if (Math.hypot(minX + 8, minZ + 8) < 22.0) return;
@@ -936,14 +1010,9 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					if (level.getBlockState(p).isAir()) {
 						level.setBlock(p, Blocks.OAK_LEAVES.defaultBlockState(), 2);
 					}
-					if (dy == -1 && (Math.abs(dx) >= r - 1 || Math.abs(dz) >= r - 1) && rand.nextInt(3) == 0) {
-						int vLen = 3 + rand.nextInt(5);
-						for (int v = 1; v <= vLen; v++) {
-							BlockPos vp = p.below(v);
-							if (level.getBlockState(vp).isAir()) {
-								level.setBlock(vp, Blocks.WEEPING_VINES_PLANT.defaultBlockState(), 2);
-							} else break;
-						}
+					if (dy == -1 && (Math.abs(dx) >= r - 1 || Math.abs(dz) >= r - 1) && rand.nextInt(4) == 0 && level.ensureCanWrite(p)) {
+						level.setBlock(p, Blocks.MOSS_BLOCK.defaultBlockState(), 2);
+						placeHangingVineColumn(level, p, 2 + rand.nextInt(4), Blocks.WEEPING_VINES_PLANT, Blocks.WEEPING_VINES, false);
 					}
 				}
 			}
@@ -1069,15 +1138,10 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 							: (dy == 0 && rand.nextInt(9) == 0 ? Blocks.DYED_TERRACOTTA.magenta().defaultBlockState() : Blocks.CHERRY_LEAVES.defaultBlockState());
 						safeSetIfAir(level, p, leaf);
 
-						// Long dramatic hanging curtains of dark weeping vines!
-						if (dy == 0 && dist >= tr - 2.0 && rand.nextInt(4) == 0) {
-							int vLen = 6 + rand.nextInt(9);
-							for (int v = 1; v <= vLen; v++) {
-								BlockPos vp = p.below(v);
-								if (level.ensureCanWrite(vp) && level.getBlockState(vp).isAir()) {
-									safeSetBlock(level, vp, Blocks.WEEPING_VINES_PLANT.defaultBlockState());
-								} else break;
-							}
+						// Long dramatic hanging curtains of dark weeping vines (anchored to sturdy wart nodes + proper tip!)
+						if (dy == 0 && dist >= tr - 2.0 && rand.nextInt(5) == 0 && level.ensureCanWrite(p)) {
+							safeSetBlock(level, p, Blocks.NETHER_WART_BLOCK.defaultBlockState());
+							placeHangingVineColumn(level, p, 4 + rand.nextInt(6), Blocks.WEEPING_VINES_PLANT, Blocks.WEEPING_VINES, false);
 						}
 					}
 				}
@@ -1432,10 +1496,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					BlockPos lp = base.offset(cx + dx, dy, cz + dz);
 					safeSetIfAir(level, lp, crown);
 					if (dy == h - 2 && d >= r - 1.0 && rand.nextInt(6) == 0) {
-						int vLen = 1 + rand.nextInt(3);
-						for (int v = 1; v <= vLen; v++) {
-							safeSetIfAir(level, lp.below(v), Blocks.WEEPING_VINES_PLANT.defaultBlockState());
-						}
+						placeHangingVineColumn(level, lp, 1 + rand.nextInt(3), Blocks.WEEPING_VINES_PLANT, Blocks.WEEPING_VINES, false);
 					}
 				}
 			}
@@ -1881,7 +1942,8 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				}
 			} else if (config.primaryBiome() == PrimaryBiome.CRIMSON_SPIRES) {
 				if (below.is(Blocks.CRIMSON_NYLIUM) || below.is(Blocks.NETHER_WART_BLOCK)) {
-					level.setBlock(p, rand.nextInt(5) == 0 ? Blocks.CRIMSON_FUNGUS.defaultBlockState() : Blocks.CRIMSON_ROOTS.defaultBlockState(), 2);
+					BlockState plant = rand.nextInt(5) == 0 ? Blocks.CRIMSON_FUNGUS.defaultBlockState() : Blocks.CRIMSON_ROOTS.defaultBlockState();
+					if (plant.canSurvive(level, p)) level.setBlock(p, plant, 2);
 				}
 			} else if (config.primaryBiome() == PrimaryBiome.SPIRAL_FEN) {
 				if (below.is(Blocks.WARPED_NYLIUM) || below.is(Blocks.MOSS_BLOCK) || below.is(Blocks.SCULK)) {
@@ -1890,10 +1952,10 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 						case 1 -> Blocks.NETHER_SPROUTS.defaultBlockState();
 						default -> Blocks.WARPED_ROOTS.defaultBlockState();
 					};
-					level.setBlock(p, plant, 2);
+					if (plant.canSurvive(level, p)) level.setBlock(p, plant, 2);
 				}
 			} else if (config.primaryBiome() == PrimaryBiome.ROSE_CHASM) {
-				if (rand.nextInt(3) == 0 && below.isSolidRender()) {
+				if (rand.nextInt(3) == 0 && Blocks.CRIMSON_ROOTS.defaultBlockState().canSurvive(level, p)) {
 					level.setBlock(p, Blocks.CRIMSON_ROOTS.defaultBlockState(), 2);
 				}
 			} else if ((config.primaryBiome() == PrimaryBiome.OPEN_MEADOW || config.lostAgePreset() == LostAgePreset.EVERBLOOM_SANCTUARY)
@@ -2011,22 +2073,98 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			int cz = minZ + 2 + rand.nextInt(12);
 			for (int y = 24; y < 52; y++) {
 				BlockPos p = new BlockPos(cx, y, cz);
-				if (level.getBlockState(p).isAir() && level.getBlockState(p.above()).isSolidRender()) {
+				if (level.getBlockState(p).isAir() && level.getBlockState(p.above()).isFaceSturdy(level, p.above(), Direction.DOWN)) {
 					// Hang glow berries or spore blossoms from cavern ceiling!
 					if (rand.nextInt(4) == 0) {
 						level.setBlock(p, Blocks.SPORE_BLOSSOM.defaultBlockState(), 2);
 					} else {
-						int len = 2 + rand.nextInt(4);
-						for (int v = 0; v < len; v++) {
-							BlockPos vp = p.below(v);
-							if (level.getBlockState(vp).isAir()) {
-								level.setBlock(vp, Blocks.CAVE_VINES.defaultBlockState(), 2);
-							} else break;
-						}
+						placeHangingVineColumn(level, p.above(), 2 + rand.nextInt(4), Blocks.CAVE_VINES_PLANT, Blocks.CAVE_VINES, true);
 					}
 					break;
 				}
 			}
+		}
+	}
+
+	private void decorateBioluminescentOreCavern(WorldGenLevel level, int minX, int minZ, Random rand) {
+		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+		// 1. Hang glowing Glow Berry vines from the vaulted cavern ceiling (strictly sturdy ceiling + guaranteed tip!)
+		for (int i = 0; i < 16; i++) {
+			int wx = minX + rand.nextInt(16);
+			int wz = minZ + rand.nextInt(16);
+			if (Math.hypot(wx, wz) < 15.0) continue; // Keep Arrival Dais ceiling clean!
+			for (int y = 90; y >= 56; y--) {
+				p.set(wx, y, wz);
+				BlockPos ceilingPos = p.above();
+				if (level.getBlockState(p).isAir() && level.getBlockState(ceilingPos).isFaceSturdy(level, ceilingPos, Direction.DOWN)) {
+					placeHangingVineColumn(level, ceilingPos, 4 + rand.nextInt(9), Blocks.CAVE_VINES_PLANT, Blocks.CAVE_VINES, true);
+					break;
+				}
+			}
+		}
+
+		// 2. Place sparkling exposed ore crystal spires & froglight beacons rising from the cavern floor!
+		for (int i = 0; i < 6; i++) {
+			int wx = minX + rand.nextInt(16);
+			int wz = minZ + rand.nextInt(16);
+			if (Math.hypot(wx, wz) < 19.0) continue;
+			for (int y = 44; y <= 62; y++) {
+				p.set(wx, y, wz);
+				if (level.getBlockState(p).isAir() && level.getBlockState(p.below()).isSolidRender()) {
+					BlockState core = switch (rand.nextInt(5)) {
+						case 0 -> Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState();
+						case 1 -> Blocks.DEEPSLATE_EMERALD_ORE.defaultBlockState();
+						case 2 -> Blocks.RAW_GOLD_BLOCK.defaultBlockState();
+						case 3 -> Blocks.AMETHYST_BLOCK.defaultBlockState();
+						default -> Blocks.ANCIENT_DEBRIS.defaultBlockState();
+					};
+					int spireH = 2 + rand.nextInt(4);
+					for (int dy = 0; dy < spireH; dy++) {
+						level.setBlock(new BlockPos(wx, y + dy, wz), core, 2);
+					}
+					BlockState cap = rand.nextBoolean() ? Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState() : Blocks.AMETHYST_CLUSTER.defaultBlockState();
+					level.setBlock(new BlockPos(wx, y + spireH, wz), cap, 2);
+					break;
+				}
+			}
+		}
+	}
+
+	/**
+	 * Safely places a hanging vine column (Weeping Vines or Glow Berry Cave Vines) strictly underneath a verified
+	 * sturdy full-face block, pre-measuring contiguous air and ALWAYS terminating with the proper Head/Tip block!
+	 * Eliminates dropped vine item lag across Crimson Spires, Violet Canopy, Spiral Fen, and Ore Caverns!
+	 */
+	private static void placeHangingVineColumn(
+		WorldGenLevel level, BlockPos anchorPos, int maxLen,
+		Block bodyBlock, Block headBlock, boolean glowBerries
+	) {
+		if (maxLen <= 0 || !level.ensureCanWrite(anchorPos)) return;
+		BlockState anchor = level.getBlockState(anchorPos);
+		// Must hang from a genuinely sturdy full bottom face (NEVER leaves, slabs, glass, or air!)
+		if (!anchor.isFaceSturdy(level, anchorPos, Direction.DOWN)) return;
+		BlockPos firstPos = anchorPos.below();
+		if (!level.ensureCanWrite(firstPos) || !level.getBlockState(firstPos).isAir()) return;
+		if (!headBlock.defaultBlockState().canSurvive(level, firstPos)) return;
+
+		// Measure exact contiguous air column FIRST (stopping 1 block clear of floor/water so vines never clip!)
+		int actualLen = 0;
+		for (int v = 1; v <= maxLen; v++) {
+			BlockPos vp = anchorPos.below(v);
+			if (!level.ensureCanWrite(vp) || !level.getBlockState(vp).isAir()) break;
+			if (v > 1 && !level.getBlockState(vp.below()).isAir()) break;
+			actualLen = v;
+		}
+		if (actualLen <= 0) return;
+
+		for (int v = 1; v <= actualLen; v++) {
+			BlockPos vp = anchorPos.below(v);
+			boolean tip = (v == actualLen);
+			BlockState state = tip ? headBlock.defaultBlockState() : bodyBlock.defaultBlockState();
+			if (glowBerries && state.hasProperty(CaveVines.BERRIES)) {
+				state = state.setValue(CaveVines.BERRIES, tip || (v % 2 == 0));
+			}
+			level.setBlock(vp, state, 2);
 		}
 	}
 

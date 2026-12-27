@@ -56,7 +56,7 @@ public final class AgePalette {
 
 	public static BlockPalette resolveBlocks(AgeConfig cfg) {
 		int drift = cfg.landscapeDrift();
-		Block fluid = switch (cfg.worldStyle()) {
+		Block fluid = (cfg.primaryBiome() == PrimaryBiome.RED_WASTELAND) ? Blocks.AIR : switch (cfg.worldStyle()) {
 			case NETHER -> Blocks.LAVA;
 			case END -> Blocks.AIR;
 			case OVERWORLD -> Blocks.WATER;
@@ -306,18 +306,18 @@ public final class AgePalette {
 				fogStart = 0.10f; fogEnd = 0.48f;
 			}
 			case RED_WASTELAND -> {
-				if (cfg.cosmosDrift() >= 55) {
-					// Benthusi Maroon-to-Coral Exoplanet (from user's Benthusi reference!)
-					sky = 0x361C24; horizon = 0xE86C6A; fog = 0x96454C;
+				if (cfg.cosmosDrift() >= 68) {
+					// Benthusi Maroon-to-Coral Exoplanet
+					sky = 0x5A1C20; horizon = 0xE86258; fog = 0xA83E38;
 					grass = 0x8F4544; foliage = 0x7E383C; water = 0x9E504B;
 					sun = 0xFFB8A6; moon = 0xF2D4DC;
-					fogStart = 0.28f; fogEnd = 0.78f;
+					fogStart = 0.14f; fogEnd = 0.56f;
 				} else {
-					// Martian Red Mountains & Red Sky
-					sky = 0xB84632; horizon = 0xDE6E4B; fog = 0xC75A3C;
+					// Martian Red Sky & Heavy Red Dust-Storm Haze
+					sky = 0xB83222; horizon = 0xE05B3A; fog = 0xC4462C;
 					grass = 0xA84B2F; foliage = 0x993E28; water = 0xA65B3C;
 					sun = 0xFFD9BA; moon = 0xF2D6CE;
-					fogStart = 0.22f; fogEnd = 0.70f;
+					fogStart = 0.08f; fogEnd = 0.44f;
 				}
 			}
 			case GLACIAL_TUNDRA -> {
