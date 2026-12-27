@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "relto:relto_book",
+    "relto:overworld_book",
+    "relto:descriptive_book",
+    "relto:linking_book"
+  ]
+}

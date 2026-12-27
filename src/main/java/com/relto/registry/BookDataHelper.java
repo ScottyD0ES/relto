@@ -91,6 +91,60 @@ public final class BookDataHelper {
 		}
 	}
 
+	/**
+	 * Maps any Relto book stack to one of 16 colored Bookstand cover styles (0..15) so every placed book
+	 * on a Bookstand displays its distinct world-matched cover!
+	 */
+	public static int resolveBookCoverIndex(ItemStack stack) {
+		if (stack == null || stack.isEmpty()) return 0;
+		if (stack.is(ReltoItems.RELTO_BOOK)) return 1;
+		if (stack.is(ReltoItems.OVERWORLD_BOOK)) return 2;
+		if (isCollapsed(stack)) return 15;
+		Identifier model = stack.get(DataComponents.ITEM_MODEL);
+		String path = (model != null) ? model.getPath() : "";
+		if (path.contains("lost_diamond") || path.contains("lost_sunken")) return 13;
+		if (path.contains("lost_gold") || path.contains("lost_astral")) return 14;
+		if (path.contains("lost_everbloom") || path.contains("luminous")) return 9;
+		if (path.contains("relto_book")) return 1;
+		if (path.contains("overworld") || path.contains("lush") || path.contains("meadow") || path.contains("kadish")) return 2;
+		if (path.contains("violet") || path.contains("end") || path.contains("linking_book")) return 3;
+		if (path.contains("cobalt") || path.contains("highland")) return 4;
+		if (path.contains("amber") || path.contains("desert") || path.contains("teledahn")) return 5;
+		if (path.contains("crimson") || path.contains("mars")) return 6;
+		if (path.contains("volcanic")) return 7;
+		if (path.contains("glacial")) return 8;
+		if (path.contains("rose_chasm")) return 10;
+		if (path.contains("spiral_fen")) return 11;
+		if (path.contains("barrens")) return 12;
+		if (path.contains("shattered")) return 15;
+		if (stack.is(ReltoItems.LINKING_BOOK)) return 3;
+		return 0;
+	}
+
+	/**
+	 * Maps crosshair hit coordinates on the front face of a vanilla Chiseled Bookshelf to exact slot 0..5.
+	 * Shared by both client HUD hover and server direct-link interaction.
+	 */
+	public static int computeChiseledSlot(net.minecraft.world.phys.BlockHitResult bhr, net.minecraft.world.level.block.state.BlockState state) {
+		if (!state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)) return -1;
+		net.minecraft.core.Direction facing = state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING);
+		if (bhr.getDirection() != facing) return -1;
+		var pos = bhr.getBlockPos();
+		double lx = bhr.getLocation().x - pos.getX();
+		double ly = bhr.getLocation().y - pos.getY();
+		double lz = bhr.getLocation().z - pos.getZ();
+		double u = switch (facing) {
+			case NORTH -> 1.0 - lx;
+			case SOUTH -> lx;
+			case WEST -> lz;
+			case EAST -> 1.0 - lz;
+			default -> 0.5;
+		};
+		int row = (ly >= 0.5) ? 0 : 1;
+		int col = Math.max(0, Math.min(2, (int) Math.floor(u * 3.0)));
+		return row * 3 + col;
+	}
+
 	public static ItemStack createDescriptiveBook(int ageId, AgeConfig config) {
 		ItemStack stack = new ItemStack(ReltoItems.DESCRIPTIVE_BOOK);
 		CompoundTag tag = new CompoundTag();

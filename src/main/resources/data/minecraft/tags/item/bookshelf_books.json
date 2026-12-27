@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "relto:relto_book",
+    "relto:overworld_book",
+    "relto:descriptive_book",
+    "relto:linking_book",
+    "relto:blank_descriptive_book",
+    "relto:blank_linking_book",
+    "relto:relto_page"
+  ]
+}

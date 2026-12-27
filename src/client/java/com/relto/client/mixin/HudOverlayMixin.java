@@ -39,9 +39,9 @@ public abstract class HudOverlayMixin {
 				var state = mc.level.getBlockState(pos);
 				var be = mc.level.getBlockEntity(pos);
 				if (be instanceof ReltoBlocks.BookstandBlockEntity stand && stand.hasBook()) {
-					renderBookCard(g, font, sw, sh, stand.getBook(), "[Use] Open   •   [Sneak + Use] Pick Up");
-				} else if (state.getBlock() instanceof net.minecraft.world.level.block.ChiseledBookShelfBlock shelfBlock) {
-					int slot = computeChiseledSlot(bhr, state);
+					renderBookCard(g, font, sw, sh, stand.getBook(), "[Use] Open & Link   •   [Sneak + Use] Take Book");
+				} else if (state.getBlock() instanceof net.minecraft.world.level.block.ChiseledBookShelfBlock) {
+					int slot = BookDataHelper.computeChiseledSlot(bhr, state);
 					if (slot >= 0) {
 						var info = ClientAgeTracker.getOrQueryShelfBook(pos, slot);
 						if (info != null && info.hasBook()) {
@@ -58,7 +58,7 @@ public abstract class HudOverlayMixin {
 				&& ehr.getEntity() instanceof net.minecraft.world.entity.decoration.ItemFrame frame) {
 				ItemStack framed = frame.getItem();
 				if (!framed.isEmpty() && BookDataHelper.isLinkableBook(framed)) {
-					renderBookCard(g, font, sw, sh, framed, "Item Frame Display");
+					renderBookCard(g, font, sw, sh, framed, "[Use] Open & Link   •   [Sneak + Use] Rotate");
 				}
 			}
 		}
@@ -135,27 +135,5 @@ public abstract class HudOverlayMixin {
 		g.text(font, title, (sw - font.width(title)) / 2, by + 4, titleCol, true);
 		g.text(font, tag, (sw - font.width(tag)) / 2, by + 15, 0xFFD8D0C0, false);
 		g.text(font, hint, (sw - font.width(hint)) / 2, by + 26, 0xFF9EA6B2, false);
-	}
-
-	/**
-	 * Maps crosshair hit coordinates on the front face of a vanilla Chiseled Bookshelf to exact slot 0..5.
-	 */
-	private static int computeChiseledSlot(BlockHitResult bhr, net.minecraft.world.level.block.state.BlockState state) {
-		net.minecraft.core.Direction facing = state.getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING);
-		if (bhr.getDirection() != facing) return -1;
-		var pos = bhr.getBlockPos();
-		double lx = bhr.getLocation().x - pos.getX();
-		double ly = bhr.getLocation().y - pos.getY();
-		double lz = bhr.getLocation().z - pos.getZ();
-		double u = switch (facing) {
-			case NORTH -> 1.0 - lx;
-			case SOUTH -> lx;
-			case WEST -> lz;
-			case EAST -> 1.0 - lz;
-			default -> 0.5;
-		};
-		int row = (ly >= 0.5) ? 0 : 1;
-		int col = Math.max(0, Math.min(2, (int) Math.floor(u * 3.0)));
-		return row * 3 + col;
 	}
 }

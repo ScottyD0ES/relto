@@ -189,7 +189,7 @@ public final class AgeEnums {
 		WALLED_COMPOUND("Walled Compound"),
 		SEA_CITADEL("Sea-Track Citadel"),
 		CANYON_SANCTUARY("Canyon River Sanctuary"),
-		CHANNELWOOD_BOG("Channelwood Bog");
+		CHANNELWOOD_BOG("Flooded Canopy Village");
 
 		public final String displayName;
 		VillageStyle(String displayName) { this.displayName = displayName; }

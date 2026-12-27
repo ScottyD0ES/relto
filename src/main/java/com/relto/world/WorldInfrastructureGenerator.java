@@ -417,12 +417,15 @@ public final class WorldInfrastructureGenerator {
 		AgeConfig cfg, AgePalette.BlockPalette pal, StructureNodeGraph.WorldLayout layout,
 		java.util.List<int[]> placedLighthouses, boolean ruined, Random r
 	) {
-		// Search outward from town for a true shoreline opening onto open water!
+		int minDist = (cfg.resolvedVillageStyle() == VillageStyle.WALLED_COMPOUND) ? 46 : 24;
+		int maxDist = (cfg.resolvedVillageStyle() == VillageStyle.WALLED_COMPOUND) ? 74 : 58;
+		// Search outward from town for a true shoreline opening onto open water (never clipping a Walled Compound!)
 		for (int dirIdx = 0; dirIdx < 4; dirIdx++) {
 			Direction dir = Direction.from2DDataValue(dirIdx);
-			for (int dist = 24; dist <= 58; dist += 3) {
+			for (int dist = minDist; dist <= maxDist; dist += 3) {
 				int sx = townX + dir.getStepX() * dist;
 				int sz = townZ + dir.getStepZ() * dist;
+				if (layout != null && layout.overlapsBuilding(sx, sz, 12)) continue;
 				int yShore = ageGen.computeSurfaceY(sx, sz);
 				int ySea = ageGen.computeSurfaceY(sx + dir.getStepX() * 8, sz + dir.getStepZ() * 8);
 				if (yShore >= AgeChunkGenerator.SEA_LEVEL && yShore <= AgeChunkGenerator.SEA_LEVEL + 5 && ySea <= AgeChunkGenerator.SEA_LEVEL - 2) {
@@ -604,9 +607,11 @@ public final class WorldInfrastructureGenerator {
 		StructureNodeGraph.WorldLayout layout, boolean ruined, Random r
 	) {
 		double ang = (tribe.tribeId() * 2.1 + 0.9) + r.nextDouble() * 0.5;
-		int ix = tribe.centerX() + (int) Math.round(Math.cos(ang) * 48.0);
-		int iz = tribe.centerZ() + (int) Math.round(Math.sin(ang) * 48.0);
+		double dist = (cfg.resolvedVillageStyle() == VillageStyle.WALLED_COMPOUND) ? 64.0 : 48.0;
+		int ix = tribe.centerX() + (int) Math.round(Math.cos(ang) * dist);
+		int iz = tribe.centerZ() + (int) Math.round(Math.sin(ang) * dist);
 		if (Math.hypot(ix, iz) < 30.0) return;
+		if (layout != null && layout.overlapsBuilding(ix, iz, 13)) return;
 		int iy = ageGen.computeSurfaceY(ix, iz);
 		if (iy <= AgeChunkGenerator.SEA_LEVEL + 1) return;
 

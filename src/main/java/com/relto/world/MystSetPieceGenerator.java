@@ -139,9 +139,9 @@ public final class MystSetPieceGenerator {
 			}
 		}
 
-		// 3. Four Crisp Arched Cardinal Gateways (N/S/E/W) + exterior terrain ramps!
+		// 3. Four Crisp 2-Block-Wide Arched Cardinal Gateways with Real Double Doors (keeps hostile mobs OUT!)
 		for (Direction dir : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
-			buildCardinalGateway(level, cx, y0, cz, half, dir, stone, polished, slab, log, plank, light);
+			buildCardinalGateway(level, cx, y0, cz, half, dir, stone, polished, slab, log, pal.doorBlock(), light);
 		}
 
 		// 4. Continuous Paved Stone Cross-Avenues (3-wide) + Interior Perimeter Ring Lane (2-wide) + Central Plaza!
@@ -169,13 +169,13 @@ public final class MystSetPieceGenerator {
 				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), rim ? polished : stone, 2);
 			}
 		}
-		// Offering Shrine at exact center (cx, y0 + 1, cz) + Well + Bell + Street Lanterns!
+		// Offering Shrine at exact center (cx, y0 + 1, cz) + Villager-Safe Well + Bell + Street Lanterns!
 		BlockPos shrinePos = new BlockPos(cx, y0 + 1, cz);
 		level.setBlock(shrinePos, ReltoBlocks.OFFERING_SHRINE.defaultBlockState(), 3);
 		if (level.getBlockEntity(shrinePos) instanceof ReltoBlocks.OfferingShrineBlockEntity be) {
 			be.configureTribe(tribe.tribeId(), tribe.name());
 		}
-		buildCleanWell(level, cx + 3, y0, cz + 3, stone, fence, woodSlab);
+		buildCleanWell(level, cx + 3, y0, cz + 3, stone, pal.buildWall().defaultBlockState(), fence, woodSlab);
 		level.setBlock(new BlockPos(cx - 3, y0 + 1, cz - 3), pal.buildPillar().defaultBlockState(), 2);
 		level.setBlock(new BlockPos(cx - 3, y0 + 2, cz - 3), Blocks.BELL.defaultBlockState(), 2);
 		for (int[] lp : new int[][]{{-4, 4}, {4, -4}, {-4, -4}, {4, 4}}) {
@@ -200,7 +200,7 @@ public final class MystSetPieceGenerator {
 			buildTimberHouse(level, cx + 21, y0, cz - 21, 3, 3, false, Direction.WEST, pal, rand);
 		}
 
-		// SW Quadrant (-x, +z): Plank-Framed Irrigated Crop Fields (slab-covered center water!) + Animal Pen!
+		// SW Quadrant (-x, +z): Plank-Framed Irrigated Crop Fields (flush waterlogged slabs!) + Animal Pen!
 		buildPlankFramedFarm(level, cx - 11, y0, cz + 10, 5, 4, plank, woodSlab, true);
 		buildWalledAnimalPen(level, cx - 11, y0, cz + 19, 5, 3, fence, pal.plankBlock(), Direction.EAST, ruined, rand);
 		if (half >= 30) {
@@ -226,14 +226,14 @@ public final class MystSetPieceGenerator {
 
 		// 6. Register the Cardinal Gate Node facing the Arrival Dais + entire walled footprint in WorldLayout!
 		Direction towardDais = directionToward(cx, cz, 0, 0);
-		int gateX = cx + towardDais.getStepX() * (half + 2);
-		int gateZ = cz + towardDais.getStepZ() * (half + 2);
+		int gateX = cx + towardDais.getStepX() * (half + 3);
+		int gateZ = cz + towardDais.getStepZ() * (half + 3);
 		StructureNodeGraph.ConnectionNode gateNode = new StructureNodeGraph.ConnectionNode(
 			gateX, y0, gateZ, towardDais, StructureNodeGraph.NodeKind.PLAZA_HUB, tribe.tribeId()
 		);
 		if (layout != null) {
 			layout.registerBuilding(new StructureNodeGraph.PlotFootprint(
-				cx - half - 2, cx + half + 2, cz - half - 2, cz + half + 2, y0, y0 + 18, 2, "walled_compound_" + tribe.tribeId()
+				cx - half - 3, cx + half + 3, cz - half - 3, cz + half + 3, y0, y0 + 18, 3, "walled_compound_" + tribe.tribeId()
 			));
 			layout.tribeHubNodes.put(tribe.tribeId(), gateNode);
 			layout.registerNode(gateNode);
@@ -246,25 +246,20 @@ public final class MystSetPieceGenerator {
 		BlockState stone, BlockState slab, BlockState log, BlockState plank, BlockState fence, BlockState light,
 		boolean ruined, Random rand
 	) {
-		// Leave 5-wide opening at exact center of each wall for the Arched Cardinal Gateway!
-		if (Math.abs(alongIdx) <= 2) return;
-		boolean isPillar = Math.abs(alongIdx) == half || Math.abs(alongIdx) == 3 || (Math.floorMod(alongIdx, 5) == 0);
+		// Build 100% continuous sealed perimeter wall — buildCardinalGateway carves exact 2-block double-door gates cleanly!
+		boolean isPillar = Math.abs(alongIdx) == half || (Math.floorMod(alongIdx, 5) == 0);
 		if (isPillar) {
 			for (int dy = 1; dy <= 5; dy++) {
 				level.setBlock(new BlockPos(x, y0 + dy, z), log, 2);
 			}
 			level.setBlock(new BlockPos(x, y0 + 6, z), slab, 2);
-			if (!ruined && (Math.abs(alongIdx) == half || Math.abs(alongIdx) == 3 || Math.floorMod(alongIdx, 10) == 0)) {
+			if (!ruined && (Math.abs(alongIdx) == half || Math.floorMod(alongIdx, 10) == 0)) {
 				level.setBlock(new BlockPos(x, y0 + 6, z), light, 2);
 			}
 		} else {
-			if (ruined && rand.nextInt(14) == 0) {
-				level.setBlock(new BlockPos(x, y0 + 1, z), stone, 2);
-				return;
-			}
 			level.setBlock(new BlockPos(x, y0 + 1, z), stone, 2);
 			level.setBlock(new BlockPos(x, y0 + 2, z), stone, 2);
-			// Signature horizontal timber-fence viewing slit running cleanly between every pillar!
+			// Signature horizontal timber-fence viewing slit (mob-proof solid seal!)
 			level.setBlock(new BlockPos(x, y0 + 3, z), fence, 2);
 			level.setBlock(new BlockPos(x, y0 + 4, z), stone, 2);
 			level.setBlock(new BlockPos(x, y0 + 5, z), slab, 2);
@@ -296,29 +291,46 @@ public final class MystSetPieceGenerator {
 	}
 
 	private static void buildCardinalGateway(
-		ServerLevel level, int cx, int y0, int cz, int half, Direction dir,
-		BlockState stone, BlockState polished, BlockState slab, BlockState log, BlockState plank, BlockState light
+		ServerLevel level, int cx, int y0, int cz, int half, Direction outDir,
+		BlockState stone, BlockState polished, BlockState slab, BlockState log, Block doorBlock, BlockState light
 	) {
-		Direction side = dir.getClockWise();
-		int gx = cx + dir.getStepX() * half;
-		int gz = cz + dir.getStepZ() * half;
-		for (int w = -2; w <= 2; w++) {
+		Direction doorFacing = outDir.getOpposite(); // Points inward from outside
+		Direction side = doorFacing.getClockWise();  // Matches AgeStructureGenerator.placeDoubleDoor right-door direction!
+		int gx = cx + outDir.getStepX() * half;
+		int gz = cz + outDir.getStepZ() * half;
+
+		// Exact 2-block-wide doorway at w = 0 and w = 1, flanked tightly by sturdy gate piers at w = -1 and w = 2!
+		for (int w = -1; w <= 2; w++) {
 			int px = gx + side.getStepX() * w;
 			int pz = gz + side.getStepZ() * w;
-			for (int dy = 1; dy <= 7; dy++) {
-				level.setBlock(new BlockPos(px, y0 + dy, pz), Blocks.AIR.defaultBlockState(), 2);
-			}
-			level.setBlock(new BlockPos(px, y0, pz), Math.abs(w) <= 1 ? polished : stone, 2);
-			if (Math.abs(w) == 2) {
-				// Sturdy timber-and-stone gate piers
-				for (int dy = 1; dy <= 6; dy++) level.setBlock(new BlockPos(px, y0 + dy, pz), dy <= 2 ? stone : log, 2);
+			level.setBlock(new BlockPos(px, y0, pz), (w == 0 || w == 1) ? polished : stone, 2);
+			if (w == -1 || w == 2) {
+				// Sturdy sealed timber-and-stone gate piers flanking the double door
+				for (int dy = 1; dy <= 6; dy++) {
+					level.setBlock(new BlockPos(px, y0 + dy, pz), dy <= 2 ? stone : log, 2);
+				}
 				level.setBlock(new BlockPos(px, y0 + 7, pz), light, 2);
 			} else {
-				// High arched stone lintel (4 full blocks clear headroom!)
+				// Clear exact 2-high doorway for the Double Doors, and seal tightly above (y0+3..y0+6) so zero mobs slip in!
+				level.setBlock(new BlockPos(px, y0 + 1, pz), Blocks.AIR.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(px, y0 + 2, pz), Blocks.AIR.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(px, y0 + 3, pz), stone, 2);
+				level.setBlock(new BlockPos(px, y0 + 4, pz), polished, 2);
 				level.setBlock(new BlockPos(px, y0 + 5, pz), stone, 2);
-				level.setBlock(new BlockPos(px, y0 + 6, pz), w == 0 ? polished : slab, 2);
+				level.setBlock(new BlockPos(px, y0 + 6, pz), slab, 2);
+				// Clear approach tiles inside & outside the double door so nothing blocks opening!
+				for (int step : new int[]{-1, 1}) {
+					int ax = px + outDir.getStepX() * step;
+					int az = pz + outDir.getStepZ() * step;
+					level.setBlock(new BlockPos(ax, y0, az), polished, 2);
+					level.setBlock(new BlockPos(ax, y0 + 1, az), Blocks.AIR.defaultBlockState(), 2);
+					level.setBlock(new BlockPos(ax, y0 + 2, az), Blocks.AIR.defaultBlockState(), 2);
+					level.setBlock(new BlockPos(ax, y0 + 3, az), Blocks.AIR.defaultBlockState(), 2);
+				}
 			}
 		}
+		// Place proper Double Door (LEFT + RIGHT hinges) sealing the exact 2-block-wide gateway!
+		AgeStructureGenerator.placeDoubleDoor(level, new BlockPos(gx, y0 + 1, gz), doorFacing, doorBlock);
 	}
 
 	private static void buildTimberTownHall(
@@ -538,9 +550,11 @@ public final class MystSetPieceGenerator {
 				if (border) {
 					level.setBlock(new BlockPos(cx + dx, y0, cz + dz), plank, 2);
 				} else if (centerCanal) {
-					level.setBlock(new BlockPos(cx + dx, y0, cz + dz), Blocks.WATER.defaultBlockState(), 2);
-					// Walkable slab cover over center water channel (matching IMG_4478!)
-					level.setBlock(new BlockPos(cx + dx, y0 + 1, cz + dz), woodSlab, 2);
+					// Flush waterlogged top slab hydrates every crop while staying 100% flat & walkable for villagers!
+					level.setBlock(new BlockPos(cx + dx, y0, cz + dz),
+						Blocks.OAK_SLAB.defaultBlockState()
+							.setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.TOP)
+							.setValue(net.minecraft.world.level.block.SlabBlock.WATERLOGGED, true), 2);
 				} else {
 					level.setBlock(new BlockPos(cx + dx, y0, cz + dz), Blocks.FARMLAND.defaultBlockState(), 2);
 					level.setBlock(new BlockPos(cx + dx, y0 + 1, cz + dz),
@@ -571,8 +585,11 @@ public final class MystSetPieceGenerator {
 				}
 			}
 		}
-		// Water trough + hay bale corner
-		level.setBlock(new BlockPos(cx - hw + 1, y0, cz - hd + 1), Blocks.WATER.defaultBlockState(), 2);
+		// Shallow waterlogged slab trough + hay bale corner (animals cannot get stuck!)
+		level.setBlock(new BlockPos(cx - hw + 1, y0, cz - hd + 1),
+			Blocks.OAK_SLAB.defaultBlockState()
+				.setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.BOTTOM)
+				.setValue(net.minecraft.world.level.block.SlabBlock.WATERLOGGED, true), 2);
 		level.setBlock(new BlockPos(cx - hw + 1, y0 + 1, cz + hd - 1), Blocks.HAY_BLOCK.defaultBlockState(), 2);
 		if (!ruined) {
 			for (int i = 0; i < 3; i++) {
@@ -613,24 +630,30 @@ public final class MystSetPieceGenerator {
 		}
 	}
 
-	private static void buildCleanWell(ServerLevel level, int cx, int y0, int cz, BlockState stone, BlockState fence, BlockState slab) {
+	private static void buildCleanWell(ServerLevel level, int cx, int y0, int cz, BlockState stone, BlockState wall, BlockState fence, BlockState slab) {
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dz = -1; dz <= 1; dz++) {
 				boolean center = dx == 0 && dz == 0;
-				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), center ? Blocks.WATER.defaultBlockState() : stone, 2);
 				if (center) {
-					level.setBlock(new BlockPos(cx, y0 - 1, cz), Blocks.WATER.defaultBlockState(), 2);
-					level.setBlock(new BlockPos(cx, y0 - 2, cz), stone, 2);
+					// Shallow 1-block basin so no villager can ever drown or get trapped!
+					level.setBlock(new BlockPos(cx, y0 - 1, cz), stone, 2);
+					level.setBlock(new BlockPos(cx, y0, cz), Blocks.WATER.defaultBlockState(), 2);
 				} else if (Math.abs(dx) == 1 && Math.abs(dz) == 1) {
+					level.setBlock(new BlockPos(cx + dx, y0, cz + dz), stone, 2);
 					level.setBlock(new BlockPos(cx + dx, y0 + 1, cz + dz), stone, 2);
 					level.setBlock(new BlockPos(cx + dx, y0 + 2, cz + dz), fence, 2);
-					level.setBlock(new BlockPos(cx + dx, y0 + 3, cz + dz), slab, 2);
+					level.setBlock(new BlockPos(cx + dx, y0 + 3, cz + dz), fence, 2);
+					level.setBlock(new BlockPos(cx + dx, y0 + 4, cz + dz), slab, 2);
 				} else {
+					level.setBlock(new BlockPos(cx + dx, y0, cz + dz), stone, 2);
 					level.setBlock(new BlockPos(cx + dx, y0 + 1, cz + dz), stone, 2);
-					level.setBlock(new BlockPos(cx + dx, y0 + 3, cz + dz), slab, 2);
+					// Raised stone parapet prevents villagers from walking/hopping into the well!
+					level.setBlock(new BlockPos(cx + dx, y0 + 2, cz + dz), wall, 2);
+					level.setBlock(new BlockPos(cx + dx, y0 + 4, cz + dz), slab, 2);
 				}
 			}
 		}
+		level.setBlock(new BlockPos(cx, y0 + 4, cz), slab, 2);
 		level.setBlock(new BlockPos(cx, y0 + 3, cz), Blocks.LANTERN.defaultBlockState(), 2);
 	}
 
@@ -1125,55 +1148,56 @@ public final class MystSetPieceGenerator {
 	}
 
 	// =========================================================================
-	// 4. CHANNELWOOD BOG VILLAGE (Misty Flooded Swamp + Giant Flared Trees + Boardwalks + Windmill!)
+	// 4. FLOODED CANOPY VILLAGE (World-Native Flooded Wetland + Giant Trees + Boardwalks + Boathouse Lodge!)
 	// =========================================================================
 
 	public static void buildChannelwoodBogVillage(
 		ServerLevel level, AgeConfig cfg, AgePalette.BlockPalette pal, AgeConfig.TribeInfo primaryTribe,
 		StructureNodeGraph.WorldLayout layout, Random rand
 	) {
-		int walkY = AgeChunkGenerator.SEA_LEVEL + 1; // y = 65 low stilted wooden boardwalks just above bog water!
+		int walkY = AgeChunkGenerator.SEA_LEVEL + 1; // y = 65 low stilted timber boardwalks just above wetland water!
 		int hubX = 0, hubZ = 56;
 		boolean ruined = cfg.isRuinedCivilization();
 
-		BlockState plank = Blocks.SPRUCE_PLANKS.defaultBlockState();
-		BlockState darkLog = Blocks.DARK_OAK_LOG.defaultBlockState();
-		BlockState fence = Blocks.SPRUCE_FENCE.defaultBlockState();
-		BlockState pipeCopper = Blocks.COPPER_BLOCK.waxed().oxidized().defaultBlockState();
-		BlockState slab = Blocks.SPRUCE_SLAB.defaultBlockState();
-		BlockState stair = Blocks.SPRUCE_STAIRS.defaultBlockState();
-		BlockState light = Blocks.LANTERN.defaultBlockState();
+		// World-native palette so every Flooded Canopy Age reflects its own biome's wood, foliage & stone!
+		BlockState plank = pal.plankBlock().defaultBlockState();
+		BlockState log = pal.logBlock().defaultBlockState();
+		BlockState leaves = pal.leavesBlock().defaultBlockState();
+		BlockState fence = pal.fenceBlock().defaultBlockState();
+		BlockState slab = pal.buildSlab().defaultBlockState();
+		BlockState stair = pal.woodStairBlock().defaultBlockState();
+		BlockState stone = pal.buildStone().defaultBlockState();
+		BlockState light = pal.lightBlock().defaultBlockState();
 
-		// 1. Place 12 Colossal Flared-Root Swamp Trees across the focal misty bog!
+		// 1. Place 12 Colossal Flared-Root Wetland Trees — 3 Anchor Trees aligned DIRECTLY on the boardwalk axes!
 		int[][] giantTrees = {
-			// 3 Primary Anchor Trees with walkable spiral stairs + elevated canopy cabins!
-			{-24, 52, 24, 1},
-			{24, 52, 25, 1},
-			{0, 86, 26, 1},
-			// 9 Atmospheric Backdrop Giant Swamp Trees framing the misty horizon!
-			{-46, 36, 22, 0}, {46, 38, 23, 0},
-			{-52, 74, 25, 0}, {54, 72, 24, 0},
-			{-28, 104, 24, 0}, {32, 108, 23, 0},
-			{-72, 58, 22, 0}, {74, 62, 22, 0},
-			{-14, 28, 20, 0}
+			// 3 Primary Anchor Trees with flush boardwalk landings, real spiral stairs & elevated canopy cabins!
+			{-24, 56, 25, 1},
+			{24, 56, 25, 1},
+			{0, 88, 26, 1},
+			// 9 Organic Backdrop Wetland Trees framing the surrounding bog with varied heights
+			{-46, 36, 21 + rand.nextInt(5), 0}, {46, 38, 21 + rand.nextInt(5), 0},
+			{-54, 76, 23 + rand.nextInt(5), 0}, {56, 74, 22 + rand.nextInt(5), 0},
+			{-30, 108, 22 + rand.nextInt(5), 0}, {32, 110, 21 + rand.nextInt(5), 0},
+			{-72, 58, 20 + rand.nextInt(5), 0}, {74, 62, 20 + rand.nextInt(5), 0},
+			{-16, 28, 19 + rand.nextInt(4), 0}
 		};
 		for (int[] t : giantTrees) {
-			buildFlaredGiantSwampTree(level, t[0], AgeChunkGenerator.SEA_LEVEL, t[1], t[2], rand);
+			buildFlaredGiantSwampTree(level, t[0], AgeChunkGenerator.SEA_LEVEL, t[1], t[2], log, leaves, rand);
 		}
 
-		// 2. Central Covered Shrine Hub T-Junction Deck at (0, walkY, 56)!
+		// 2. Central Covered Shrine Plaza Deck at (0, walkY, 56) with open timber pergola & Offering Shrine!
 		for (int dx = -5; dx <= 5; dx++) {
 			for (int dz = -5; dz <= 5; dz++) {
 				if (Math.abs(dx) == 5 && Math.abs(dz) == 5) continue;
 				level.setBlock(new BlockPos(hubX + dx, walkY, hubZ + dz), plank, 2);
 				for (int dy = 1; dy <= 6; dy++) level.setBlock(new BlockPos(hubX + dx, walkY + dy, hubZ + dz), Blocks.AIR.defaultBlockState(), 2);
-				if ((Math.abs(dx) == 4 && Math.abs(dz) == 4)) {
-					AgeStructureGenerator.fillFoundationDown(level, hubX + dx, walkY, hubZ + dz, darkLog, 12);
-					for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(hubX + dx, walkY + dy, hubZ + dz), darkLog, 2);
+				if (Math.abs(dx) == 4 && Math.abs(dz) == 4) {
+					AgeStructureGenerator.fillFoundationDown(level, hubX + dx, walkY, hubZ + dz, log, 12);
+					for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(hubX + dx, walkY + dy, hubZ + dz), log, 2);
 				}
 			}
 		}
-		// Shaded timber pergola roof over the Central Hub Deck
 		for (int dx = -4; dx <= 4; dx++) {
 			for (int dz = -4; dz <= 4; dz++) {
 				level.setBlock(new BlockPos(hubX + dx, walkY + 5, hubZ + dz), slab, 2);
@@ -1188,58 +1212,67 @@ public final class MystSetPieceGenerator {
 			}
 		}
 
-		// 3. Low Stilted Boardwalks with Water-Pipe Rails linking Dais -> Hub -> Anchor Trees -> Windmill -> Boat Dock!
-		// North Boardwalk: Arrival Dais South Edge (0, 12) -> Hub (0, 51)
-		buildBogBoardwalk(level, 0, 12, 0, 51, walkY, plank, darkLog, fence, pipeCopper, light, ruined);
+		// 3. Clean Symmetric Stilted Timber Boardwalks (ZERO copper pipes — pure timber railings & lanterns!)
+		// North Boardwalk: Arrival Dais South Edge (0, 12) -> Central Plaza (0, 51)
+		buildBogBoardwalk(level, 0, 12, 0, 51, walkY, plank, log, fence, light, ruined);
 		int daisY = AgeStructureGenerator.computeSafeGroundY(level, 0, 0);
 		if (Math.abs(daisY - walkY) >= 1) {
 			StructureNodeGraph.buildTerrainStairFlight(level, 0, walkY, 12, Direction.NORTH, daisY - walkY, pal, stair, ruined);
 		}
-		// West Boardwalk: Hub (-5, 56) -> West Anchor Tree (-20, 56)
-		buildBogBoardwalk(level, -5, 56, -21, 56, walkY, plank, darkLog, fence, pipeCopper, light, ruined);
-		// East Boardwalk: Hub (5, 56) -> East Anchor Tree (21, 56)
-		buildBogBoardwalk(level, 5, 56, 21, 56, walkY, plank, darkLog, fence, pipeCopper, light, ruined);
-		// South Boardwalk: Hub (0, 61) -> South Anchor Tree (0, 82)
-		buildBogBoardwalk(level, 0, 61, 0, 82, walkY, plank, darkLog, fence, pipeCopper, light, ruined);
-		// Windmill Spur: East Anchor Tree (24, 56) -> Windmill Tower (30, 80)
-		buildBogBoardwalk(level, 24, 56, 24, 80, walkY, plank, darkLog, fence, pipeCopper, light, ruined);
-		buildBogBoardwalk(level, 24, 80, 29, 80, walkY, plank, darkLog, fence, pipeCopper, light, ruined);
-		// Outer Continent Boat Dock Spur at (-24, 56) -> (-42, 56) with moored boat to explore the outer forest!
-		buildBogBoardwalk(level, -24, 56, -40, 56, walkY, plank, darkLog, fence, pipeCopper, light, ruined);
+		// West Boardwalk: Hub (-5, 56) -> West Anchor Tree Base Deck (-20, 56)
+		buildBogBoardwalk(level, -5, 56, -20, 56, walkY, plank, log, fence, light, ruined);
+		// East Boardwalk: Hub (5, 56) -> East Anchor Tree Base Deck (20, 56)
+		buildBogBoardwalk(level, 5, 56, 20, 56, walkY, plank, log, fence, light, ruined);
+		// South Boardwalk: Hub (0, 61) -> South Anchor Tree Base Deck (0, 84)
+		buildBogBoardwalk(level, 0, 61, 0, 84, walkY, plank, log, fence, light, ruined);
+
+		// East Boathouse Lodge Boardwalk: East Anchor Tree (28, 56) -> Boathouse West Doorway (34, 56) — ZERO GAP!
+		buildBogBoardwalk(level, 27, 56, 35, 56, walkY, plank, log, fence, light, ruined);
+		// West Outer-Horizon Boat Launch Pier: West Anchor Tree (-28, 56) -> (-42, 56) with moored exploration boat!
+		buildBogBoardwalk(level, -27, 56, -41, 56, walkY, plank, log, fence, light, ruined);
 		if (!ruined) {
 			var boat = EntityTypes.OAK_CHEST_BOAT.create(level, EntitySpawnReason.STRUCTURE);
 			if (boat != null) {
-				boat.snapTo(-42.5, AgeChunkGenerator.SEA_LEVEL + 0.25, 56.5, 90f, 0f);
+				boat.snapTo(-43.0, AgeChunkGenerator.SEA_LEVEL + 0.25, 56.5, 90f, 0f);
 				level.addFreshEntity(boat);
 			}
 		}
 
-		// 4. Walkable Spiral Stairs climbing the 3 Primary Anchor Trees into Canopy Tree Cabins (y = walkY + 14 = 79)!
-		int canopyY = walkY + 14;
+		// 4. Flush Base Decks + Real Walkable Directional Spiral Staircases -> Elevated Canopy Tree Cabins!
+		int canopyY = walkY + 14; // y = 79
 		for (int i = 0; i < 3; i++) {
 			int tx = giantTrees[i][0];
 			int tz = giantTrees[i][1];
-			buildTreeSpiralStaircase(level, tx, walkY, tz, canopyY, plank, fence, darkLog);
-			buildCanopyTreeCabin(level, tx, canopyY, tz, plank, darkLog, fence, slab, light, rand);
+			// Flush 9x9 ground boardwalk collar wrapped right around each anchor tree so boardwalks & stairs connect seamlessly!
+			for (int dx = -4; dx <= 4; dx++) {
+				for (int dz = -4; dz <= 4; dz++) {
+					if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) continue; // preserve core trunk
+					level.setBlock(new BlockPos(tx + dx, walkY, tz + dz), plank, 2);
+					for (int dy = 1; dy <= 5; dy++) level.setBlock(new BlockPos(tx + dx, walkY + dy, tz + dz), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+			buildCanopyTreeCabin(level, tx, canopyY, tz, plank, log, fence, slab, light, rand);
+			// Build directional spiral staircase AFTER cabin so its top stairwell cutout & exit landing stay 100% open!
+			buildTreeSpiralStaircase(level, tx, walkY, tz, canopyY, plank, stair, fence, log, light);
 		}
-		// Aerial Sky-Bridges connecting the 3 Canopy Cabins directly through the treetops!
-		buildBogBoardwalk(level, -19, 52, 19, 52, canopyY, plank, darkLog, fence, pipeCopper, light, ruined);
-		buildBogBoardwalk(level, 0, 52, 0, 81, canopyY, plank, darkLog, fence, pipeCopper, light, ruined);
+		// Aerial Sky-Bridges connecting the 3 Canopy Cabins directly through the treetops (clean timber railings)!
+		buildBogBoardwalk(level, -19, 56, 19, 56, canopyY, plank, log, fence, light, ruined);
+		buildBogBoardwalk(level, 0, 56, 0, 83, canopyY, plank, log, fence, light, ruined);
 
-		// 5. Silhouetted Channelwood Windmill Tower with 4 Real Timber-and-Wool Sails at (34, walkY, 80)!
-		buildChannelwoodWindmill(level, 34, walkY, 80, darkLog, plank, fence, slab, light, rand);
+		// 5. Purposeful Waterside Boathouse & Watchtower Lodge at (39, walkY, 56) — Flush West Doorway at x=35, ZERO GAP!
+		buildWatersideBoathouseLodge(level, 39, walkY, 56, pal, stone, log, plank, fence, slab, stair, light, ruined, rand);
 
 		if (layout != null) {
-			layout.registerBuilding(new StructureNodeGraph.PlotFootprint(-45, 45, 14, 96, walkY, canopyY + 12, 2, "channelwood_bog"));
+			layout.registerBuilding(new StructureNodeGraph.PlotFootprint(-45, 48, 14, 98, walkY, canopyY + 12, 2, "flooded_canopy"));
 			if (primaryTribe != null) {
 				layout.tribeHubNodes.put(primaryTribe.tribeId(), new StructureNodeGraph.ConnectionNode(0, walkY, 51, Direction.NORTH, StructureNodeGraph.NodeKind.PLAZA_HUB, primaryTribe.tribeId()));
 			}
 		}
 	}
 
-	private static void buildFlaredGiantSwampTree(ServerLevel level, int cx, int waterY, int cz, int height, Random rand) {
-		BlockState log = Blocks.DARK_OAK_LOG.defaultBlockState();
-		BlockState leaves = Blocks.DARK_OAK_LEAVES.defaultBlockState();
+	private static void buildFlaredGiantSwampTree(
+		ServerLevel level, int cx, int waterY, int cz, int height, BlockState log, BlockState leaves, Random rand
+	) {
 		// Flared buttress roots plunging down into the bog floor!
 		for (int dx = -4; dx <= 4; dx++) {
 			for (int dz = -4; dz <= 4; dz++) {
@@ -1260,7 +1293,7 @@ public final class MystSetPieceGenerator {
 				}
 			}
 		}
-		// Sweeping high swamp canopy (stays clear of canopy cabin elevation at y = waterY + 15!)
+		// Sweeping high canopy (stays clear of canopy cabin elevation at y = waterY + 15!)
 		int crownY = waterY + height;
 		for (int dy = -2; dy <= 3; dy++) {
 			int rad = (dy == 0 || dy == 1) ? 7 : (dy == -1 || dy == 2 ? 5 : 3);
@@ -1278,7 +1311,7 @@ public final class MystSetPieceGenerator {
 
 	private static void buildBogBoardwalk(
 		ServerLevel level, int x1, int z1, int x2, int z2, int y,
-		BlockState plank, BlockState log, BlockState fence, BlockState pipe, BlockState light, boolean ruined
+		BlockState plank, BlockState log, BlockState fence, BlockState light, boolean ruined
 	) {
 		int dx = Integer.compare(x2, x1);
 		int dz = Integer.compare(z2, z1);
@@ -1293,7 +1326,7 @@ public final class MystSetPieceGenerator {
 				for (int h = 1; h <= 4; h++) level.setBlock(new BlockPos(px, y + h, pz), Blocks.AIR.defaultBlockState(), 2);
 				level.setBlock(new BlockPos(px, y, pz), plank, 2);
 			}
-			// Outer stilt posts + Channelwood oxidized-copper "water-pipe" handrail!
+			// Clean symmetric wooden fence railings & stilt posts (NO copper water-pipe!)
 			for (int side : new int[]{-2, 2}) {
 				int rx = alongX ? cx : cx + side;
 				int rz = alongX ? cz + side : cz;
@@ -1306,9 +1339,6 @@ public final class MystSetPieceGenerator {
 					if (!ruined && side == 2 && s % 10 == 0) {
 						level.setBlock(new BlockPos(rx, y + 2, rz), light, 2);
 					}
-				} else if (side == -2) {
-					// Channelwood water-conduit pipe running continuously alongside one edge of every walkway!
-					level.setBlock(new BlockPos(rx, y + 1, rz), pipe, 2);
 				} else {
 					level.setBlock(new BlockPos(rx, y + 1, rz), fence, 2);
 				}
@@ -1316,30 +1346,81 @@ public final class MystSetPieceGenerator {
 		}
 	}
 
+	/**
+	 * Builds a true, smooth, walkable directional Spiral Staircase wrapping cleanly around the 3x3 tree trunk
+	 * from startY (boardwalk collar) straight up into the elevated Canopy Tree Cabin at targetY!
+	 */
 	private static void buildTreeSpiralStaircase(
 		ServerLevel level, int cx, int startY, int cz, int targetY,
-		BlockState plank, BlockState fence, BlockState log
+		BlockState plank, BlockState stair, BlockState fence, BlockState log, BlockState light
 	) {
-		// Clean 2-wide spiral landing climbing outside the 3x3 trunk (radius 3) with guaranteed headroom!
-		int[][] ring = {
-			{0, 3}, {1, 3}, {2, 3}, {3, 2}, {3, 1}, {3, 0}, {3, -1}, {3, -2},
-			{2, -3}, {1, -3}, {0, -3}, {-1, -3}, {-2, -3}, {-3, -2}, {-3, -1}, {-3, 0},
-			{-3, 1}, {-3, 2}, {-2, 3}, {-1, 3}
+		// Exact perimeter path at Chebyshev radius 2 (immediately hugging the 3x3 trunk -1..1!) with 2-wide clearance (r=2 & r=3)!
+		// Ordered clockwise starting at South-West corner (-2, +2) -> climbing East, North, West, South!
+		int[][] steps = {
+			// South side heading EAST (+X): 4 steps + SE corner landing
+			{-2, 2, 1}, {-1, 2, 1}, {0, 2, 1}, {1, 2, 1}, {2, 2, 0},
+			// East side heading NORTH (-Z): 4 steps + NE corner landing
+			{2, 1, 2}, {2, 0, 2}, {2, -1, 2}, {2, -2, 0},
+			// North side heading WEST (-X): 4 steps + NW corner landing
+			{1, -2, 3}, {0, -2, 3}, {-1, -2, 3}, {-2, -2, 0},
+			// West side heading SOUTH (+Z): 4 steps + SW corner landing
+			{-2, -1, 4}, {-2, 0, 4}, {-2, 1, 4}
 		};
-		int totalH = targetY - startY;
-		for (int i = 0; i <= totalH * 2; i++) {
-			int[] pt = ring[i % ring.length];
-			int sy = startY + (i / 2);
-			int px = cx + pt[0];
-			int pz = cz + pt[1];
-			level.setBlock(new BlockPos(px, sy, pz), plank, 2);
-			for (int dy = 1; dy <= 4; dy++) {
-				level.setBlock(new BlockPos(px, sy + dy, pz), Blocks.AIR.defaultBlockState(), 2);
+		int curY = startY;
+		int idx = 0;
+		while (curY < targetY && idx < 48) {
+			int[] s = steps[idx % steps.length];
+			int ox = s[0], oz = s[1], mode = s[2];
+			boolean isStair = (mode != 0);
+			if (isStair) curY++;
+
+			Direction climbDir = switch (mode) {
+				case 1 -> Direction.EAST;
+				case 2 -> Direction.NORTH;
+				case 3 -> Direction.WEST;
+				case 4 -> Direction.SOUTH;
+				default -> Direction.EAST;
+			};
+
+			// Inner step hugging the trunk (r=2) + outer step (r=3) for a comfortable 2-block-wide walkable spiral!
+			int outerX = ox + Integer.compare(ox, 0);
+			int outerZ = oz + Integer.compare(oz, 0);
+			int[][] cols = {{cx + ox, cz + oz}, {cx + outerX, cz + outerZ}};
+			for (int c = 0; c < cols.length; c++) {
+				int px = cols[c][0], pz = cols[c][1];
+				// Clear 4 full blocks of headroom above every step (including cutting neatly through the canopy cabin floor at the top!)
+				for (int dy = 1; dy <= 4; dy++) {
+					level.setBlock(new BlockPos(px, curY + dy, pz), Blocks.AIR.defaultBlockState(), 2);
+				}
+				if (isStair) {
+					level.setBlock(new BlockPos(px, curY - 1, pz), plank, 2);
+					level.setBlock(new BlockPos(px, curY, pz), stair.setValue(StairBlock.FACING, climbDir), 2);
+				} else {
+					level.setBlock(new BlockPos(px, curY, pz), plank, 2);
+				}
 			}
-			// Outer safety rail
-			int ox = px + Integer.compare(pt[0], 0);
-			int oz = pz + Integer.compare(pt[1], 0);
-			if (i % 3 == 0) level.setBlock(new BlockPos(ox, sy + 1, oz), fence, 2);
+			// Outer safety fence rail + warm lantern on corners!
+			int railX = cx + ox + Integer.compare(ox, 0) * 2;
+			int railZ = cz + oz + Integer.compare(oz, 0) * 2;
+			if (!isStair) {
+				level.setBlock(new BlockPos(railX, curY, railZ), log, 2);
+				level.setBlock(new BlockPos(railX, curY + 1, railZ), fence, 2);
+				level.setBlock(new BlockPos(railX, curY + 2, railZ), light, 2);
+			}
+			idx++;
+		}
+		// Guarantee a completely clear, flat landing stepping right onto the Canopy Cabin floor at targetY!
+		int[] top = steps[(idx - 1) % steps.length];
+		int topX = cx + top[0];
+		int topZ = cz + top[1];
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				if (Math.abs((topX + dx) - cx) <= 1 && Math.abs((topZ + dz) - cz) <= 1) continue;
+				level.setBlock(new BlockPos(topX + dx, targetY, topZ + dz), plank, 2);
+				for (int dy = 1; dy <= 4; dy++) {
+					level.setBlock(new BlockPos(topX + dx, targetY + dy, topZ + dz), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
 		}
 	}
 
@@ -1375,63 +1456,108 @@ public final class MystSetPieceGenerator {
 		}
 	}
 
-	private static void buildChannelwoodWindmill(
-		ServerLevel level, int cx, int y0, int cz,
-		BlockState log, BlockState plank, BlockState fence, BlockState slab, BlockState light, Random rand
+	/**
+	 * Purposeful 2-Story Waterside Boathouse & Lookout Lodge (replaces the old windmill!):
+	 * - Meets the East boardwalk dead-flush at its West doorway (x = cx - 4, z = cz) with ZERO gap!
+	 * - Ground floor: Cozy Fishing & Supply Lodge (Smoker, Barrels, Crafting Table, Supply Chest, real Door!)
+	 * - Upper floor (interior ladder): Covered Lookout Lantern Deck overlooking the flooded bog & outer forest!
+	 * - South covered boat slip with a moored Chest Boat ready to explore!
+	 */
+	private static void buildWatersideBoathouseLodge(
+		ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal,
+		BlockState stone, BlockState log, BlockState plank, BlockState fence, BlockState slab, BlockState stair, BlockState light,
+		boolean ruined, Random rand
 	) {
-		BlockState stone = Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
-		BlockState sail = Blocks.WOOL.white().defaultBlockState();
-		int h = 18;
-		for (int dx = -3; dx <= 3; dx++) {
-			for (int dz = -3; dz <= 3; dz++) {
-				if (Math.abs(dx) == 3 && Math.abs(dz) == 3) continue;
-				AgeStructureGenerator.fillFoundationDown(level, cx + dx, y0, cz + dz, stone, 12);
-				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), stone, 2);
-			}
-		}
-		for (int dy = 1; dy <= h; dy++) {
-			int r = (dy <= 6) ? 3 : 2;
-			for (int dx = -r; dx <= r; dx++) {
-				for (int dz = -r; dz <= r; dz++) {
-					if (r == 3 && Math.abs(dx) == 3 && Math.abs(dz) == 3) continue;
-					boolean wall = Math.abs(dx) == r || Math.abs(dz) == r;
+		int hw = 4, hd = 4;
+		BlockState glass = Blocks.GLASS_PANE.defaultBlockState();
+
+		// 1. Sturdy Stilt Pier Foundation & 2-Story Timber Lodge (Ground y0..y0+4, Lookout Deck y0+5..y0+9)
+		for (int dx = -hw; dx <= hw; dx++) {
+			for (int dz = -hd; dz <= hd; dz++) {
+				boolean wallX = Math.abs(dx) == hw;
+				boolean wallZ = Math.abs(dz) == hd;
+				boolean wall = wallX || wallZ;
+				boolean corner = wallX && wallZ;
+				if (corner || (wall && ((dx + dz) & 1) == 0)) {
+					AgeStructureGenerator.fillFoundationDown(level, cx + dx, y0, cz + dz, log, 14);
+				}
+				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), wall ? stone : plank, 2);
+				for (int dy = 1; dy <= 10; dy++) {
 					BlockPos p = new BlockPos(cx + dx, y0 + dy, cz + dz);
-					if (dy == h) {
-						level.setBlock(p, slab, 2);
-					} else if (dy == 6 || dy == 12) {
-						level.setBlock(p, wall ? log : plank, 2);
+					if (dy == 5) {
+						level.setBlock(p, wall ? log : plank, 2); // 2nd-story Lookout Deck floor
+					} else if (dy > 5 && dy <= 9) {
+						// Open-air covered Lookout Deck on 2nd story!
+						if (dy == 9) {
+							level.setBlock(p, slab, 2);
+						} else if (corner) {
+							level.setBlock(p, log, 2);
+						} else if (wall && dy == 6) {
+							level.setBlock(p, fence, 2);
+						} else {
+							level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+						}
+					} else if (dy == 10) {
+						level.setBlock(p, (Math.abs(dx) <= 2 && Math.abs(dz) <= 2) ? slab : Blocks.AIR.defaultBlockState(), 2);
 					} else if (!wall) {
 						level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
-					} else if (dx == -r && dz == 0 && dy <= 2) {
-						level.setBlock(p, Blocks.AIR.defaultBlockState(), 2); // Open West doorway facing boardwalk!
+					} else if (corner) {
+						level.setBlock(p, log, 2);
+					} else if ((dy == 2 || dy == 3) && (dx == 0 || dz == 0) && !(dx == -hw && dz == 0)) {
+						level.setBlock(p, glass, 2);
 					} else {
-						boolean corner = Math.abs(dx) == r && Math.abs(dz) == r;
-						level.setBlock(p, corner ? log : (dy <= 4 ? stone : plank), 2);
+						level.setBlock(p, dy == 1 ? stone : plank, 2);
 					}
 				}
 			}
 		}
-		// Interior ladder up to the gear loft
-		for (int dy = 1; dy <= h - 2; dy++) {
-			level.setBlock(new BlockPos(cx + 1, y0 + dy, cz), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST), 2);
-		}
-		level.setBlock(new BlockPos(cx, y0 + h + 1, cz), light, 2);
 
-		// Iconic 4-Blade Silhouetted Windmill Sails extending cleanly off the West face (x = cx - 3)!
-		int axleY = y0 + 14;
-		int sailX = cx - 3;
-		level.setBlock(new BlockPos(sailX, axleY, cz), log, 2);
-		for (int arm = 1; arm <= 7; arm++) {
-			// Up & Down blades
-			level.setBlock(new BlockPos(sailX, axleY + arm, cz), fence, 2);
-			level.setBlock(new BlockPos(sailX, axleY + arm, cz + 1), sail, 2);
-			level.setBlock(new BlockPos(sailX, axleY - arm, cz), fence, 2);
-			level.setBlock(new BlockPos(sailX, axleY - arm, cz - 1), sail, 2);
-			// North & South blades
-			level.setBlock(new BlockPos(sailX, axleY, cz + arm), fence, 2);
-			level.setBlock(new BlockPos(sailX, axleY - 1, cz + arm), sail, 2);
-			level.setBlock(new BlockPos(sailX, axleY, cz - arm), fence, 2);
-			level.setBlock(new BlockPos(sailX, axleY + 1, cz - arm), sail, 2);
+		// 2. Real West Entrance Door flush with the East Boardwalk (ZERO gap!) + clear threshold!
+		AgeStructureGenerator.placeDoor(level, new BlockPos(cx - hw, y0 + 1, cz), Direction.EAST, pal.doorBlock());
+		level.setBlock(new BlockPos(cx - hw, y0, cz), plank, 2);
+		level.setBlock(new BlockPos(cx - hw - 1, y0, cz), plank, 2);
+		for (int dy = 1; dy <= 3; dy++) {
+			level.setBlock(new BlockPos(cx - hw - 1, y0 + dy, cz), Blocks.AIR.defaultBlockState(), 2);
+			level.setBlock(new BlockPos(cx - hw + 1, y0 + dy, cz), Blocks.AIR.defaultBlockState(), 2);
+		}
+
+		// 3. Purposeful Lodge Furnishings (Smoker, Barrels, Crafting Table, Bed, Supply Chest & Lookout Ladder!)
+		level.setBlock(new BlockPos(cx + 2, y0 + 1, cz - 3), Blocks.SMOKER.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 1, y0 + 1, cz - 3), Blocks.BARREL.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx, y0 + 1, cz - 3), Blocks.CRAFTING_TABLE.defaultBlockState(), 2);
+		placeBedSafe(level, cx + 2, y0 + 1, cz + 2, Direction.WEST);
+		BlockPos chest = new BlockPos(cx - 1, y0 + 1, cz - 3);
+		level.setBlock(chest, Blocks.CHEST.defaultBlockState(), 3);
+		if (level.getBlockEntity(chest) instanceof ChestBlockEntity c) {
+			c.setItem(0, new ItemStack(Items.COOKED_SALMON, 8 + rand.nextInt(6)));
+			c.setItem(1, new ItemStack(Items.FISHING_ROD, 1));
+			c.setItem(2, new ItemStack(Items.SPYGLASS, 1));
+			c.setItem(3, new ItemStack(Items.EMERALD, 6 + rand.nextInt(5)));
+			c.setItem(4, new ItemStack(Items.IRON_INGOT, 8));
+			c.setItem(5, new ItemStack(Items.COMPASS, 1));
+		}
+		level.setBlock(new BlockPos(cx, y0 + 4, cz), light, 2);
+		level.setBlock(new BlockPos(cx, y0 + 8, cz), light, 2);
+		// Continuous interior ladder up to the 2nd-story Lookout Deck (cut ceiling neatly at y0 + 5!)
+		for (int dy = 1; dy <= 5; dy++) {
+			level.setBlock(new BlockPos(cx + hw - 1, y0 + dy, cz), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST), 2);
+		}
+
+		// 4. Covered South Boat Slip with a real Moored Chest Boat ready to sail out into the wetland!
+		for (int dx = -2; dx <= 2; dx++) {
+			for (int dz = 5; dz <= 8; dz++) {
+				level.setBlock(new BlockPos(cx + dx, y0 + 4, cz + dz), slab, 2);
+				if (Math.abs(dx) == 2 && (dz == 5 || dz == 8)) {
+					AgeStructureGenerator.fillFoundationDown(level, cx + dx, y0 + 3, cz + dz, log, 14);
+				}
+			}
+		}
+		if (!ruined) {
+			var boat = EntityTypes.OAK_CHEST_BOAT.create(level, EntitySpawnReason.STRUCTURE);
+			if (boat != null) {
+				boat.snapTo(cx + 0.5, AgeChunkGenerator.SEA_LEVEL + 0.25, cz + 7.0, 0f, 0f);
+				level.addFreshEntity(boat);
+			}
 		}
 	}
 

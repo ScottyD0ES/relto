@@ -1,35 +1,515 @@
 {
   "variants": {
-    "facing=north,has_book=false": {
+    "cover=0,facing=north,has_book=false": {
       "model": "relto:block/bookstand",
       "y": 0
     },
-    "facing=north,has_book=true": {
-      "model": "relto:block/bookstand_occupied",
+    "cover=0,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_0",
       "y": 0
     },
-    "facing=east,has_book=false": {
+    "cover=1,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=1,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_1",
+      "y": 0
+    },
+    "cover=2,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=2,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_2",
+      "y": 0
+    },
+    "cover=3,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=3,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_3",
+      "y": 0
+    },
+    "cover=4,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=4,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_4",
+      "y": 0
+    },
+    "cover=5,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=5,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_5",
+      "y": 0
+    },
+    "cover=6,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=6,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_6",
+      "y": 0
+    },
+    "cover=7,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=7,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_7",
+      "y": 0
+    },
+    "cover=8,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=8,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_8",
+      "y": 0
+    },
+    "cover=9,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=9,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_9",
+      "y": 0
+    },
+    "cover=10,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=10,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_10",
+      "y": 0
+    },
+    "cover=11,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=11,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_11",
+      "y": 0
+    },
+    "cover=12,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=12,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_12",
+      "y": 0
+    },
+    "cover=13,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=13,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_13",
+      "y": 0
+    },
+    "cover=14,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=14,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_14",
+      "y": 0
+    },
+    "cover=15,facing=north,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 0
+    },
+    "cover=15,facing=north,has_book=true": {
+      "model": "relto:block/bookstand_cover_15",
+      "y": 0
+    },
+    "cover=0,facing=east,has_book=false": {
       "model": "relto:block/bookstand",
       "y": 90
     },
-    "facing=east,has_book=true": {
-      "model": "relto:block/bookstand_occupied",
+    "cover=0,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_0",
       "y": 90
     },
-    "facing=south,has_book=false": {
+    "cover=1,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=1,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_1",
+      "y": 90
+    },
+    "cover=2,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=2,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_2",
+      "y": 90
+    },
+    "cover=3,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=3,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_3",
+      "y": 90
+    },
+    "cover=4,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=4,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_4",
+      "y": 90
+    },
+    "cover=5,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=5,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_5",
+      "y": 90
+    },
+    "cover=6,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=6,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_6",
+      "y": 90
+    },
+    "cover=7,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=7,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_7",
+      "y": 90
+    },
+    "cover=8,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=8,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_8",
+      "y": 90
+    },
+    "cover=9,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=9,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_9",
+      "y": 90
+    },
+    "cover=10,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=10,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_10",
+      "y": 90
+    },
+    "cover=11,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=11,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_11",
+      "y": 90
+    },
+    "cover=12,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=12,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_12",
+      "y": 90
+    },
+    "cover=13,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=13,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_13",
+      "y": 90
+    },
+    "cover=14,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=14,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_14",
+      "y": 90
+    },
+    "cover=15,facing=east,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 90
+    },
+    "cover=15,facing=east,has_book=true": {
+      "model": "relto:block/bookstand_cover_15",
+      "y": 90
+    },
+    "cover=0,facing=south,has_book=false": {
       "model": "relto:block/bookstand",
       "y": 180
     },
-    "facing=south,has_book=true": {
-      "model": "relto:block/bookstand_occupied",
+    "cover=0,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_0",
       "y": 180
     },
-    "facing=west,has_book=false": {
+    "cover=1,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=1,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_1",
+      "y": 180
+    },
+    "cover=2,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=2,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_2",
+      "y": 180
+    },
+    "cover=3,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=3,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_3",
+      "y": 180
+    },
+    "cover=4,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=4,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_4",
+      "y": 180
+    },
+    "cover=5,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=5,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_5",
+      "y": 180
+    },
+    "cover=6,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=6,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_6",
+      "y": 180
+    },
+    "cover=7,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=7,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_7",
+      "y": 180
+    },
+    "cover=8,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=8,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_8",
+      "y": 180
+    },
+    "cover=9,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=9,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_9",
+      "y": 180
+    },
+    "cover=10,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=10,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_10",
+      "y": 180
+    },
+    "cover=11,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=11,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_11",
+      "y": 180
+    },
+    "cover=12,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=12,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_12",
+      "y": 180
+    },
+    "cover=13,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=13,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_13",
+      "y": 180
+    },
+    "cover=14,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=14,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_14",
+      "y": 180
+    },
+    "cover=15,facing=south,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 180
+    },
+    "cover=15,facing=south,has_book=true": {
+      "model": "relto:block/bookstand_cover_15",
+      "y": 180
+    },
+    "cover=0,facing=west,has_book=false": {
       "model": "relto:block/bookstand",
       "y": 270
     },
-    "facing=west,has_book=true": {
-      "model": "relto:block/bookstand_occupied",
+    "cover=0,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_0",
+      "y": 270
+    },
+    "cover=1,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=1,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_1",
+      "y": 270
+    },
+    "cover=2,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=2,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_2",
+      "y": 270
+    },
+    "cover=3,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=3,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_3",
+      "y": 270
+    },
+    "cover=4,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=4,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_4",
+      "y": 270
+    },
+    "cover=5,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=5,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_5",
+      "y": 270
+    },
+    "cover=6,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=6,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_6",
+      "y": 270
+    },
+    "cover=7,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=7,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_7",
+      "y": 270
+    },
+    "cover=8,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=8,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_8",
+      "y": 270
+    },
+    "cover=9,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=9,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_9",
+      "y": 270
+    },
+    "cover=10,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=10,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_10",
+      "y": 270
+    },
+    "cover=11,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=11,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_11",
+      "y": 270
+    },
+    "cover=12,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=12,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_12",
+      "y": 270
+    },
+    "cover=13,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=13,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_13",
+      "y": 270
+    },
+    "cover=14,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=14,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_14",
+      "y": 270
+    },
+    "cover=15,facing=west,has_book=false": {
+      "model": "relto:block/bookstand",
+      "y": 270
+    },
+    "cover=15,facing=west,has_book=true": {
+      "model": "relto:block/bookstand_cover_15",
       "y": 270
     }
   }

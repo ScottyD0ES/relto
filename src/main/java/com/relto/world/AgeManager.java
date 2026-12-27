@@ -431,11 +431,11 @@ public final class AgeManager {
 			int slot = payload.slot();
 			if (slot >= 0 && slot < shelf.getContainerSize()) {
 				stack = shelf.getItem(slot);
-				hint = "Chiseled Bookshelf • Slot " + (slot + 1) + "  •  [Use] Take Book";
+				hint = "Shelf Slot " + (slot + 1) + "  •  [Use] Open & Link  •  [Sneak+Use] Take";
 			}
 		} else if (be instanceof net.minecraft.world.level.block.entity.LecternBlockEntity lectern) {
 			stack = lectern.getBook();
-			hint = "Lectern  •  [Use] Inspect Book";
+			hint = "Lectern  •  [Use] Open & Link  •  [Sneak+Use] Take Book";
 		}
 
 		if (stack.isEmpty() || !BookDataHelper.isLinkableBook(stack)) {

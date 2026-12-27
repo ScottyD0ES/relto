@@ -105,21 +105,29 @@ public final class ReltoBlocks {
 	public static final class BookstandBlock extends BaseEntityBlock {
 		public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
 		public static final BooleanProperty HAS_BOOK = BlockStateProperties.HAS_BOOK;
+		public static final net.minecraft.world.level.block.state.properties.IntegerProperty COVER =
+			net.minecraft.world.level.block.state.properties.IntegerProperty.create("cover", 0, 15);
 		private static final VoxelShape SHAPE = Block.box(2.0, 0.0, 2.0, 14.0, 14.0, 14.0);
 
 		public BookstandBlock(Properties props) {
 			super(props);
-			registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(HAS_BOOK, false));
+			registerDefaultState(stateDefinition.any()
+				.setValue(FACING, Direction.NORTH)
+				.setValue(HAS_BOOK, false)
+				.setValue(COVER, 0));
 		}
 
 		@Override
 		protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-			builder.add(FACING, HAS_BOOK);
+			builder.add(FACING, HAS_BOOK, COVER);
 		}
 
 		@Override
 		public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-			return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite()).setValue(HAS_BOOK, false);
+			return defaultBlockState()
+				.setValue(FACING, ctx.getHorizontalDirection().getOpposite())
+				.setValue(HAS_BOOK, false)
+				.setValue(COVER, 0);
 		}
 
 		@Override
@@ -132,18 +140,43 @@ public final class ReltoBlocks {
 			return new BookstandBlockEntity(pos, state);
 		}
 
+		public static boolean tryTakeBook(Level level, BlockPos pos, BlockState state, Player player, BookstandBlockEntity be) {
+			if (!be.hasBook()) return false;
+			if (!level.isClientSide()) {
+				ItemStack taken = be.removeBook();
+				if (!player.getInventory().add(taken)) {
+					Containers.dropItemStack(level, player.getX(), player.getY() + 0.5, player.getZ(), taken);
+				}
+				level.setBlock(pos, state.setValue(HAS_BOOK, false).setValue(COVER, 0), 3);
+				level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.85f, 1.1f);
+			}
+			return true;
+		}
+
 		@Override
 		protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
 			if (!(level.getBlockEntity(pos) instanceof BookstandBlockEntity be)) return InteractionResult.PASS;
+			// Sneak + Use ALWAYS removes the book cleanly, even if holding another item!
+			if (be.hasBook() && player.isShiftKeyDown()) {
+				tryTakeBook(level, pos, state, player, be);
+				return InteractionResult.SUCCESS;
+			}
 			if (!be.hasBook() && BookDataHelper.isLinkableBook(stack)) {
 				if (!level.isClientSide()) {
 					ItemStack placed = stack.copyWithCount(1);
+					int cover = BookDataHelper.resolveBookCoverIndex(placed);
 					be.setBook(placed);
 					if (!player.getAbilities().instabuild) {
 						stack.shrink(1);
 					}
-					level.setBlock(pos, state.setValue(HAS_BOOK, true), 3);
+					level.setBlock(pos, state.setValue(HAS_BOOK, true).setValue(COVER, cover), 3);
 					level.playSound(null, pos, SoundEvents.BOOK_PUT, SoundSource.BLOCKS, 1.0f, 1.0f);
+				}
+				return InteractionResult.SUCCESS;
+			}
+			if (be.hasBook()) {
+				if (!level.isClientSide() && player instanceof ServerPlayer sp) {
+					AgeManager.openBookFromStack(sp, be.getBook());
 				}
 				return InteractionResult.SUCCESS;
 			}
@@ -155,17 +188,12 @@ public final class ReltoBlocks {
 			if (!(level.getBlockEntity(pos) instanceof BookstandBlockEntity be)) return InteractionResult.PASS;
 			if (!be.hasBook()) return InteractionResult.PASS;
 
+			if (player.isShiftKeyDown()) {
+				tryTakeBook(level, pos, state, player, be);
+				return InteractionResult.SUCCESS;
+			}
 			if (!level.isClientSide() && player instanceof ServerPlayer sp) {
-				if (player.isShiftKeyDown()) {
-					ItemStack taken = be.removeBook();
-					if (!player.getInventory().add(taken)) {
-						Containers.dropItemStack(level, player.getX(), player.getY() + 0.5, player.getZ(), taken);
-					}
-					level.setBlock(pos, state.setValue(HAS_BOOK, false), 3);
-					level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.8f, 1.1f);
-				} else {
-					AgeManager.openBookFromStack(sp, be.getBook());
-				}
+				AgeManager.openBookFromStack(sp, be.getBook());
 			}
 			return InteractionResult.SUCCESS;
 		}
@@ -223,6 +251,14 @@ public final class ReltoBlocks {
 			this.book = stack.isEmpty() ? ItemStack.EMPTY : stack.copyWithCount(1);
 			setChanged();
 			if (level != null) {
+				BlockState cur = getBlockState();
+				if (cur.is(BOOKSTAND)) {
+					int cover = this.book.isEmpty() ? 0 : BookDataHelper.resolveBookCoverIndex(this.book);
+					BlockState updated = cur.setValue(BookstandBlock.HAS_BOOK, !this.book.isEmpty()).setValue(BookstandBlock.COVER, cover);
+					if (!updated.equals(cur)) {
+						level.setBlock(worldPosition, updated, 3);
+					}
+				}
 				level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
 			}
 		}

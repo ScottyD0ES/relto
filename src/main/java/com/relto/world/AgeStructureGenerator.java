@@ -258,8 +258,21 @@ public final class AgeStructureGenerator {
 			}
 		}
 
-		// 3. Add neat staircases aligned with the OTHER 3 cardinal walkways (skip on Floating Islands & Ore Cavern!)
+		// 3. Guarantee walkable stairs off ALL 4 cardinal Dais walkways whenever surrounding terrain sits above/below baseY!
 		if (!floating && !oreCavern) {
+			BlockState daisStair = pal.buildStair().defaultBlockState();
+			for (Direction dir : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
+				int checkX = dir.getStepX() * (walkEnd + 2);
+				int checkZ = dir.getStepZ() * (walkEnd + 2);
+				int extY = computeSafeGroundY(level, checkX, checkZ);
+				int diff = extY - baseY;
+				if (Math.abs(diff) >= 1 && Math.abs(diff) <= 8) {
+					StructureNodeGraph.buildTerrainStairFlight(
+						level, dir.getStepX() * (walkEnd + 1), baseY, dir.getStepZ() * (walkEnd + 1),
+						dir, diff, pal, daisStair, cfg.isRuinedCivilization()
+					);
+				}
+			}
 			StructureNodeGraph.addPerimeterTerrainStairs(level, 0, baseY, 0, walkEnd, primaryExit, pal, cfg);
 		}
 
@@ -486,6 +499,7 @@ public final class AgeStructureGenerator {
 		BlockState polished = pal.buildPolished().defaultBlockState();
 		BlockState pillar = pal.buildPillar().defaultBlockState();
 		BlockState slab = pal.buildSlab().defaultBlockState();
+		BlockState stair = pal.buildStair().defaultBlockState();
 		BlockState light = pal.lightBlock().defaultBlockState();
 
 		for (int dx = -8; dx <= 8; dx++) {
@@ -499,6 +513,31 @@ public final class AgeStructureGenerator {
 				if (dx * dx + dz * dz <= 28) level.setBlock(new BlockPos(dx, y0 + 2, dz), polished, 2);
 				if (dx * dx + dz * dz <= 18) level.setBlock(new BlockPos(dx, y0 + 3, dz), polished, 2);
 			}
+		}
+		// Crisp 3-wide stone staircases climbing ALL 4 cardinal sides from ground (y0) right up to the Dais top (y0 + 3)!
+		for (int step = 1; step <= 3; step++) {
+			int dist = 8 - step; // step 1 at r=7, step 2 at r=6, step 3 at r=5
+			for (int w = -1; w <= 1; w++) {
+				// North (-Z)
+				for (int dy = 0; dy < step; dy++) level.setBlock(new BlockPos(w, y0 + dy, -dist), main, 2);
+				level.setBlock(new BlockPos(w, y0 + step, -dist), stair.setValue(StairBlock.FACING, Direction.SOUTH), 2);
+				// South (+Z)
+				for (int dy = 0; dy < step; dy++) level.setBlock(new BlockPos(w, y0 + dy, dist), main, 2);
+				level.setBlock(new BlockPos(w, y0 + step, dist), stair.setValue(StairBlock.FACING, Direction.NORTH), 2);
+				// West (-X)
+				for (int dy = 0; dy < step; dy++) level.setBlock(new BlockPos(-dist, y0 + dy, w), main, 2);
+				level.setBlock(new BlockPos(-dist, y0 + step, w), stair.setValue(StairBlock.FACING, Direction.EAST), 2);
+				// East (+X)
+				for (int dy = 0; dy < step; dy++) level.setBlock(new BlockPos(dist, y0 + dy, w), main, 2);
+				level.setBlock(new BlockPos(dist, y0 + step, w), stair.setValue(StairBlock.FACING, Direction.WEST), 2);
+			}
+		}
+		// Connect upper ring flush to the top step (r=4) on all 4 cardinal sides!
+		for (int w = -1; w <= 1; w++) {
+			level.setBlock(new BlockPos(w, y0 + 3, -4), polished, 2);
+			level.setBlock(new BlockPos(w, y0 + 3, 4), polished, 2);
+			level.setBlock(new BlockPos(-4, y0 + 3, w), polished, 2);
+			level.setBlock(new BlockPos(4, y0 + 3, w), polished, 2);
 		}
 		int[][] ring = {{-4, -2}, {-4, 2}, {4, -2}, {4, 2}, {-2, -4}, {2, -4}, {-2, 4}, {2, 4}};
 		for (int[] p : ring) {
@@ -625,6 +664,9 @@ public final class AgeStructureGenerator {
 				int rx = (int) Math.round(Math.cos(angle) * dist);
 				int rz = (int) Math.round(Math.sin(angle) * dist);
 				if (level.getChunkSource().getGenerator() instanceof AgeChunkGenerator ageGen && !ageGen.hasSolidGroundAt(rx, rz)) {
+					continue;
+				}
+				if (layout.overlapsBuilding(rx, rz, 14)) {
 					continue;
 				}
 				int ry = computeSafeGroundY(level, rx, rz);
@@ -1099,18 +1141,27 @@ public final class AgeStructureGenerator {
 
 	private static void buildVillageWell(ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal) {
 		BlockState stone = pal.buildStone().defaultBlockState();
+		BlockState wall = pal.buildWall().defaultBlockState();
 		BlockState fence = pal.fenceBlock().defaultBlockState();
 		BlockState slab = pal.buildSlab().defaultBlockState();
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dz = -1; dz <= 1; dz++) {
 				boolean center = (dx == 0 && dz == 0);
-				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), center ? Blocks.WATER.defaultBlockState() : stone, 2);
-				level.setBlock(new BlockPos(cx + dx, y0 - 1, cz + dz), center ? Blocks.WATER.defaultBlockState() : stone, 2);
-				level.setBlock(new BlockPos(cx + dx, y0 - 2, cz + dz), stone, 2);
-				if (!center) level.setBlock(new BlockPos(cx + dx, y0 + 1, cz + dz), stone, 2);
-				if (Math.abs(dx) == 1 && Math.abs(dz) == 1) {
-					level.setBlock(new BlockPos(cx + dx, y0 + 2, cz + dz), fence, 2);
-					level.setBlock(new BlockPos(cx + dx, y0 + 3, cz + dz), fence, 2);
+				if (center) {
+					// Shallow 1-block water basin with solid floor underneath so no villager can ever get trapped!
+					level.setBlock(new BlockPos(cx, y0 - 1, cz), stone, 2);
+					level.setBlock(new BlockPos(cx, y0, cz), Blocks.WATER.defaultBlockState(), 2);
+				} else {
+					level.setBlock(new BlockPos(cx + dx, y0 - 1, cz + dz), stone, 2);
+					level.setBlock(new BlockPos(cx + dx, y0, cz + dz), stone, 2);
+					level.setBlock(new BlockPos(cx + dx, y0 + 1, cz + dz), stone, 2);
+					if (Math.abs(dx) == 1 && Math.abs(dz) == 1) {
+						level.setBlock(new BlockPos(cx + dx, y0 + 2, cz + dz), fence, 2);
+						level.setBlock(new BlockPos(cx + dx, y0 + 3, cz + dz), fence, 2);
+					} else {
+						// Raised stone parapet prevents villagers from hopping into the well while keeping water visible!
+						level.setBlock(new BlockPos(cx + dx, y0 + 2, cz + dz), wall, 2);
+					}
 				}
 				level.setBlock(new BlockPos(cx + dx, y0 + 4, cz + dz), slab, 2);
 			}
@@ -1118,23 +1169,35 @@ public final class AgeStructureGenerator {
 	}
 
 	private static void buildDniTieredFountain(ServerLevel level, int cx, int y0, int cz, AgePalette.BlockPalette pal) {
-		// URU Eder Gira tiered water fountain in D'ni Monolithic plazas (Photo 2!)
+		// URU Eder Gira tiered water fountain — villager-safe parapet + shallow basin with cardinal exit stairs!
 		BlockState stone = pal.buildPolished().defaultBlockState();
-		BlockState slab = pal.buildSlab().defaultBlockState();
 		BlockState wall = pal.buildWall().defaultBlockState();
+		BlockState stair = pal.buildStair().defaultBlockState();
 		for (int dx = -2; dx <= 2; dx++) {
 			for (int dz = -2; dz <= 2; dz++) {
 				if (Math.abs(dx) == 2 && Math.abs(dz) == 2) continue;
 				boolean edge = Math.abs(dx) == 2 || Math.abs(dz) == 2;
-				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), edge ? stone : Blocks.WATER.defaultBlockState(), 2);
-				if (edge) level.setBlock(new BlockPos(cx + dx, y0 + 1, cz + dz), slab, 2);
+				level.setBlock(new BlockPos(cx + dx, y0 - 1, cz + dz), stone, 2);
+				if (edge) {
+					level.setBlock(new BlockPos(cx + dx, y0, cz + dz), stone, 2);
+					// Raised 1.5-block wall rim stops villagers from wandering into the fountain basin!
+					level.setBlock(new BlockPos(cx + dx, y0 + 1, cz + dz), wall, 2);
+				} else {
+					// Flush waterlogged top-slab inside the basin rim keeps sparkling water visible while 100% walkable!
+					level.setBlock(new BlockPos(cx + dx, y0, cz + dz),
+						pal.buildSlab().defaultBlockState()
+							.setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.BOTTOM)
+							.setValue(net.minecraft.world.level.block.SlabBlock.WATERLOGGED, true), 2);
+				}
 			}
 		}
 		for (int dy = 1; dy <= 4; dy++) {
 			level.setBlock(new BlockPos(cx, y0 + dy, cz), dy == 4 ? Blocks.COPPER_BLOCK.waxed().unaffected().defaultBlockState() : wall, 2);
 		}
-		level.setBlock(new BlockPos(cx, y0 + 5, cz), Blocks.WATER.defaultBlockState(), 3);
+		level.setBlock(new BlockPos(cx, y0 + 5, cz), Blocks.LANTERN.defaultBlockState(), 2);
 		level.setBlock(new BlockPos(cx, y0 - 1, cz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+		// Put a tidy low step on the outer rim corners just in case
+		level.setBlock(new BlockPos(cx, y0 + 1, cz - 2), stair.setValue(StairBlock.FACING, Direction.SOUTH), 2);
 	}
 
 	private static void placeVillageStructure(
@@ -1666,7 +1729,11 @@ public final class AgeStructureGenerator {
 				if (edge) {
 					level.setBlock(new BlockPos(cx + dx, y0, cz + dz), border, 2);
 				} else if (dz == 0 && !netherFarm) {
-					level.setBlock(new BlockPos(cx + dx, y0, cz + dz), Blocks.WATER.defaultBlockState(), 2);
+					// Flush waterlogged top slab hydrates all crops while staying 100% walkable for villagers!
+					level.setBlock(new BlockPos(cx + dx, y0, cz + dz),
+						Blocks.OAK_SLAB.defaultBlockState()
+							.setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.TOP)
+							.setValue(net.minecraft.world.level.block.SlabBlock.WATERLOGGED, true), 2);
 				} else {
 					level.setBlock(new BlockPos(cx + dx, y0, cz + dz), soil, 2);
 					if (!ruined) {
@@ -1703,7 +1770,10 @@ public final class AgeStructureGenerator {
 		level.setBlock(new BlockPos(gx, y0 + 1, gz), Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, gateFacing), 2);
 		level.setBlock(new BlockPos(cx - 2, y0 + 1, cz - 1), Blocks.HAY_BLOCK.defaultBlockState(), 2);
 		level.setBlock(new BlockPos(cx - 2, y0 + 1, cz), Blocks.HAY_BLOCK.defaultBlockState(), 2);
-		level.setBlock(new BlockPos(cx + 2, y0, cz + 1), Blocks.WATER.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 2, y0, cz + 1),
+			Blocks.OAK_SLAB.defaultBlockState()
+				.setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.BOTTOM)
+				.setValue(net.minecraft.world.level.block.SlabBlock.WATERLOGGED, true), 2);
 
 		if (spawnLivestock) {
 			var sheep1 = net.minecraft.world.entity.EntityTypes.SHEEP.create(level, net.minecraft.world.entity.EntitySpawnReason.STRUCTURE);
