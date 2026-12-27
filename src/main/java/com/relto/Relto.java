@@ -41,6 +41,9 @@ public class Relto implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(ReltoNetworking.CreateAgePayload.TYPE, (payload, ctx) -> {
 			ctx.server().execute(() -> AgeManager.handleCreateAge(ctx.player(), payload));
 		});
+		ServerPlayNetworking.registerGlobalReceiver(ReltoNetworking.ReviseAgePayload.TYPE, (payload, ctx) -> {
+			ctx.server().execute(() -> AgeManager.handleReviseAge(ctx.player(), payload));
+		});
 		ServerPlayNetworking.registerGlobalReceiver(ReltoNetworking.LinkRequestPayload.TYPE, (payload, ctx) -> {
 			ctx.server().execute(() -> AgeManager.handleLinkRequest(ctx.player(), payload));
 		});
@@ -49,6 +52,9 @@ public class Relto implements ModInitializer {
 		});
 		ServerPlayNetworking.registerGlobalReceiver(ReltoNetworking.ToggleReltoPagePayload.TYPE, (payload, ctx) -> {
 			ctx.server().execute(() -> AgeManager.handleToggleReltoPage(ctx.player(), payload.pageOrdinal()));
+		});
+		ServerPlayNetworking.registerGlobalReceiver(ReltoNetworking.QueryShelfBookPayload.TYPE, (payload, ctx) -> {
+			ctx.server().execute(() -> AgeManager.handleQueryShelfBook(ctx.player(), payload));
 		});
 
 		// 4. Server Lifecycle, Ticks, Extraction Tracking & Commands

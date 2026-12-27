@@ -417,10 +417,15 @@ public final class AgeStructureGenerator {
 			for (int dy = 4; dy <= 8; dy++) {
 				level.setBlock(new BlockPos(c[0], y0 + dy, c[1]), pillar, 2);
 			}
+			// Balanced diagonal corner arch brace so the canopy looks grounded & monumental from afar!
+			int bx = c[0] + Integer.compare(c[0], 0);
+			int bz = c[1] + Integer.compare(c[1], 0);
+			level.setBlock(new BlockPos(bx, y0 + 7, bz), polished, 2);
+			level.setBlock(new BlockPos(bx, y0 + 8, bz), pillar, 2);
 		}
 
-		for (int dx = -9; dx <= 9; dx++) {
-			for (int dz = -9; dz <= 9; dz++) {
+		for (int dx = -7; dx <= 7; dx++) {
+			for (int dz = -7; dz <= 7; dz++) {
 				level.setBlock(new BlockPos(dx, y0 + 9, dz), main, 2);
 				if (Math.abs(dx) <= 4 && Math.abs(dz) <= 4 && (Math.abs(dx) == 4 || Math.abs(dz) == 4)) {
 					level.setBlock(new BlockPos(dx, y0 + 8, dz), polished, 2);
@@ -564,8 +569,22 @@ public final class AgeStructureGenerator {
 		layout.registerBuilding(new StructureNodeGraph.PlotFootprint(-daisHalf, daisHalf, -daisHalf, daisHalf, daisY, daisY + 13, 4, "arrival_dais"));
 		layout.registerNode(layout.daisNode);
 
-		// 1. Build Settlements (Active Living Societies OR Post-Civilization Ruined Colonies!)
-		if (cfg.hasCivilizationStructures()) {
+		// 1. Build Settlements (Active Living Societies, Master-Plan Walled Compounds, or Bespoke Myst Set-Pieces!)
+		boolean bespokeMystWorld = (style == VillageStyle.SEA_CITADEL
+			|| style == VillageStyle.CANYON_SANCTUARY
+			|| style == VillageStyle.CHANNELWOOD_BOG);
+		if (bespokeMystWorld) {
+			AgeConfig.TribeInfo primary = tribes.isEmpty() ? null : tribes.get(0);
+			switch (style) {
+				case SEA_CITADEL -> MystSetPieceGenerator.buildSeaTrackCitadel(level, cfg, pal, primary, layout, r);
+				case CANYON_SANCTUARY -> MystSetPieceGenerator.buildCanyonRiverSanctuary(level, cfg, pal, primary, layout, r);
+				case CHANNELWOOD_BOG -> MystSetPieceGenerator.buildChannelwoodBogVillage(level, cfg, pal, primary, layout, r);
+				default -> {}
+			}
+			if (ruined) {
+				applyPostCivWeathering(level, 0, AgeChunkGenerator.SEA_LEVEL + 4, 54, 42, 26, r);
+			}
+		} else if (cfg.hasCivilizationStructures()) {
 			for (AgeConfig.TribeInfo tribe : tribes) {
 				int sy;
 				if (tribe.underground()) {
@@ -574,6 +593,9 @@ public final class AgeStructureGenerator {
 				} else if (tribe.treetop() || style == VillageStyle.TREE_FORT) {
 					sy = computeSafeGroundY(level, tribe.centerX(), tribe.centerZ());
 					buildTreeFortSettlement(level, tribe.centerX(), sy, tribe.centerZ(), cfg, pal, tribe, layout);
+				} else if (style == VillageStyle.WALLED_COMPOUND) {
+					sy = computeSafeGroundY(level, tribe.centerX(), tribe.centerZ());
+					MystSetPieceGenerator.buildWalledMasterPlanVillage(level, tribe.centerX(), sy, tribe.centerZ(), cfg, pal, tribe, layout, r);
 				} else {
 					sy = computeSafeGroundY(level, tribe.centerX(), tribe.centerZ());
 					buildOrganicVillage(level, tribe.centerX(), sy, tribe.centerZ(), cfg, pal, tribe, style, layout);
@@ -585,12 +607,12 @@ public final class AgeStructureGenerator {
 
 			// 2. Pass 2 — Cohesive Node-Graph Infrastructure:
 			//    Dais -> Village Lit Stair Roads, Floating Sky-Bridges, Island-to-Island Arched Bridges,
-			//    Elaborate Harbors & Boats, Trade Roads, Resource Industry Sites & Post-Town Multi-Node 3x3 Undercrofts!
+			//    Elaborate Harbors & Boats (max 1 Lighthouse), Trade Roads, Resource Industry & Post-Town 3x3 Undercrofts!
 			WorldInfrastructureGenerator.buildWorldInfrastructure(level, state, pal, layout);
 		}
 
-		// 3. Scatter Biome- & URU-Inspired Ancient Ruins (Mars surface structures are ALWAYS heavily weathered ruins!)
-		if (cfg.shouldGenerateWildRuins()) {
+		// 3. Scatter Biome- & URU-Inspired Ancient Ruins + Standardized Spawn-Radius Calibration Shrine!
+		if (cfg.shouldGenerateWildRuins() && !bespokeMystWorld) {
 			boolean allowObservatoryDome = (cfg.primaryBiome() == PrimaryBiome.LUMINOUS_GLADE
 				|| cfg.primaryBiome() == PrimaryBiome.VIOLET_CANOPY
 				|| cfg.worldStyle() == WorldStyle.END
@@ -599,7 +621,7 @@ public final class AgeStructureGenerator {
 			int ruinCount = (ruined || mars) ? 5 : 4;
 			for (int i = 0; i < ruinCount; i++) {
 				double angle = (i * (Math.PI * 2.0 / ruinCount)) + r.nextDouble() * 0.55;
-				int dist = mars ? (78 + r.nextInt(60)) : (110 + r.nextInt(55));
+				int dist = (i == 0 && cfg.storylineEnabled()) ? (56 + r.nextInt(18)) : (mars ? (78 + r.nextInt(60)) : (110 + r.nextInt(55)));
 				int rx = (int) Math.round(Math.cos(angle) * dist);
 				int rz = (int) Math.round(Math.sin(angle) * dist);
 				if (level.getChunkSource().getGenerator() instanceof AgeChunkGenerator ageGen && !ageGen.hasSolidGroundAt(rx, rz)) {
@@ -610,24 +632,33 @@ public final class AgeStructureGenerator {
 					StructureNodeGraph.prepareSurroundPlot(
 						level, rx, ry, rz, 6, 6, 3, 22, Direction.SOUTH, true, cfg, pal, layout, -2, "wild_ruin_" + i, r
 					);
-					switch (i % 5) {
-						case 0 -> buildDniSplitMonolithRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
-						case 1 -> buildGahreesenBastionRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
-						case 2 -> {
-							if (allowObservatoryDome && !mars) {
-								buildObservatoryDomeRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
-							} else {
-								buildWeatheredWatchtowerRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
+					if (i == 0 && cfg.storylineEnabled()) {
+						MystSetPieceGenerator.buildDormantCalibrationShrine(level, new BlockPos(rx, ry, rz), pal, cfg, r);
+					} else {
+						switch (i % 5) {
+							case 0 -> buildDniSplitMonolithRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
+							case 1 -> buildGahreesenBastionRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
+							case 2 -> {
+								if (allowObservatoryDome && !mars) {
+									buildObservatoryDomeRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
+								} else {
+									buildWeatheredWatchtowerRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
+								}
 							}
+							case 3 -> buildSteppedMonolithRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
+							case 4 -> buildOvergrownArchRuin(level, new BlockPos(rx, ry, rz), pal, r);
 						}
-						case 3 -> buildSteppedMonolithRuin(level, new BlockPos(rx, ry, rz), pal, cfg, r);
-						case 4 -> buildOvergrownArchRuin(level, new BlockPos(rx, ry, rz), pal, r);
 					}
 					if (mars || ruined) {
 						applyPostCivWeathering(level, rx, ry, rz, 12, 18, r);
 					}
 				}
 			}
+		}
+
+		// 3b. Secret Far Island Shrines (330-445 blocks across the ocean horizon on Continent/Archipelago/Myst worlds!)
+		if (!oreCavern && cfg.worldStyle() == WorldStyle.OVERWORLD) {
+			MystSetPieceGenerator.buildSecretFarIslandShrines(level, cfg, pal, r);
 		}
 
 		// 4. Build Environment-Matched Major Discovery OR Compact Pocket Vault Lost Age Landmarks!
@@ -637,9 +668,8 @@ public final class AgeStructureGenerator {
 	/**
 	 * Builds a cohesive, snap-grid aligned functioning village using the Parcel (Surround + Node Graph) system:
 	 * - Central Shrine Square with cleared Surround, Well/Fountain, Bell & Offering Shrine + registered Hub Node
-	 * - Ruler-straight Cardinal (N/S/E/W) Snap-Grid streets + perpendicular 90° cross-streets with flat 5x5 landings
-	 * - Asymmetric avenue lengths so towns feel organic while every road & doorway meets cleanly at exact 90°!
-	 * - On Floating Islands, respects the sky-island perimeter with compact buildings & tapered natural stone underbellies!
+	 * - Ruler-straight Cardinal (N/S/E/W) Snap-Grid streets + perpendicular 90° cross-streets reserved in occupied BEFORE plots!
+	 * - Post-building street seal pass guarantees zero erased roads and continuous smooth walkways!
 	 */
 	private static void buildOrganicVillage(
 		ServerLevel level, int cx, int cy, int cz,
@@ -727,10 +757,15 @@ public final class AgeStructureGenerator {
 		List<RoadNode> branchStarts = new ArrayList<>();
 		for (int s = 0; s < cardinalDirs.length; s++) {
 			Direction dir = cardinalDirs[s];
-			// Asymmetric avenue lengths keep the settlement feeling lived-in while staying 100% Snap-Grid straight!
 			int jitter = floating ? (rand.nextInt(5) - 2) : (rand.nextInt(13) - 6);
 			int len = Math.max(14, mainLen + jitter);
 			carveSnapGridStreet(level, ageGen, cx, cy, cz, dir, 8, len, style, floating, pal, rand, roadNodes, branchStarts);
+			// Reserve entire street corridor in occupied BEFORE placing buildings so surrounds NEVER erase roads!
+			int sx0 = cx + dir.getStepX() * 8;
+			int sz0 = cz + dir.getStepZ() * 8;
+			int sx1 = cx + dir.getStepX() * (8 + len);
+			int sz1 = cz + dir.getStepZ() * (8 + len);
+			occupied.add(new Box2D(Math.min(sx0, sx1) - 3, Math.max(sx0, sx1) + 3, Math.min(sz0, sz1) - 3, Math.max(sz0, sz1) + 3));
 		}
 
 		// Perpendicular 90-degree cross-streets branching cleanly off grid intersections!
@@ -740,6 +775,11 @@ public final class AgeStructureGenerator {
 			RoadNode start = branchStarts.get(b);
 			Direction crossDir = ((b + rand.nextInt(2)) % 2 == 0) ? start.dir.getClockWise() : start.dir.getCounterClockWise();
 			carveSnapGridStreet(level, ageGen, start.x, start.y, start.z, crossDir, 2, branchLen, style, floating, pal, rand, roadNodes, null);
+			int bx0 = start.x + crossDir.getStepX() * 2;
+			int bz0 = start.z + crossDir.getStepZ() * 2;
+			int bx1 = start.x + crossDir.getStepX() * (2 + branchLen);
+			int bz1 = start.z + crossDir.getStepZ() * (2 + branchLen);
+			occupied.add(new Box2D(Math.min(bx0, bx1) - 3, Math.max(bx0, bx1) + 3, Math.min(bz0, bz1) - 3, Math.max(bz0, bz1) + 3));
 		}
 
 		// 3. Mandatory Functioning Village Paradigm Roster (compact & well-proportioned on Floating Islands!)
@@ -763,7 +803,7 @@ public final class AgeStructureGenerator {
 				Direction perp = (side == 1) ? node.dir.getClockWise() : node.dir.getCounterClockWise();
 				Direction doorFacing = perp.getOpposite();
 
-				int setback = ((doorFacing.getAxis() == Direction.Axis.X) ? halfW : halfD) + surroundRad + 3;
+				int setback = ((doorFacing.getAxis() == Direction.Axis.X) ? halfW : halfD) + surroundRad + 4;
 				int bx = node.x + perp.getStepX() * setback;
 				int bz = node.z + perp.getStepZ() * setback;
 
@@ -772,15 +812,15 @@ public final class AgeStructureGenerator {
 				if (Math.hypot(bx, bz) < 26.0) continue;
 				if (floating && !isPlotInsideFloatingIsland(ageGen, bx, bz, halfW + surroundRad + 1, halfD + surroundRad + 1)) continue;
 
-				// Step A: Prepare cleared, terraced, biome-landscaped Surround Plot + Front-Door Perimeter Node!
+				// Step A: Prepare cleared, terraced, natural Surround Plot + Front-Door Perimeter Node!
 				StructureNodeGraph.ConnectionNode doorNode = (style == VillageStyle.UNDERGROUND_CAVERN)
 					? new StructureNodeGraph.ConnectionNode(bx + doorFacing.getStepX() * (halfD + 2), node.y, bz + doorFacing.getStepZ() * (halfD + 2), doorFacing, StructureNodeGraph.NodeKind.BUILDING_DOOR, tribe.tribeId())
 					: StructureNodeGraph.prepareSurroundPlot(level, bx, node.y, bz, halfW, halfD, surroundRad, roofClearH, doorFacing, doubleDoor, cfg, pal, layout, tribe.tribeId(), role.name(), rand);
 
-				// Step B: Place the building cleanly inside the prepared Surround (no boxy stilts on Floating Islands!)
+				// Step B: Place the building cleanly inside the prepared Surround!
 				placeVillageStructure(level, bx, node.y, bz, doorFacing, role, style, cfg, pal, banner, floating, rand);
 
-				// Step C: Connect Building Perimeter Node directly to the Snap-Grid Street Node (straight or 2-turn 90°+90°!)
+				// Step C: Connect Building Perimeter Node directly to the Snap-Grid Street Node!
 				StructureNodeGraph.ConnectionNode streetNode = new StructureNodeGraph.ConnectionNode(node.x, node.y, node.z, perp, StructureNodeGraph.NodeKind.PLAZA_HUB, tribe.tribeId());
 				if (ageGen != null && style != VillageStyle.UNDERGROUND_CAVERN) {
 					StructureNodeGraph.connectSurfaceNodes(level, ageGen, doorNode, streetNode, pal, cfg, layout, cfg.isRuinedCivilization(), rand);
@@ -793,7 +833,7 @@ public final class AgeStructureGenerator {
 				placed = true;
 				break;
 			}
-			// Fallback Snap-Grid cardinal offset placement (guarantees clean 90°+90° two-turn spur, never diagonal!)
+			// Fallback Snap-Grid cardinal offset placement (guarantees clean 90°+90° two-turn spur!)
 			if (!placed && !roadNodes.isEmpty()) {
 				RoadNode anchor = roadNodes.get(rand.nextInt(roadNodes.size()));
 				for (int dist = 16; dist <= (floating ? 24 : 34); dist += 6) {
@@ -817,6 +857,26 @@ public final class AgeStructureGenerator {
 					}
 					occupied.add(candidate);
 					break;
+				}
+			}
+		}
+
+		// 4b. Post-Building Street Seal Pass: guarantee EVERY carved street tile stays paved and clear of stray grass!
+		for (RoadNode rn : roadNodes) {
+			Direction side = rn.dir.getClockWise();
+			for (int w = -1; w <= 1; w++) {
+				int px = rn.x + side.getStepX() * w;
+				int pz = rn.z + side.getStepZ() * w;
+				BlockPos floorPos = new BlockPos(px, rn.y, pz);
+				BlockState cur = level.getBlockState(floorPos);
+				if (cur.is(Blocks.GRASS_BLOCK) || cur.is(Blocks.DIRT) || cur.is(Blocks.SAND) || cur.is(Blocks.MOSS_BLOCK) || cur.isAir()) {
+					level.setBlock(floorPos, w == 0 ? roadAlt : road, 2);
+				}
+				for (int dy = 1; dy <= 3; dy++) {
+					BlockPos above = floorPos.above(dy);
+					if (level.getBlockState(above).is(Blocks.SHORT_GRASS) || level.getBlockState(above).is(Blocks.TALL_GRASS)) {
+						level.setBlock(above, Blocks.AIR.defaultBlockState(), 2);
+					}
 				}
 			}
 		}

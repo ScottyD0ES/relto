@@ -53,6 +53,15 @@ public final class WorldInfrastructureGenerator {
 		boolean ruined = cfg.isRuinedCivilization();
 		boolean floating = ageGen.isFloatingWorld();
 		boolean mars = (cfg.primaryBiome() == PrimaryBiome.RED_WASTELAND);
+		VillageStyle vStyle = cfg.resolvedVillageStyle();
+		boolean bespokeMystWorld = (vStyle == VillageStyle.SEA_CITADEL
+			|| vStyle == VillageStyle.CANYON_SANCTUARY
+			|| vStyle == VillageStyle.CHANNELWOOD_BOG);
+
+		// Bespoke Myst set-piece worlds already have custom-engineered causeways, cliff stairs & boardwalks!
+		if (bespokeMystWorld) {
+			return;
+		}
 
 		// 1. Connect Arrival Dais Exit Node -> Primary Surface Settlement Hub Node via Cardinal Road / Sky-Bridge!
 		AgeConfig.TribeInfo primary = tribes.get(0);
@@ -122,7 +131,8 @@ public final class WorldInfrastructureGenerator {
 			}
 		}
 
-		// 4. Per-Settlement Cultural Layers: Harbor & Boats, Resource Industry Site, and Post-Town Multi-Node 3x3 Undercroft!
+		// 4. Per-Settlement Cultural Layers: Harbor & Boats (max 1 Lighthouse per bay!), Resource Industry Site, and Post-Town Multi-Node 3x3 Undercroft!
+		java.util.List<int[]> placedLighthouses = new java.util.ArrayList<>();
 		for (AgeConfig.TribeInfo tribe : tribes) {
 			if (tribe.underground()) continue;
 
@@ -131,9 +141,9 @@ public final class WorldInfrastructureGenerator {
 				? layout.tribeHubNodes.get(tribe.tribeId())
 				: new StructureNodeGraph.ConnectionNode(tribe.centerX(), sy, tribe.centerZ(), Direction.SOUTH, StructureNodeGraph.NodeKind.PLAZA_HUB, tribe.tribeId());
 
-			// 4a. Elaborate Island Harbor, Boathouse with real moored Boats, Fish-Drying Racks & Walkable Lighthouse!
+			// 4a. Elaborate Island Harbor, Boathouse with real moored Boats, Fish-Drying Racks & Single Lighthouse!
 			if (!floating && !mars && cfg.worldStyle() == WorldStyle.OVERWORLD) {
-				tryBuildCoastalHarborAndLighthouse(level, ageGen, tribe.centerX(), tribe.centerZ(), hubNode, cfg, pal, layout, ruined, rand);
+				tryBuildCoastalHarborAndLighthouse(level, ageGen, tribe.centerX(), tribe.centerZ(), hubNode, cfg, pal, layout, placedLighthouses, ruined, rand);
 			}
 
 			// 4b. Resource-Driven Civilization Industry Site (skipped on Mars surface — surface is degraded ruins only!)
@@ -404,7 +414,8 @@ public final class WorldInfrastructureGenerator {
 	private static void tryBuildCoastalHarborAndLighthouse(
 		ServerLevel level, AgeChunkGenerator ageGen,
 		int townX, int townZ, StructureNodeGraph.ConnectionNode hubNode,
-		AgeConfig cfg, AgePalette.BlockPalette pal, StructureNodeGraph.WorldLayout layout, boolean ruined, Random r
+		AgeConfig cfg, AgePalette.BlockPalette pal, StructureNodeGraph.WorldLayout layout,
+		java.util.List<int[]> placedLighthouses, boolean ruined, Random r
 	) {
 		// Search outward from town for a true shoreline opening onto open water!
 		for (int dirIdx = 0; dirIdx < 4; dirIdx++) {
@@ -415,7 +426,7 @@ public final class WorldInfrastructureGenerator {
 				int yShore = ageGen.computeSurfaceY(sx, sz);
 				int ySea = ageGen.computeSurfaceY(sx + dir.getStepX() * 8, sz + dir.getStepZ() * 8);
 				if (yShore >= AgeChunkGenerator.SEA_LEVEL && yShore <= AgeChunkGenerator.SEA_LEVEL + 5 && ySea <= AgeChunkGenerator.SEA_LEVEL - 2) {
-					buildHarborComplex(level, sx, sz, dir, cfg, pal, ruined, r);
+					buildHarborComplex(level, sx, sz, dir, cfg, pal, layout, placedLighthouses, ruined, r);
 					StructureNodeGraph.ConnectionNode harborNode = new StructureNodeGraph.ConnectionNode(
 						sx - dir.getStepX() * 3, AgeChunkGenerator.SEA_LEVEL + 1, sz - dir.getStepZ() * 3,
 						dir.getOpposite(), StructureNodeGraph.NodeKind.HARBOR_ENTRY, hubNode.groupId()
@@ -429,7 +440,8 @@ public final class WorldInfrastructureGenerator {
 
 	private static void buildHarborComplex(
 		ServerLevel level, int sx, int sz, Direction outDir,
-		AgeConfig cfg, AgePalette.BlockPalette pal, boolean ruined, Random r
+		AgeConfig cfg, AgePalette.BlockPalette pal, StructureNodeGraph.WorldLayout layout,
+		java.util.List<int[]> placedLighthouses, boolean ruined, Random r
 	) {
 		int dockY = AgeChunkGenerator.SEA_LEVEL + 1;
 		Direction side = outDir.getClockWise();
@@ -512,11 +524,29 @@ public final class WorldInfrastructureGenerator {
 			if (!ruined) level.setBlock(new BlockPos(bx, AgeChunkGenerator.SEA_LEVEL + 2, bz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
 		}
 
-		// 5. Walkable Multi-Story Coastal Lighthouse on the Headland beside the Quay!
+		// 5. Max ONE Coastal Lighthouse per settlement/bay (skip if another lighthouse already stands within 180 blocks!)
 		int lx = sx - outDir.getStepX() * 4 + side.getStepX() * (-7);
 		int lz = sz - outDir.getStepZ() * 4 + side.getStepZ() * (-7);
-		int ly = AgeStructureGenerator.computeSafeGroundY(level, lx, lz);
-		buildWalkableLighthouse(level, lx, ly, lz, outDir, pal, ruined);
+		boolean lighthouseNearby = false;
+		if (placedLighthouses != null) {
+			for (int[] existing : placedLighthouses) {
+				if (Math.hypot(lx - existing[0], lz - existing[1]) < 180.0) {
+					lighthouseNearby = true;
+					break;
+				}
+			}
+		}
+		if (!lighthouseNearby) {
+			int ly = AgeStructureGenerator.computeSafeGroundY(level, lx, lz);
+			buildWalkableLighthouse(level, lx, ly, lz, outDir, pal, ruined);
+			if (placedLighthouses != null) placedLighthouses.add(new int[]{lx, lz});
+			if (layout != null) {
+				layout.registerBuilding(new StructureNodeGraph.PlotFootprint(lx - 3, lx + 3, lz - 3, lz + 3, ly, ly + 19, 1, "coastal_lighthouse"));
+			}
+		}
+		if (layout != null) {
+			layout.registerBuilding(new StructureNodeGraph.PlotFootprint(sx - 7, sx + 7, sz - 7, sz + 7, dockY, dockY + 6, 1, "coastal_harbor"));
+		}
 	}
 
 	private static void buildWalkableLighthouse(

@@ -170,8 +170,8 @@ public final class StructureNodeGraph {
 				}
 				boolean insideBuilding = Math.abs(dx) <= halfW && Math.abs(dz) <= halfD;
 				if (!insideBuilding) {
-					boolean edgeRim = Math.abs(dx) == totalW || Math.abs(dz) == totalD;
-					level.setBlock(new BlockPos(wx, y0, wz), edgeRim ? pave : yardSurface, 2);
+					// Natural blended surround — matches surrounding biome ground instead of a stone box!
+					level.setBlock(new BlockPos(wx, y0, wz), yardSurface, 2);
 				}
 				int clearTop = insideBuilding ? (roofClearH + 7) : (roofClearH + 5);
 				for (int dy = 1; dy <= clearTop; dy++) {

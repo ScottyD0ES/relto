@@ -29,6 +29,10 @@ public class ReltoClient implements ClientModInitializer {
 			ctx.client().execute(() -> ClientAgeTracker.triggerBanner(payload));
 		});
 
+		ClientPlayNetworking.registerGlobalReceiver(ReltoNetworking.ShelfBookInfoPayload.TYPE, (payload, ctx) -> {
+			ctx.client().execute(() -> ClientAgeTracker.applyShelfBookInfo(payload));
+		});
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> ClientAgeTracker.tickClient());
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientAgeTracker.reset());
 	}

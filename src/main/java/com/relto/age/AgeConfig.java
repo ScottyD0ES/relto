@@ -44,7 +44,11 @@ public record AgeConfig(
 	int writingZ,
 	LostAgePreset lostAgePreset,
 	CivilizationEra civilizationEra,
-	ResourceFocus resourceFocus
+	ResourceFocus resourceFocus,
+	FloraTheme floraTheme,
+	GeologyFeature geologyFeature,
+	RuinCause ruinCause,
+	boolean storylineEnabled
 ) {
 	public record TribeInfo(
 		int tribeId,
@@ -62,6 +66,13 @@ public record AgeConfig(
 		int x,
 		int z,
 		LostAgePreset rewardBook
+	) {}
+
+	public record SecretFarIsland(
+		int x,
+		int z,
+		int radius,
+		PrimaryBiome contrastBiome
 	) {}
 
 	public static final Codec<AgeConfig> CODEC = CompoundTag.CODEC.xmap(AgeConfig::fromTag, AgeConfig::toTag);
@@ -98,6 +109,10 @@ public record AgeConfig(
 		t.putInt("lost_age_preset", lostAgePreset.ordinal());
 		t.putInt("civ_era", civilizationEra.ordinal());
 		t.putInt("resource_focus", resourceFocus.ordinal());
+		t.putInt("flora_theme", floraTheme.ordinal());
+		t.putInt("geology_feature", geologyFeature.ordinal());
+		t.putInt("ruin_cause", ruinCause.ordinal());
+		t.putBoolean("storyline_enabled", storylineEnabled);
 		return t;
 	}
 
@@ -110,7 +125,7 @@ public record AgeConfig(
 			t.getStringOr("name", "Age"),
 			t.getLongOr("seed", 1L),
 			WorldStyle.byOrdinal(t.getIntOr("world_style", 0)),
-			WorldScope.byOrdinal(t.getIntOr("world_scope", 2)),
+			WorldScope.byOrdinal(t.getIntOr("world_scope", 3)),
 			TerrainRelief.byOrdinal(t.getIntOr("terrain_relief", 0)),
 			PrimaryBiome.byOrdinal(t.getIntOr("primary_biome", 0)),
 			SubterraneanType.byOrdinal(t.getIntOr("subterranean", 0)),
@@ -136,7 +151,11 @@ public record AgeConfig(
 			t.getIntOr("wz", 0),
 			LostAgePreset.byOrdinal(t.getIntOr("lost_age_preset", 0)),
 			CivilizationEra.byOrdinal(t.getIntOr("civ_era", defaultEra)),
-			ResourceFocus.byOrdinal(t.getIntOr("resource_focus", 0))
+			ResourceFocus.byOrdinal(t.getIntOr("resource_focus", 0)),
+			FloraTheme.byOrdinal(t.getIntOr("flora_theme", 0)),
+			GeologyFeature.byOrdinal(t.getIntOr("geology_feature", 0)),
+			RuinCause.byOrdinal(t.getIntOr("ruin_cause", 0)),
+			t.getBooleanOr("storyline_enabled", false)
 		);
 	}
 
@@ -176,6 +195,10 @@ public record AgeConfig(
 		buf.writeVarInt(c.lostAgePreset.ordinal());
 		buf.writeVarInt(c.civilizationEra.ordinal());
 		buf.writeVarInt(c.resourceFocus.ordinal());
+		buf.writeVarInt(c.floraTheme.ordinal());
+		buf.writeVarInt(c.geologyFeature.ordinal());
+		buf.writeVarInt(c.ruinCause.ordinal());
+		buf.writeBoolean(c.storylineEnabled);
 	}
 
 	public static AgeConfig readBuf(FriendlyByteBuf buf) {
@@ -209,8 +232,65 @@ public record AgeConfig(
 			buf.readInt(),
 			LostAgePreset.byOrdinal(buf.readVarInt()),
 			CivilizationEra.byOrdinal(buf.readVarInt()),
-			ResourceFocus.byOrdinal(buf.readVarInt())
+			ResourceFocus.byOrdinal(buf.readVarInt()),
+			FloraTheme.byOrdinal(buf.readVarInt()),
+			GeologyFeature.byOrdinal(buf.readVarInt()),
+			RuinCause.byOrdinal(buf.readVarInt()),
+			buf.readBoolean()
 		);
+	}
+
+	private static final String[] SEED_GLYPHS = {"◈", "⟁", "☉", "❖", "✦", "⬡", "⏣", "⌬"};
+
+	/**
+	 * Formats the 64-bit world seed into a compact, Myst/D'ni 4-Glyph Seed Seal (e.g. "◈ ⟁ ☉ ❖").
+	 */
+	public String seedSeal() {
+		return formatSeedSeal(this.seed);
+	}
+
+	public static String formatSeedSeal(long seed) {
+		long h = seed ^ (seed >>> 29) ^ 0x5A3C91E7L;
+		int g0 = (int) Math.floorMod(h, SEED_GLYPHS.length);
+		int g1 = (int) Math.floorMod(h >>> 6, SEED_GLYPHS.length);
+		int g2 = (int) Math.floorMod(h >>> 12, SEED_GLYPHS.length);
+		int g3 = (int) Math.floorMod(h >>> 18, SEED_GLYPHS.length);
+		return SEED_GLYPHS[g0] + " " + SEED_GLYPHS[g1] + " " + SEED_GLYPHS[g2] + " " + SEED_GLYPHS[g3];
+	}
+
+	public FloraTheme resolvedFloraTheme() {
+		if (floraTheme != FloraTheme.AUTO) return floraTheme;
+		return switch (primaryBiome) {
+			case RED_WASTELAND, VOLCANIC_ASH, GOLDEN_DESERT, STONY_BARRENS -> FloraTheme.NONE;
+			case OPEN_MEADOW -> FloraTheme.WILDFLOWER_MEADOW;
+			case LUMINOUS_GLADE, VIOLET_CANOPY -> FloraTheme.BIOLUMINESCENT_ARCADIA;
+			case KADISH_TITANWOOD -> FloraTheme.KADISH_TITANWOOD;
+			case TELEDAHN_LAGOON, AMBER_CANOPY -> FloraTheme.GIANT_TOADSTOOLS;
+			case CRIMSON_SAVANNA -> FloraTheme.SWOOPING_SAVANNA;
+			case CRIMSON_SPIRES -> FloraTheme.CRIMSON_SPIRES;
+			case SPIRAL_FEN -> FloraTheme.SPIRAL_FERNS;
+			default -> FloraTheme.CLASSIC_FOREST;
+		};
+	}
+
+	public GeologyFeature resolvedGeologyFeature() {
+		if (geologyFeature != GeologyFeature.AUTO) return geologyFeature;
+		if (primaryBiome == PrimaryBiome.ROSE_CHASM) return GeologyFeature.CORAL_TENDRILS;
+		if (primaryBiome == PrimaryBiome.CRIMSON_SPIRES) return GeologyFeature.ALPINE_BRIDGES;
+		if (primaryBiome == PrimaryBiome.RED_WASTELAND) return GeologyFeature.HOODOO_SPIRES;
+		if (primaryBiome == PrimaryBiome.LUMINOUS_GLADE || primaryBiome == PrimaryBiome.SPIRAL_FEN) return GeologyFeature.CRYSTAL_OUTCROPS;
+		if (terrainRelief == TerrainRelief.CANYONS_MESAS) return GeologyFeature.CANYON_MESAS;
+		if (terrainRelief == TerrainRelief.MOUNTAIN_SPIRES || landscapeDrift >= 62) return GeologyFeature.STONE_ARCHES;
+		return GeologyFeature.ROLLING;
+	}
+
+	public RuinCause resolvedRuinCause() {
+		if (!isRuinedCivilization() && civilizationEra != CivilizationEra.FRONTIER) return RuinCause.NONE;
+		if (ruinCause != RuinCause.AUTO && ruinCause != RuinCause.NONE) return ruinCause;
+		if (resourceFocus.stabilityPenalty >= 20.0f || resourceAbundance >= 75) return RuinCause.OVER_MINING_COLLAPSE;
+		if (resolvedTribeRelation() == TribeRelation.WARRING || hostilityLevel == HostilityLevel.PERILOUS) return RuinCause.FACTION_WAR;
+		if (primaryBiome.harshSurface || primaryWeather == WeatherType.DUST_ASH || primaryWeather == WeatherType.THUNDERSTORM) return RuinCause.CLIMATE_CATACLYSM;
+		return RuinCause.MYSTERIOUS_VANISHING;
 	}
 
 	public int resolvedSuns() {
@@ -260,6 +340,8 @@ public record AgeConfig(
 	}
 
 	public boolean hasCivilizationStructures() {
+		if (isLostAge()) return false;
+		if (villageStyle == VillageStyle.SEA_CITADEL) return true;
 		return hasLivingInhabitants() || isRuinedCivilization();
 	}
 
@@ -273,7 +355,8 @@ public record AgeConfig(
 		if (primaryBiome == PrimaryBiome.RED_WASTELAND) return false; // Mars has zero water!
 		return worldStyle == WorldStyle.OVERWORLD
 			&& terrainRelief != TerrainRelief.FLOATING_ISLES
-			&& (landWaterRatio <= 42 || primaryBiome == PrimaryBiome.TELEDAHN_LAGOON || worldScope == WorldScope.SINGLE_ISLAND);
+			&& (landWaterRatio <= 42 || primaryBiome == PrimaryBiome.TELEDAHN_LAGOON
+				|| worldScope == WorldScope.SINGLE_ISLAND || worldScope == WorldScope.MULTI_BIOME_CONTINENT);
 	}
 
 	public IndustryType resolvedIndustry() {
@@ -301,6 +384,21 @@ public record AgeConfig(
 			return VillageStyle.UNDERGROUND_CAVERN; // Martian villages ALWAYS shelter underground from dust storms & lightning!
 		}
 		if (villageStyle != VillageStyle.AUTO) return villageStyle;
+
+		// Smart-Pairing Myst World Flowchart:
+		// 1. Open Sea World -> Singular Monumental Mechanical-Age Sea-Track Citadel!
+		if (worldStyle == WorldStyle.OVERWORLD && terrainRelief != TerrainRelief.FLOATING_ISLES && landWaterRatio <= 24) {
+			return VillageStyle.SEA_CITADEL;
+		}
+		// 2. Swamp / Flooded Bog + Giant Trees -> Channelwood Flooded Boardwalk & Windmill Bog!
+		if (primaryBiome == PrimaryBiome.TELEDAHN_LAGOON || (primaryBiome == PrimaryBiome.AMBER_CANOPY && landWaterRatio <= 58)) {
+			return VillageStyle.CHANNELWOOD_BOG;
+		}
+		// 3. Mountain Gorge / Canyon River -> Tomahna Multi-Level Canyon River Sanctuary!
+		if ((terrainRelief == TerrainRelief.CANYONS_MESAS || terrainRelief == TerrainRelief.MOUNTAIN_SPIRES)
+			&& primaryBiome != PrimaryBiome.ROSE_CHASM && primaryBiome != PrimaryBiome.VOLCANIC_ASH) {
+			return VillageStyle.CANYON_SANCTUARY;
+		}
 		if (primaryBiome == PrimaryBiome.KADISH_TITANWOOD || primaryBiome == PrimaryBiome.ROSE_CHASM
 			|| primaryBiome == PrimaryBiome.LUMINOUS_GLADE || primaryBiome == PrimaryBiome.SPIRAL_FEN) {
 			return VillageStyle.DNI_MONOLITHIC;
@@ -308,15 +406,17 @@ public record AgeConfig(
 		if (resolvedSubterranean() == SubterraneanType.LUSH_OASIS && primaryBiome.harshSurface) {
 			return VillageStyle.UNDERGROUND_CAVERN;
 		}
-		if (primaryBiome == PrimaryBiome.AMBER_CANOPY || primaryBiome == PrimaryBiome.VIOLET_CANOPY
-			|| (primaryBiome == PrimaryBiome.LUSH_FOREST && landWaterRatio <= 35)) {
+		if (primaryBiome == PrimaryBiome.VIOLET_CANOPY || (primaryBiome == PrimaryBiome.LUSH_FOREST && landWaterRatio <= 35)) {
 			return VillageStyle.TREE_FORT;
 		}
-		if (terrainRelief == TerrainRelief.MOUNTAIN_SPIRES || terrainRelief == TerrainRelief.CANYONS_MESAS) {
-			return VillageStyle.MOUNTAIN_CUT;
+		if (terrainRelief == TerrainRelief.FLOATING_ISLES || worldStyle == WorldStyle.END) {
+			return VillageStyle.WALLED_COMPOUND;
+		}
+		// Hybrid: 50% crisp IMG_4478 Walled Fortified Compound, 50% Edge-Smoothed Procedural Node Village!
+		if ((seed & 1L) == 0L || developmentTier == DevelopmentTier.INDUSTRIAL_CITY) {
+			return VillageStyle.WALLED_COMPOUND;
 		}
 		if (developmentTier == DevelopmentTier.TRIBAL) return VillageStyle.PRIMITIVE_SHANTY;
-		if (developmentTier == DevelopmentTier.INDUSTRIAL_CITY) return VillageStyle.MEDIEVAL_STONE;
 		return VillageStyle.CLASSIC_VILLAGE;
 	}
 
@@ -327,6 +427,8 @@ public record AgeConfig(
 		if (primaryBiome == PrimaryBiome.VOLCANIC_ASH) return DaisStyle.ZIGGURAT;
 		if (primaryBiome == PrimaryBiome.LUMINOUS_GLADE || primaryBiome == PrimaryBiome.VIOLET_CANOPY
 			|| primaryBiome == PrimaryBiome.KADISH_TITANWOOD || primaryBiome == PrimaryBiome.TELEDAHN_LAGOON
+			|| resolvedVillageStyle() == VillageStyle.SEA_CITADEL
+			|| resolvedVillageStyle() == VillageStyle.CHANNELWOOD_BOG
 			|| terrainRelief == TerrainRelief.FLOATING_ISLES) {
 			return DaisStyle.COLONNADE;
 		}
@@ -376,9 +478,40 @@ public record AgeConfig(
 	}
 
 	/**
+	 * Resolves 1–2 Secret Far Islands hidden ~370–445 blocks across the sea on Continent & Myst Island worlds,
+	 * rewarding boat explorers with a contrasting micro-biome and hidden treasure shrine!
+	 */
+	public List<SecretFarIsland> resolveSecretFarIslands() {
+		List<SecretFarIsland> list = new ArrayList<>();
+		if (isLostAge() || primaryBiome == PrimaryBiome.RED_WASTELAND
+			|| terrainRelief == TerrainRelief.FLOATING_ISLES || worldStyle != WorldStyle.OVERWORLD) {
+			return list;
+		}
+		if (worldScope != WorldScope.MULTI_BIOME_CONTINENT && worldScope != WorldScope.SINGLE_ISLAND) {
+			return list;
+		}
+		Random r = new Random(seed ^ 0xFA12151A4DL);
+		int count = (worldScope == WorldScope.MULTI_BIOME_CONTINENT) ? 2 : 1;
+		PrimaryBiome[] contrasts = {
+			PrimaryBiome.LUMINOUS_GLADE, PrimaryBiome.ROSE_CHASM, PrimaryBiome.VIOLET_CANOPY,
+			PrimaryBiome.KADISH_TITANWOOD, PrimaryBiome.GOLDEN_DESERT, PrimaryBiome.SPIRAL_FEN
+		};
+		double baseAng = r.nextDouble() * Math.PI * 2.0;
+		for (int i = 0; i < count; i++) {
+			double ang = baseAng + i * Math.PI + (r.nextDouble() - 0.5) * 0.7;
+			int dist = (worldScope == WorldScope.MULTI_BIOME_CONTINENT) ? (390 + r.nextInt(55)) : (330 + r.nextInt(55));
+			int fx = (int) Math.round(Math.cos(ang) * dist);
+			int fz = (int) Math.round(Math.sin(ang) * dist);
+			PrimaryBiome contrast = contrasts[r.nextInt(contrasts.length)];
+			if (contrast == primaryBiome) contrast = PrimaryBiome.LUMINOUS_GLADE;
+			list.add(new SecretFarIsland(fx, fz, 34 + r.nextInt(12), contrast));
+		}
+		return list;
+	}
+
+	/**
 	 * Deterministically decides whether this Age's environment presents a rare Major Discovery
 	 * (Forsaken Citadel, Sunken Ziggurat, Sea Bastion, Astral Keep, or Abandoned Scribe's Vault).
-	 * Returns null on pure Uninhabited worlds or when the roll doesn't trigger.
 	 */
 	public DiscoverySite resolveMajorDiscovery() {
 		if (isLostAge() || civilizationEra == CivilizationEra.UNINHABITED) return null;
@@ -390,7 +523,7 @@ public record AgeConfig(
 			case NOCTURNAL -> 0.46f;
 			case SANCTUARY -> 0.38f;
 		};
-		if (civilizationEra == CivilizationEra.POST_CIVILIZATION) chance += 0.18f;
+		if (civilizationEra == CivilizationEra.POST_CIVILIZATION || storylineEnabled) chance += 0.22f;
 		if (r.nextFloat() > chance) return null;
 
 		MajorDiscoveryType type;
@@ -407,17 +540,16 @@ public record AgeConfig(
 			type = MajorDiscoveryType.FORSAKEN_CITADEL;
 		}
 
-		// Pick an expedition site 170..235 blocks from Dais, angled away from existing settlements
 		List<TribeInfo> existingTribes = resolveTribes();
 		double bestAngle = r.nextDouble() * Math.PI * 2.0;
 		for (int attempt = 0; attempt < 8; attempt++) {
 			double cand = r.nextDouble() * Math.PI * 2.0;
-			int dist = (worldScope == WorldScope.SINGLE_ISLAND) ? (135 + r.nextInt(35)) : (175 + r.nextInt(55));
+			int dist = (worldScope == WorldScope.SINGLE_ISLAND) ? (130 + r.nextInt(30)) : (170 + r.nextInt(50));
 			int cx = (int) Math.round(Math.cos(cand) * dist);
 			int cz = (int) Math.round(Math.sin(cand) * dist);
 			boolean clear = true;
 			for (TribeInfo t : existingTribes) {
-				if (Math.hypot(cx - t.centerX(), cz - t.centerZ()) < 85.0) {
+				if (Math.hypot(cx - t.centerX(), cz - t.centerZ()) < 88.0) {
 					clear = false;
 					break;
 				}
@@ -428,7 +560,7 @@ public record AgeConfig(
 			}
 		}
 
-		int dist = (worldScope == WorldScope.SINGLE_ISLAND) ? (135 + r.nextInt(35)) : (175 + r.nextInt(55));
+		int dist = (worldScope == WorldScope.SINGLE_ISLAND) ? (130 + r.nextInt(30)) : (170 + r.nextInt(50));
 		int dx = (int) Math.round(Math.cos(bestAngle) * dist);
 		int dz = (int) Math.round(Math.sin(bestAngle) * dist);
 
@@ -439,11 +571,6 @@ public record AgeConfig(
 		return new DiscoverySite(type, dx, dz, reward);
 	}
 
-	/**
-	 * Constructs a Pre-Defined Lost Age:
-	 * - Unified Ore-Cavern ("The Glittering Hollows"): Sparkling bioluminescent subterranean resource cavern with Dais inside!
-	 * - "The Everbloom Sanctuary": Sunlit golden-hour botanical paradise!
-	 */
 	public static AgeConfig createLostAge(LostAgePreset preset, long seed) {
 		if (preset != null && preset.isOreCavern()) {
 			return new AgeConfig(
@@ -456,7 +583,8 @@ public record AgeConfig(
 				HostilityLevel.SANCTUARY,
 				100, 40, 45, 20, 100,
 				"relto:lost_vault", 18000L, 0, 48, 0,
-				preset, CivilizationEra.UNINHABITED, ResourceFocus.DIAMOND_RICH
+				preset, CivilizationEra.UNINHABITED, ResourceFocus.DIAMOND_RICH,
+				FloraTheme.NONE, GeologyFeature.CRYSTAL_OUTCROPS, RuinCause.NONE, false
 			);
 		}
 		return new AgeConfig(
@@ -469,7 +597,8 @@ public record AgeConfig(
 			HostilityLevel.SANCTUARY,
 			58, 30, 22, 15, 85,
 			"relto:lost_vault", 12650L, 0, 72, 0,
-			LostAgePreset.EVERBLOOM_SANCTUARY, CivilizationEra.UNINHABITED, ResourceFocus.TIMBER_HARVEST
+			LostAgePreset.EVERBLOOM_SANCTUARY, CivilizationEra.UNINHABITED, ResourceFocus.TIMBER_HARVEST,
+			FloraTheme.WILDFLOWER_MEADOW, GeologyFeature.ROLLING, RuinCause.NONE, false
 		);
 	}
 
@@ -482,11 +611,6 @@ public record AgeConfig(
 		return r.nextFloat() < Math.min(0.95f, Math.max(0.10f, warChance)) ? TribeRelation.WARRING : TribeRelation.COOPERATIVE;
 	}
 
-	/**
-	 * Deterministically plans 1–2 distinct settlements around the arrival Dais.
-	 * On Floating Islands, Tribe 0 sits cleanly on the BIGGER Central Sky-Island directly South of the Dais at (0, 72)
-	 * so a crisp straight Cardinal Sky-Bridge connects the Dais straight into the town!
-	 */
 	public List<TribeInfo> resolveTribes() {
 		List<TribeInfo> result = new ArrayList<>();
 		if (!hasCivilizationStructures()) return result;
@@ -496,8 +620,9 @@ public record AgeConfig(
 		boolean underground = (vStyle == VillageStyle.UNDERGROUND_CAVERN) || (primaryBiome == PrimaryBiome.RED_WASTELAND);
 		boolean treetop = !underground && (vStyle == VillageStyle.TREE_FORT);
 		boolean floating = (terrainRelief == TerrainRelief.FLOATING_ISLES || worldStyle == WorldStyle.END);
+		boolean singularSetPiece = (vStyle == VillageStyle.SEA_CITADEL || vStyle == VillageStyle.CANYON_SANCTUARY || vStyle == VillageStyle.CHANNELWOOD_BOG);
 
-		int tribeCount = (worldScope == WorldScope.SINGLE_ISLAND || floating) ? 1 : 2;
+		int tribeCount = (worldScope == WorldScope.SINGLE_ISLAND || floating || singularSetPiece) ? 1 : 2;
 		TribeEmblem[] emblems = TribeEmblem.values();
 		int e1 = r.nextInt(emblems.length);
 		int e2 = (e1 + 1 + r.nextInt(emblems.length - 1)) % emblems.length;
@@ -512,17 +637,26 @@ public record AgeConfig(
 				? TribeDisposition.TERRITORIAL_HOSTILE : TribeDisposition.WARY_AFRAID;
 
 			int cx, cz;
-			if (floating && i == 0) {
+			if (vStyle == VillageStyle.SEA_CITADEL && i == 0) {
+				cx = 0;
+				cz = 48; // Monumental Sea-Track Citadel bridged directly South of basalt Dais island!
+			} else if (vStyle == VillageStyle.CANYON_SANCTUARY && i == 0) {
+				cx = 0;
+				cz = 62; // Tomahna Canyon River Sanctuary straight South of Dais!
+			} else if (vStyle == VillageStyle.CHANNELWOOD_BOG && i == 0) {
+				cx = 0;
+				cz = 56; // Channelwood Flooded Boardwalk Bog straight South of Dais!
+			} else if (floating && i == 0) {
 				cx = 0;
 				cz = 72;
 			} else if (underground && i == 0) {
 				cx = 0;
 				cz = 40;
 			} else {
-				// Snap settlement hub onto clean cardinal-favored grid coordinates so Dais -> Village roads align neatly!
+				// Snap settlement hub onto clean cardinal-favored grid coordinates so Dais -> Gatehouse roads align cleanly!
 				int cardinalPick = r.nextInt(4);
-				int dist = (i == 0) ? 74 : 148;
-				int jitter = (r.nextInt(3) - 1) * 14;
+				int dist = (i == 0) ? 78 : 156;
+				int jitter = (r.nextInt(3) - 1) * 12;
 				if (i == 1 && !result.isEmpty()) {
 					cardinalPick = (cardinalPick + 2) % 4;
 				}

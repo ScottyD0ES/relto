@@ -72,6 +72,32 @@ public final class ClientAgeTracker {
 		}
 	}
 
+	// Chiseled Bookshelf / Lectern live slot hover cache
+	private static net.minecraft.core.BlockPos lastQueriedShelfPos = null;
+	private static int lastQueriedShelfSlot = -1;
+	private static long lastShelfQueryTick = -100L;
+	private static ReltoNetworking.ShelfBookInfoPayload cachedShelfInfo = null;
+
+	public static void applyShelfBookInfo(ReltoNetworking.ShelfBookInfoPayload info) {
+		cachedShelfInfo = info;
+	}
+
+	public static ReltoNetworking.ShelfBookInfoPayload getOrQueryShelfBook(net.minecraft.core.BlockPos pos, int slot) {
+		boolean changed = (lastQueriedShelfPos == null || !lastQueriedShelfPos.equals(pos) || lastQueriedShelfSlot != slot);
+		if (changed || (clientAnimTicks - lastShelfQueryTick >= 20L)) {
+			lastQueriedShelfPos = pos.immutable();
+			lastQueriedShelfSlot = slot;
+			lastShelfQueryTick = clientAnimTicks;
+			net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+				new ReltoNetworking.QueryShelfBookPayload(pos, slot)
+			);
+		}
+		if (cachedShelfInfo != null && cachedShelfInfo.pos().equals(pos) && cachedShelfInfo.slot() == slot && cachedShelfInfo.hasBook()) {
+			return cachedShelfInfo;
+		}
+		return null;
+	}
+
 	public static void reset() {
 		activeAgeId = -1;
 		inRelto = false;
@@ -85,6 +111,9 @@ public final class ClientAgeTracker {
 		reltoEnabledMask = 0;
 		linkingFlashTicks = 0;
 		bannerTicksLeft = 0;
+		lastQueriedShelfPos = null;
+		lastQueriedShelfSlot = -1;
+		cachedShelfInfo = null;
 	}
 
 	public static boolean hasActiveAge() { return activeAgeId > 0 && activeConfig != null; }

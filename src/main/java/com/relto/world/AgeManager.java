@@ -218,7 +218,8 @@ public final class AgeManager {
 			ServerPlayNetworking.send(player, new ReltoNetworking.OpenLinkingBookPayload(
 				0, -1, "Relto — Personal Sanctuary", RELTO_DIM.identifier().toString(),
 				false, 0, ReltoChunkGenerator.ISLAND_SURFACE_Y + 1, 0, 0, 0,
-				false, 100.0f, 1, false, null
+				false, 100.0f, 1, false, null,
+				-1.0f, 0, false, 100, 100, 100, 100, 100, 0, ""
 			));
 			return;
 		}
@@ -226,7 +227,8 @@ public final class AgeManager {
 			ServerPlayNetworking.send(player, new ReltoNetworking.OpenLinkingBookPayload(
 				1, -1, "Overworld — Return", Level.OVERWORLD.identifier().toString(),
 				false, 0, 80, 0, 0, 0,
-				false, 100.0f, 1, false, null
+				false, 100.0f, 1, false, null,
+				-1.0f, 0, false, 100, 100, 100, 100, 100, 0, ""
 			));
 			return;
 		}
@@ -242,35 +244,57 @@ public final class AgeManager {
 		float stability = 100.0f;
 		int seasonOrd = 1;
 		AgeConfig cfg = null;
+		float daysToCollapse = -1.0f;
+		int revisionCount = 0;
+		boolean canRevise = false;
+		int[] res = {50, 50, 50, 25, 50};
+		int totalMined = 0;
+		StringBuilder tribeSummary = new StringBuilder();
 
 		if (ageId > 0) {
 			Optional<AgeState> opt = data.getAge(ageId);
 			if (opt.isEmpty() || opt.get().isCollapsed()) {
 				collapsed = true;
 				stability = 0.0f;
+				daysToCollapse = 0.0f;
 				BookDataHelper.markCollapsed(stack);
 				if (opt.isPresent()) cfg = opt.get().getConfig();
 			} else {
 				AgeState st = opt.get();
-				// Apply offline catch-up preview so panel accurately warns of cracking Ages!
 				CollapseEngine.applyOfflineCatchup(st, server.overworld().getGameTime());
 				data.setDirty();
 				stability = st.getStability();
 				seasonOrd = st.getCurrentSeason().ordinal();
 				cfg = st.getConfig();
-				// Retroactively apply world-matched book cover art to books created in earlier builds!
+				daysToCollapse = st.estimateDaysToCollapse();
+				revisionCount = st.getRevisionCount();
+				int curAge = extractAgeId(player.level().dimension());
+				canRevise = (kind == 2 && !cfg.isLostAge() && curAge != ageId);
+				res = st.computeResourcePercentages();
+				totalMined = st.getTotalMinedBlocks();
 				BookDataHelper.applyWorldCover(stack, cfg);
+
+				List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
+				for (int i = 0; i < tribes.size(); i++) {
+					AgeConfig.TribeInfo t = tribes.get(i);
+					int stand = st.getTribeStanding(t.tribeId());
+					String stance = stand >= 60 ? "Revered" : (stand >= 20 ? "Allied" : (stand < -10 ? "Hostile" : t.baseDisposition().displayName));
+					if (i > 0) tribeSummary.append("|");
+					tribeSummary.append(t.name()).append(" [").append(stance).append(" ").append(stand).append("]");
+				}
 			}
 		}
 
 		ServerPlayNetworking.send(player, new ReltoNetworking.OpenLinkingBookPayload(
 			kind, ageId, title, dimId, hasPos, pos[0], pos[1], pos[2], (float) pos[3], (float) pos[4],
-			collapsed, stability, seasonOrd, cfg != null, cfg
+			collapsed, stability, seasonOrd, cfg != null, cfg,
+			daysToCollapse, revisionCount, canRevise,
+			res[0], res[1], res[2], res[3], res[4], totalMined, tribeSummary.toString()
 		));
 	}
 
 	// =========================================================================
-	// BOOK WRITING & LOCATION BINDING (C2S HANDLERS)
+	// BOOK WRITING, LIVE REVISION, LOCATION BINDING & BOOKSHELF HOVER SYNC
 	// =========================================================================
 
 	public static void handleCreateAge(ServerPlayer player, ReltoNetworking.CreateAgePayload payload) {
@@ -283,7 +307,6 @@ public final class AgeManager {
 		AgeConfig cfg = payload.config();
 		AgeState state = data.createAge(cfg, server.overworld().getGameTime());
 
-		// Eagerly spin up the dynamic dimension so linking is instant!
 		getOrCreateAgeLevel(server, state);
 
 		ItemStack bound = BookDataHelper.createDescriptiveBook(state.getAgeId(), cfg);
@@ -297,7 +320,165 @@ public final class AgeManager {
 		}
 
 		player.level().playSound(null, player.blockPosition(), SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.9f, 1.15f);
-		player.sendSystemMessage(Component.literal("§6[Relto] §fWrote Age: §e" + cfg.name() + " §7(Initial Stability: " + Math.round(state.getStability()) + "%)"));
+		player.sendSystemMessage(Component.literal("§6[Relto] §fWrote Age: §e" + cfg.name() + " §7[" + cfg.seedSeal() + "] (Stability: " + Math.round(state.getStability()) + "%)"));
+	}
+
+	/**
+	 * Handles Atrus/Gehn Book Revision from outside the Age:
+	 * mode 0 = Soft Live Edit (keeps player builds/terrain; applies Atrus/Gehn stability delta)
+	 * mode 1 = Same-Seed Structural Rewrite (preserves Seed Seal; regenerates world with revised settings + tampering penalty)
+	 * mode 2 = Penalty-Free Baseline Regeneration (restores original Seed Seal & Origin Config with 0 penalty)
+	 */
+	public static void handleReviseAge(ServerPlayer player, ReltoNetworking.ReviseAgePayload payload) {
+		MinecraftServer server = ((ServerLevel) player.level()).getServer();
+		ReltoSavedData data = ReltoSavedData.get(server);
+		Optional<AgeState> opt = data.getAge(payload.ageId());
+		if (opt.isEmpty()) return;
+		AgeState state = opt.get();
+
+		if (state.isCollapsed()) {
+			player.sendSystemMessage(Component.literal("§c[Relto] That Age has collapsed and can no longer be revised."));
+			return;
+		}
+		if (extractAgeId(player.level().dimension()) == state.getAgeId()) {
+			player.sendSystemMessage(Component.literal("§e[Relto] Return to Relto or the Overworld before revising this book."));
+			return;
+		}
+
+		if (payload.mode() == 2) {
+			// Penalty-Free Baseline Reset back to Origin Config & Origin Seed Seal!
+			state.resetToOrigin();
+			data.setDirty();
+			resetAgeDimensionOnDisk(server, state);
+			getOrCreateAgeLevel(server, state);
+			player.level().playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.9f, 1.25f);
+			player.sendSystemMessage(Component.literal("§a[Relto] §fRegenerated §e" + state.getConfig().name() + " §fback to its original baseline (" + state.getConfig().seedSeal() + ") — §a0% Penalty!"));
+			return;
+		}
+
+		boolean structural = (payload.mode() == 1);
+		AgeEnums.IndigenousType oldFolk = state.getConfig().indigenousType();
+		float delta = state.applyRevision(payload.config(), structural);
+		data.setDirty();
+
+		if (structural) {
+			resetAgeDimensionOnDisk(server, state);
+			getOrCreateAgeLevel(server, state);
+		} else {
+			// Soft Live Edit: update living indigenous population if added or removed!
+			ServerLevel ageLevel = server.getLevel(ageKey(state.getAgeId()));
+			if (ageLevel != null) {
+				AgeEnums.IndigenousType newFolk = state.getConfig().indigenousType();
+				if (oldFolk != newFolk) {
+					for (var m : ageLevel.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+						new net.minecraft.world.phys.AABB(-260, -64, -260, 260, 256, 260),
+						TribeManager::hasTribeTag)) {
+						m.discard();
+					}
+					if (state.getConfig().hasLivingInhabitants()) {
+						TribeManager.spawnInitialTribes(ageLevel, state);
+					}
+				}
+			}
+		}
+
+		String deltaStr = (delta >= 0.0f ? "§a+" : "§c") + Math.round(delta) + "%";
+		String modeLabel = structural ? "Rewrote Age (Same Seed)" : "Applied Live Revisions";
+		player.level().playSound(null, player.blockPosition(), SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.85f, delta >= 0 ? 1.25f : 0.78f);
+		player.sendSystemMessage(Component.literal("§6[Relto] §f" + modeLabel + " to §e" + state.getConfig().name()
+			+ " §7[" + state.getConfig().seedSeal() + "] • Stability " + deltaStr + " §7(Now " + Math.round(state.getStability()) + "%)"));
+	}
+
+	private static void resetAgeDimensionOnDisk(MinecraftServer server, AgeState state) {
+		ResourceKey<Level> key = ageKey(state.getAgeId());
+		ServerLevel level = server.getLevel(key);
+		if (level != null) {
+			for (ServerPlayer sp : List.copyOf(level.players())) {
+				castThroughStarFissure(sp);
+			}
+			try {
+				level.close();
+			} catch (IOException e) {
+				Relto.LOGGER.warn("Error closing Age {} during rewrite: {}", state.getAgeId(), e.getMessage());
+			}
+			Map<ResourceKey<Level>, ServerLevel> levels = ((MinecraftServerAccessor) server).relto$getLevels();
+			levels.remove(key);
+		}
+		Path dimFolder = ((MinecraftServerAccessor) server).relto$getStorageSource().getDimensionPath(key);
+		if (Files.exists(dimFolder)) {
+			try (Stream<Path> walk = Files.walk(dimFolder)) {
+				walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+					try { Files.deleteIfExists(p); } catch (IOException ignored) {}
+				});
+			} catch (IOException e) {
+				Relto.LOGGER.warn("Failed to reset Age folder {}: {}", dimFolder, e.getMessage());
+			}
+		}
+	}
+
+	/**
+	 * Replies to the client's hover query when aiming at a Chiseled Bookshelf slot or Vanilla Lectern!
+	 */
+	public static void handleQueryShelfBook(ServerPlayer player, ReltoNetworking.QueryShelfBookPayload payload) {
+		ServerLevel level = (ServerLevel) player.level();
+		BlockPos pos = payload.pos();
+		if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 100.0) return;
+
+		ItemStack stack = ItemStack.EMPTY;
+		String hint = "";
+		var be = level.getBlockEntity(pos);
+		if (be instanceof net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity shelf) {
+			int slot = payload.slot();
+			if (slot >= 0 && slot < shelf.getContainerSize()) {
+				stack = shelf.getItem(slot);
+				hint = "Chiseled Bookshelf • Slot " + (slot + 1) + "  •  [Use] Take Book";
+			}
+		} else if (be instanceof net.minecraft.world.level.block.entity.LecternBlockEntity lectern) {
+			stack = lectern.getBook();
+			hint = "Lectern  •  [Use] Inspect Book";
+		}
+
+		if (stack.isEmpty() || !BookDataHelper.isLinkableBook(stack)) {
+			ServerPlayNetworking.send(player, new ReltoNetworking.ShelfBookInfoPayload(pos, payload.slot(), false, "", "", "", 0xFFFFFFFF));
+			return;
+		}
+
+		ReltoSavedData data = ReltoSavedData.get(level.getServer());
+		String title;
+		String sub;
+		int col;
+		if (stack.is(ReltoItems.RELTO_BOOK)) {
+			title = "Relto Sanctuary";
+			sub = "Permanent Floating Sanctuary";
+			col = 0xFF7CE8FF;
+		} else if (stack.is(ReltoItems.OVERWORLD_BOOK)) {
+			title = "The Overworld";
+			sub = "Returns to Last Footsteps";
+			col = 0xFF88EE88;
+		} else if (BookDataHelper.isCollapsed(stack)) {
+			title = BookDataHelper.getTitle(stack);
+			sub = "Shattered — Collapsed into Star Fissure";
+			col = 0xFFFF6666;
+		} else {
+			title = BookDataHelper.getTitle(stack);
+			int ageId = BookDataHelper.getAgeId(stack);
+			Optional<AgeState> opt = (ageId > 0) ? data.getAge(ageId) : Optional.empty();
+			if (opt.isPresent()) {
+				AgeState st = opt.get();
+				float days = st.estimateDaysToCollapse();
+				String warn = (days > 0.0f) ? String.format(" • ⚠ %.1fd", days) : "";
+				sub = st.getConfig().seedSeal() + "  •  Stability " + Math.round(st.getStability()) + "%" + warn;
+				col = st.getConfig().isLostAge() ? 0xFF66F0FF : (st.getConfig().storylineEnabled() ? 0xFFFFE066 : 0xFFFFD878);
+			} else if (stack.is(ReltoItems.LINKING_BOOK)) {
+				sub = "Location Linking Book";
+				col = 0xFFE0A8FF;
+			} else {
+				sub = "Descriptive Book";
+				col = 0xFFFFD878;
+			}
+		}
+
+		ServerPlayNetworking.send(player, new ReltoNetworking.ShelfBookInfoPayload(pos, payload.slot(), true, title, sub, hint, col));
 	}
 
 	public static void handleBindLocation(ServerPlayer player, ReltoNetworking.BindLocationPayload payload) {

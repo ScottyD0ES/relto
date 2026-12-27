@@ -21,9 +21,10 @@ public final class AgeEnums {
 	}
 
 	public enum WorldScope {
-		SINGLE_ISLAND("Singular Island"),
+		SINGLE_ISLAND("Myst Island"),
 		SINGLE_BIOME_PLANET("Single-Biome Planet"),
-		MULTI_BIOME_PLANET("Multi-Biome Planet");
+		MULTI_BIOME_PLANET("Endless Multi-Biome"),
+		MULTI_BIOME_CONTINENT("Continent + Far Isles");
 
 		public final String displayName;
 		WorldScope(String displayName) { this.displayName = displayName; }
@@ -177,19 +178,77 @@ public final class AgeEnums {
 	}
 
 	public enum VillageStyle {
-		AUTO("Auto"),
+		AUTO("Auto (Smart Pair)"),
 		PRIMITIVE_SHANTY("Primitive Shanty"),
-		CLASSIC_VILLAGE("Classic Village"),
+		CLASSIC_VILLAGE("Classic Node Town"),
 		MEDIEVAL_STONE("Medieval Stone"),
 		MOUNTAIN_CUT("Mountain-Cut Cliffs"),
 		TREE_FORT("Tree-Fort Canopy"),
 		UNDERGROUND_CAVERN("Underground Cavern"),
-		DNI_MONOLITHIC("D'ni Monolithic");
+		DNI_MONOLITHIC("D'ni Monolithic"),
+		WALLED_COMPOUND("Walled Compound"),
+		SEA_CITADEL("Sea-Track Citadel"),
+		CANYON_SANCTUARY("Canyon River Sanctuary"),
+		CHANNELWOOD_BOG("Channelwood Bog");
 
 		public final String displayName;
 		VillageStyle(String displayName) { this.displayName = displayName; }
 		public static VillageStyle byOrdinal(int idx) {
 			VillageStyle[] v = values();
+			return v[Math.floorMod(idx, v.length)];
+		}
+	}
+
+	public enum FloraTheme {
+		AUTO("Auto (Native)"),
+		NONE("Barren / None"),
+		CLASSIC_FOREST("Classic Forest"),
+		BIOLUMINESCENT_ARCADIA("Bioluminescent Arcadia"),
+		KADISH_TITANWOOD("Kadish Titanwood"),
+		GIANT_TOADSTOOLS("Giant Toadstools"),
+		SWOOPING_SAVANNA("Swooping Savanna"),
+		CRIMSON_SPIRES("Crimson Spire Trees"),
+		SPIRAL_FERNS("Spiral Fiddlehead Ferns"),
+		WILDFLOWER_MEADOW("Wildflower Meadow");
+
+		public final String displayName;
+		FloraTheme(String displayName) { this.displayName = displayName; }
+		public static FloraTheme byOrdinal(int idx) {
+			FloraTheme[] v = values();
+			return v[Math.floorMod(idx, v.length)];
+		}
+	}
+
+	public enum GeologyFeature {
+		AUTO("Auto (Native)"),
+		ROLLING("Natural Rolling"),
+		STONE_ARCHES("Sweeping Stone Arches"),
+		HOODOO_SPIRES("Layered Hoodoo Spires"),
+		CORAL_TENDRILS("Colossal Coral Tendrils"),
+		CRYSTAL_OUTCROPS("Crystal Geode Spires"),
+		ALPINE_BRIDGES("Natural Valley Bridges"),
+		CANYON_MESAS("Stepped Canyon Mesas");
+
+		public final String displayName;
+		GeologyFeature(String displayName) { this.displayName = displayName; }
+		public static GeologyFeature byOrdinal(int idx) {
+			GeologyFeature[] v = values();
+			return v[Math.floorMod(idx, v.length)];
+		}
+	}
+
+	public enum RuinCause {
+		AUTO("Auto (World-Driven)"),
+		NONE("Intact / Active"),
+		OVER_MINING_COLLAPSE("Over-Mining Collapse (Riven)"),
+		FACTION_WAR("Faction Civil War"),
+		CLIMATE_CATACLYSM("Climate Cataclysm"),
+		MYSTERIOUS_VANISHING("Mysterious Vanishing (Myst)");
+
+		public final String displayName;
+		RuinCause(String displayName) { this.displayName = displayName; }
+		public static RuinCause byOrdinal(int idx) {
+			RuinCause[] v = values();
 			return v[Math.floorMod(idx, v.length)];
 		}
 	}

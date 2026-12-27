@@ -58,6 +58,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	private final SimplexNoise caveNoise;
 	private final SimplexNoise subBiomeNoise;
 	private final List<AgeConfig.TribeInfo> tribes;
+	private final List<AgeConfig.SecretFarIsland> secretFarIslands;
 	private final SubterraneanType resolvedSub;
 	private final AgeConfig.DiscoverySite discoverySite;
 
@@ -70,6 +71,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		this.caveNoise = new SimplexNoise(config.seed() ^ 0xBB67AE8584CAA73BL);
 		this.subBiomeNoise = new SimplexNoise(config.seed() ^ 0x3C6EF372FE94F82BL);
 		this.tribes = config.resolveTribes();
+		this.secretFarIslands = config.resolveSecretFarIslands();
 		this.resolvedSub = config.resolvedSubterranean();
 		this.discoverySite = config.resolveMajorDiscovery();
 	}
@@ -157,24 +159,38 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			h = 91.0 + hills * 3.0;
 		}
 
-		// Singular Island radial falloff (compact ~92-block Pocket Vault for Lost Ages; grand Myst Island otherwise!)
-		if (config.worldScope() == WorldScope.SINGLE_ISLAND && config.primaryBiome() != PrimaryBiome.RED_WASTELAND) {
+		// Myst Island & Multi-Biome Continent radial coastlines + Secret Far Islands across the sea!
+		if ((config.worldScope() == WorldScope.SINGLE_ISLAND || config.worldScope() == WorldScope.MULTI_BIOME_CONTINENT)
+			&& config.primaryBiome() != PrimaryBiome.RED_WASTELAND && config.terrainRelief() != TerrainRelief.FLOATING_ISLES) {
 			double dist = Math.hypot(x, z);
-			double islandR = config.isLostAge()
-				? (90.0 + continentNoise.noise2(Math.atan2(z, x) * 2.0, 1.5) * 14.0)
-				: (190.0 + (config.landWaterRatio() * 0.75) + continentNoise.noise2(Math.atan2(z, x) * 2.0, 1.5) * 24.0);
-			if (dist > islandR * 0.65) {
-				double t = Math.min(1.0, (dist - islandR * 0.65) / (islandR * 0.45));
+			double baseR = (config.worldScope() == WorldScope.MULTI_BIOME_CONTINENT)
+				? (265.0 + (config.landWaterRatio() * 0.65))
+				: (config.isLostAge() ? 90.0 : (190.0 + (config.landWaterRatio() * 0.65)));
+			double islandR = baseR + continentNoise.noise2(Math.atan2(z, x) * 2.0, 1.5) * 22.0;
+			if (dist > islandR * 0.68) {
+				double t = Math.min(1.0, (dist - islandR * 0.68) / (islandR * 0.42));
 				double drop = t * t * 56.0;
 				h -= drop;
 			}
+			// Raise Secret Far Islands beyond the sea horizon for boat explorers!
+			for (AgeConfig.SecretFarIsland far : config.resolveSecretFarIslands()) {
+				double df = Math.hypot(x - far.x(), z - far.z());
+				if (df < far.radius() + 18.0) {
+					double blend = Math.max(0.0, 1.0 - (df / (far.radius() + 18.0)));
+					double s = blend * blend * (3.0 - 2.0 * blend);
+					double farH = SEA_LEVEL + 10.0 + hills * 5.0;
+					h = Math.max(h, h * (1.0 - s) + farH * s);
+				}
+			}
 		}
 
-		// Always guarantee habitable arrival landmass around (0, 0) even on 0% Water World!
+		// Always guarantee habitable arrival landmass around (0, 0) (compact basalt crag on Sea Citadel!)
 		double spawnDist = Math.hypot(x, z);
+		boolean seaCitadel = (config.resolvedVillageStyle() == VillageStyle.SEA_CITADEL);
+		double arrivalRad = seaCitadel ? 24.0 : 68.0;
 		int minArrivalY = (config.terrainRelief() == TerrainRelief.FLOATING_ISLES) ? 91 : SEA_LEVEL + 6;
-		if (spawnDist < 68.0) {
-			double blend = Math.max(0.0, 1.0 - (spawnDist / 68.0));
+		if (spawnDist < arrivalRad) {
+			double blend = Math.max(0.0, 1.0 - (spawnDist / arrivalRad));
 			double smooth = blend * blend * (3.0 - 2.0 * blend);
 			if (h < minArrivalY) {
 				h = h * (1.0 - smooth) + (minArrivalY + hills * 2.5) * smooth;
@@ -185,7 +201,9 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	/**
-	 * Final surface height with Dais (0,0), Settlement terraces, and Major Discovery Citadel plateau sculpting!
+	 * Final surface height with seamless Dais (0,0), ZERO-BERM Settlement Plateaus,
+	 * Purpose-Engineered Myst Set-Piece Basins (Sea Citadel, Tomahna Canyon Gorge, Channelwood Bog),
+	 * and Major Discovery Citadel pads!
 	 */
 	public int computeSurfaceY(int x, int z) {
 		if (config.lostAgePreset().isOreCavern()) {
@@ -194,44 +212,105 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			return computeRawSurfaceY(x, z);
 		}
 		int raw = computeRawSurfaceY(x, z);
+		VillageStyle vStyle = config.resolvedVillageStyle();
 
-		// Flatten Arrival Dais footprint smoothly at (0, 0)
+		// 1. Purpose-Engineered Myst Terrain Archetype Sculpting!
+		if (vStyle == VillageStyle.SEA_CITADEL) {
+			double dSpawn = Math.hypot(x, z);
+			if (dSpawn <= 15.0) return SEA_LEVEL + 5;
+			if (dSpawn < 24.0) {
+				double t = (dSpawn - 15.0) / 9.0;
+				double s = t * t * (3.0 - 2.0 * t);
+				return (int) Math.round((SEA_LEVEL + 5) * (1.0 - s) + (SEA_LEVEL - 14) * s);
+			}
+			double dCitadel = Math.hypot(x, z - 48.0);
+			if (dCitadel < 56.0) {
+				return SEA_LEVEL - 14; // Clean deep ocean basin for the monumental Sea-Track Citadel & ring-track!
+			}
+			return Math.min(raw, SEA_LEVEL - 8);
+		}
+
+		if (vStyle == VillageStyle.CHANNELWOOD_BOG) {
+			double dSpawn = Math.hypot(x, z);
+			if (dSpawn <= 14.0) return SEA_LEVEL + 2;
+			double dBog = Math.hypot(x, z - 56.0);
+			if (dBog < 126.0) {
+				// Tranquil shallow flooded wetland bog (water at y=64, bed at y=61)
+				return SEA_LEVEL - 3;
+			} else if (dBog < 166.0) {
+				// Smooth rise out past the mist into regular rolling forested continent terrain on the horizon!
+				double t = (dBog - 126.0) / 40.0;
+				double s = t * t * (3.0 - 2.0 * t);
+				int outerY = Math.max(SEA_LEVEL + 6, raw);
+				return (int) Math.round((SEA_LEVEL - 3) * (1.0 - s) + outerY * s);
+			}
+			return Math.max(SEA_LEVEL + 5, raw);
+		}
+
+		if (vStyle == VillageStyle.CANYON_SANCTUARY) {
+			double dSpawn = Math.hypot(x, z);
+			int daisY = Math.max(SEA_LEVEL + 10, computeRawSurfaceY(0, 0));
+			if (dSpawn <= 14.0) return daisY;
+			// Tomahna Canyon River Gorge centered at (0, 62): river flows along curving X channel while cliffs rise East & West!
+			double dSanct = Math.hypot(x, z - 62.0);
+			if (dSanct < 62.0) {
+				double riverCenterX = Math.sin((z - 62.0) * 0.045) * 6.0;
+				double distRiver = Math.abs(x - riverCenterX);
+				int canyonY;
+				if (distRiver <= 9.0) {
+					canyonY = SEA_LEVEL - 6; // Crystal-clear turquoise canyon river channel!
+				} else if (distRiver <= 15.0) {
+					canyonY = SEA_LEVEL + 1; // Curved riverside stone promenade ledge!
+				} else if (x > riverCenterX && distRiver <= 30.0) {
+					canyonY = SEA_LEVEL + 10; // Mid-cliff Pavilion terrace (East cliff)!
+				} else if (x < riverCenterX && distRiver <= 32.0) {
+					canyonY = SEA_LEVEL + 16; // Upper Domed Observatory cliff terrace (West cliff)!
+				} else {
+					canyonY = SEA_LEVEL + 22; // Enclosing warm canyon rim walls!
+				}
+				if (dSanct <= 46.0) return canyonY;
+				double t = (dSanct - 46.0) / 16.0;
+				double s = t * t * (3.0 - 2.0 * t);
+				return (int) Math.round(canyonY * (1.0 - s) + raw * s);
+			}
+		}
+
+		// 2. Flatten Arrival Dais footprint smoothly at (0, 0)
 		int daisY = Math.max(SEA_LEVEL + 4, computeRawSurfaceY(0, 0));
 		double dSpawn = Math.hypot(x, z);
 		if (dSpawn <= 14.0) return daisY;
-		if (dSpawn < 26.0) {
-			double t = (dSpawn - 14.0) / 12.0;
+		if (dSpawn < 28.0) {
+			double t = (dSpawn - 14.0) / 14.0;
 			double s = t * t * (3.0 - 2.0 * t);
 			return (int) Math.round(daisY * (1.0 - s) + raw * s);
 		}
 
-		// Smoothly flatten plateau under a rare Major Discovery (Castle / Ziggurat / Vault) so it sits grounded!
+		// 3. Smoothly flatten plateau under a rare Major Discovery (Castle / Ziggurat / Vault) so it sits grounded!
 		if (discoverySite != null && discoverySite.type() != MajorDiscoveryType.SEA_BASTION) {
 			double dd = Math.hypot(x - discoverySite.x(), z - discoverySite.z());
-			if (dd < 36.0) {
+			if (dd < 38.0) {
 				int siteY = Math.max(SEA_LEVEL + 5, computeRawSurfaceY(discoverySite.x(), discoverySite.z()));
-				if (dd <= 21.0) return siteY;
-				double t = (dd - 21.0) / 15.0;
+				if (dd <= 22.0) return siteY;
+				double t = (dd - 22.0) / 16.0;
 				double s = t * t * (3.0 - 2.0 * t);
 				return (int) Math.round(siteY * (1.0 - s) + raw * s);
 			}
 		}
 
-		// Smoothly sculpt gentle habitable terraces around every expansive surface Settlement center
+		// 4. SEAMLESS ZERO-BERM Settlement Plateaus: flat core pad (anchorY) smoothly blending outward with ZERO circular cliff!
 		for (AgeConfig.TribeInfo tribe : tribes) {
 			if (tribe.underground()) continue;
 			double dt = Math.hypot(x - tribe.centerX(), z - tribe.centerZ());
-			if (dt < 68.0) {
+			double padR = (vStyle == VillageStyle.WALLED_COMPOUND) ? 44.0 : 50.0;
+			double blendW = 28.0;
+			if (dt < padR + blendW) {
 				int anchorY = Math.max(SEA_LEVEL + 5, computeRawSurfaceY(tribe.centerX(), tribe.centerZ()));
-				if (dt <= 42.0) {
-					int delta = Math.max(-6, Math.min(6, (raw - anchorY) / 3));
-					int terraced = anchorY + (delta / 2) * 2;
-					return Math.max(SEA_LEVEL + 3, terraced);
-				} else {
-					double t = (dt - 42.0) / 26.0;
-					double s = t * t * (3.0 - 2.0 * t);
-					return (int) Math.round(anchorY * (1.0 - s) + raw * s);
+				if (dt <= padR) {
+					return anchorY;
 				}
+				double t = (dt - padR) / blendW;
+				double s = t * t * (3.0 - 2.0 * t);
+				return (int) Math.round(anchorY * (1.0 - s) + raw * s);
 			}
 		}
 
@@ -240,6 +319,8 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 
 	public int getArrivalDaisY() {
 		if (config.lostAgePreset().isOreCavern()) return 48;
+		if (config.resolvedVillageStyle() == VillageStyle.SEA_CITADEL) return SEA_LEVEL + 5;
+		if (config.resolvedVillageStyle() == VillageStyle.CHANNELWOOD_BOG) return SEA_LEVEL + 2;
 		return Math.max(SEA_LEVEL + 4, computeRawSurfaceY(0, 0));
 	}
 
@@ -764,66 +845,91 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			return;
 		}
 
-		// Keep Arrival Dais (0,0) and settlement centers clean of stray wild trees & monoliths
-		if (Math.hypot(minX + 8, minZ + 8) < 22.0) return;
+		// Keep Arrival Dais (0,0) clean of stray wild trees & monoliths
+		if (Math.hypot(minX + 8, minZ + 8) < 24.0) return;
 
 		int cx = minX + 8, cz = minZ + 8;
 		boolean centerFree = !isNearSettlementOrDais(cx, cz) && hasSolidGroundAt(cx, cz);
+		VillageStyle vStyle = config.resolvedVillageStyle();
+		FloraTheme flora = config.resolvedFloraTheme();
+		GeologyFeature geo = config.resolvedGeologyFeature();
 
-		// 1. Monumental Planetary Landmarks & URU Colossal Flora!
+		// Detect if this chunk sits on one of the world's Secret Far Islands (beyond the main continent horizon!)
+		AgeConfig.SecretFarIsland farIsland = findSecretFarIslandAt(cx, cz);
+
+		// 1. Monumental Planetary Landmarks, Decoupled Geology Features & URU Colossal Flora!
 		if (!isFloatingWorld() && centerFree) {
 			int cy = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, cx, cz);
 			int oceanFloor = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, cx, cz);
 
-			// 1a. URU Teledahn Giant Speckled Toadstools rising straight out of the golden lagoon water (Photo 1!)
-			if (config.primaryBiome() == PrimaryBiome.TELEDAHN_LAGOON && rand.nextInt(3) == 0) {
+			if (farIsland != null) {
+				// Secret Far Island contrasting landmark!
+				if (cy > SEA_LEVEL + 1 && cy < 175 && rand.nextInt(3) == 0) {
+					switch (farIsland.contrastBiome()) {
+						case TELEDAHN_LAGOON -> placeTeledahnGiantToadstool(level, new BlockPos(cx, cy - 1, cz), rand);
+						case KADISH_TITANWOOD -> placeKadishTitanTree(level, new BlockPos(cx, cy, cz), rand);
+						case ROSE_CHASM -> placeColossalCoralTendril(level, new BlockPos(cx, cy - 2, cz), rand);
+						case SPIRAL_FEN -> placeGiantSpiralFern(level, new BlockPos(cx, cy - 1, cz), rand);
+						default -> placeCrystalOutcrop(level, new BlockPos(cx, cy, cz), rand);
+					}
+				}
+			} else if (flora == FloraTheme.GIANT_TOADSTOOLS && config.primaryBiome() == PrimaryBiome.TELEDAHN_LAGOON && rand.nextInt(3) == 0) {
+				// 1a. URU Teledahn Giant Speckled Toadstools rising straight out of the golden lagoon water!
 				int baseY = Math.max(SEA_LEVEL - 5, Math.min(cy, oceanFloor));
 				if (baseY < 160) {
 					placeTeledahnGiantToadstool(level, new BlockPos(cx, baseY - 1, cz), rand);
 				}
-			}
-			// 1b. URU Kadish Titanwood: Skyscraper-tall 5–7 block wide ancient trunks + embedded D'ni stone arches (Photos 5–7!)
-			else if (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD && cy > SEA_LEVEL + 1 && cy < 165) {
+			} else if (flora == FloraTheme.KADISH_TITANWOOD && cy > SEA_LEVEL + 1 && cy < 165) {
+				// 1b. URU Kadish Titanwood: Skyscraper-tall 5-7 block wide ancient trunks + embedded D'ni stone arches!
 				if (rand.nextInt(2) == 0) {
 					placeKadishTitanTree(level, new BlockPos(cx, cy, cz), rand);
 				} else if (rand.nextInt(4) == 0 && config.civilizationEra() != CivilizationEra.UNINHABITED) {
 					placeKadishRingArch(level, new BlockPos(cx, cy, cz), rand);
 				}
+			} else if (flora == FloraTheme.SPIRAL_FERNS && cy > SEA_LEVEL + 2 && cy < 180 && rand.nextInt(4) == 0) {
+				// 1c. Giant Parametric 3D Curling Spiral Fiddlehead Ferns with Glowing Core!
+				placeGiantSpiralFern(level, new BlockPos(cx, cy - 1, cz), rand);
 			} else if (cy > SEA_LEVEL + 2 && cy < 185) {
-				// 1c. Benthusi Colossal Twisting Monoliths (32–52 blocks tall!)
-				if ((config.primaryBiome() == PrimaryBiome.RED_WASTELAND && (config.landscapeDrift() >= 55 || config.terrainRelief() == TerrainRelief.MOUNTAIN_SPIRES) && rand.nextInt(10) == 0)
-					|| (config.primaryBiome() == PrimaryBiome.VOLCANIC_ASH && rand.nextInt(14) == 0)
-					|| (config.landscapeDrift() >= 82 && rand.nextInt(18) == 0)) {
-					placeBenthusiArch(level, new BlockPos(cx, cy - 3, cz), rand);
-				}
-				// 1d. Red Badlands Sculpted Hoodoo Spires with Glowing Cyan Alien Cliff-Runes!
-				else if (config.primaryBiome() == PrimaryBiome.RED_WASTELAND && rand.nextInt(6) == 0) {
-					placeTieredHoodooSpire(level, new BlockPos(cx, cy - 2, cz), rand);
-				}
-				// 1e. Colossal 30–50 Block Branching Rose-Coral Tendrils rising out of the pink chasm mist!
-				else if (config.primaryBiome() == PrimaryBiome.ROSE_CHASM && rand.nextInt(5) == 0) {
-					placeColossalCoralTendril(level, new BlockPos(cx, cy - 3, cz), rand);
-				}
-				// 1f. Giant Parametric 3D Curling Spiral Fiddlehead Ferns with Glowing Orange Core!
-				else if (config.primaryBiome() == PrimaryBiome.SPIRAL_FEN && rand.nextInt(4) == 0) {
-					placeGiantSpiralFern(level, new BlockPos(cx, cy - 1, cz), rand);
-				}
-				// 1g. Natural Dark Charcoal Stone Bridges spanning valleys in Crimson Spires!
-				else if (config.primaryBiome() == PrimaryBiome.CRIMSON_SPIRES && cy <= SEA_LEVEL + 24 && rand.nextInt(12) == 0) {
-					placeStoneValleyBridge(level, new BlockPos(cx, cy - 1, cz), rand);
+				// 1d. Decoupled Geology Features (work on ANY ground biome — e.g. Stone Arches in Golden Desert!)
+				switch (geo) {
+					case STONE_ARCHES -> {
+						if (rand.nextInt(10) == 0) placeBenthusiArch(level, new BlockPos(cx, cy - 3, cz), rand);
+					}
+					case HOODOO_SPIRES, CANYON_MESAS -> {
+						if (rand.nextInt(6) == 0) placeTieredHoodooSpire(level, new BlockPos(cx, cy - 2, cz), rand);
+					}
+					case CORAL_TENDRILS -> {
+						if (rand.nextInt(5) == 0) placeColossalCoralTendril(level, new BlockPos(cx, cy - 3, cz), rand);
+					}
+					case CRYSTAL_OUTCROPS -> {
+						if (rand.nextInt(5) == 0) placeCrystalOutcrop(level, new BlockPos(cx, cy, cz), rand);
+					}
+					case ALPINE_BRIDGES -> {
+						if (cy <= SEA_LEVEL + 26 && rand.nextInt(11) == 0) placeStoneValleyBridge(level, new BlockPos(cx, cy - 1, cz), rand);
+					}
+					default -> {}
 				}
 			}
 		}
 
-		// 2. Rich Signature & Vanilla-Style Mega-Flora (Giant Mushrooms, 2x2 Mega Trees, Swooping Acacias, Umbrella Bonsai!)
+		// 2. Decoupled Signature & Vanilla-Style Mega-Flora (works on ANY ground biome!)
+		boolean inChannelwoodOuterContinent = (vStyle == VillageStyle.CHANNELWOOD_BOG && Math.hypot(cx, cz - 56) >= 162.0);
 		int timberBonus = (config.resourceFocus() == ResourceFocus.TIMBER_HARVEST) ? 2 : 0;
-		int treeAttempts = switch (config.primaryBiome()) {
-			case LUSH_FOREST, AMBER_CANOPY -> 3 + (config.resourceAbundance() / 35) + timberBonus;
-			case VIOLET_CANOPY -> 3 + (config.resourceAbundance() / 40) + timberBonus;
-			case LUMINOUS_GLADE, CRIMSON_SPIRES, CRIMSON_SAVANNA, HIGHLAND_PEAKS, SPIRAL_FEN -> 2 + timberBonus / 2;
-			case GLACIAL_TUNDRA, ROSE_CHASM, KADISH_TITANWOOD, TELEDAHN_LAGOON -> 2;
-			case RED_WASTELAND, VOLCANIC_ASH, OPEN_MEADOW, GOLDEN_DESERT, STONY_BARRENS -> 0;
-		};
+		int treeAttempts;
+		if (farIsland != null) {
+			treeAttempts = 3;
+		} else if (inChannelwoodOuterContinent) {
+			treeAttempts = 4; // Regular forested outer continent surrounding the focal misty Channelwood bog!
+		} else {
+			treeAttempts = switch (flora) {
+				case NONE, WILDFLOWER_MEADOW -> 0;
+				case CLASSIC_FOREST -> 3 + (config.resourceAbundance() / 35) + timberBonus;
+				case BIOLUMINESCENT_ARCADIA -> 3 + (config.resourceAbundance() / 40) + timberBonus;
+				case SWOOPING_SAVANNA, CRIMSON_SPIRES, SPIRAL_FERNS -> 2 + timberBonus / 2;
+				case GIANT_TOADSTOOLS, KADISH_TITANWOOD -> 2;
+				default -> 2;
+			};
+		}
 
 		for (int i = 0; i < treeAttempts; i++) {
 			int tx = minX + 3 + rand.nextInt(10);
@@ -841,71 +947,76 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				continue;
 			}
 
+			// Secret Far Island contrasting flora!
+			if (farIsland != null) {
+				switch (farIsland.contrastBiome()) {
+					case LUMINOUS_GLADE -> placeLuminousOrbTree(level, base, rand);
+					case VIOLET_CANOPY -> placeVioletMegaTree(level, base, rand);
+					case TELEDAHN_LAGOON -> placeGiantMushroom(level, base, rand.nextBoolean(), rand);
+					case ROSE_CHASM -> placeUmbrellaPalm(level, base, rand);
+					case CRIMSON_SAVANNA -> placeSwoopingSavannaAcacia(level, base, true, rand);
+					case GLACIAL_TUNDRA -> placePineTree(level, base, rand);
+					default -> placeClassicTree(level, base, Blocks.CHERRY_LOG, Blocks.CHERRY_LEAVES, rand);
+				}
+				continue;
+			}
+
+			// Channelwood outer continent horizon: natural forested terrain beyond the misty bog!
+			if (inChannelwoodOuterContinent) {
+				if (rand.nextInt(4) == 0) {
+					placeMega2x2Tree(level, base, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, false, rand);
+				} else if (rand.nextInt(3) == 0) {
+					placeClassicTree(level, base, Blocks.OAK_LOG, Blocks.OAK_LEAVES, rand);
+				} else {
+					placeClassicTree(level, base, Blocks.BIRCH_LOG, Blocks.BIRCH_LEAVES, rand);
+				}
+				continue;
+			}
+
 			int subBiome = getSubBiomeVariant(tx, tz);
-			switch (config.primaryBiome()) {
-				case AMBER_CANOPY -> {
-					if (rand.nextInt(4) == 0) {
-						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
-					} else if (rand.nextInt(4) == 0) {
-						placeLayeredUmbrellaBonsai(level, base, rand);
-					} else {
-						placeAmberUmbrellaTree(level, base, rand);
-						placeReedCluster(level, base.offset(rand.nextInt(5) - 2, 0, rand.nextInt(5) - 2), rand);
-					}
+			switch (flora) {
+				case SWOOPING_SAVANNA -> {
+					if (rand.nextInt(3) != 0) placeSwoopingSavannaAcacia(level, base, true, rand);
+					else placeCrimsonAcacia(level, base, rand);
 				}
-				case CRIMSON_SAVANNA -> {
-					// Iconic swooping, crooked multi-branch savanna acacias!
-					if (rand.nextInt(3) != 0) {
-						placeSwoopingSavannaAcacia(level, base, true, rand);
-					} else {
-						placeCrimsonAcacia(level, base, rand);
-					}
-				}
-				case LUMINOUS_GLADE -> {
-					if (rand.nextInt(4) == 0) {
-						placeGiantMushroom(level, base, false, rand);
-					} else {
-						placeLuminousOrbTree(level, base, rand);
-					}
-				}
-				case VIOLET_CANOPY -> {
-					if (rand.nextInt(5) == 0) {
-						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
-					} else {
-						placeVioletMegaTree(level, base, rand);
-					}
+				case BIOLUMINESCENT_ARCADIA -> {
+					// Bioluminescent Arcadia trees work on ANY ground (including Golden Desert sand!)
+					int roll = rand.nextInt(5);
+					if (roll == 0) placeGiantMushroom(level, base, false, rand);
+					else if (roll <= 2) placeLuminousOrbTree(level, base, rand);
+					else placeVioletMegaTree(level, base, rand);
 				}
 				case KADISH_TITANWOOD -> {
-					// Understory between titanic trunks: giant mushrooms & sculptural Eder Gira umbrella bonsai!
-					if (rand.nextInt(3) == 0) {
-						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
-					} else {
-						placeLayeredUmbrellaBonsai(level, base, rand);
-					}
+					if (rand.nextInt(3) == 0) placeGiantMushroom(level, base, rand.nextBoolean(), rand);
+					else placeLayeredUmbrellaBonsai(level, base, rand);
 				}
-				case TELEDAHN_LAGOON -> {
-					// Smaller red & brown giant mushrooms + twisted swamp reeds on lagoon islets!
-					if (rand.nextInt(3) != 0) {
-						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
-					} else {
-						placeLayeredUmbrellaBonsai(level, base, rand);
-					}
+				case GIANT_TOADSTOOLS -> {
+					if (rand.nextInt(3) != 0) placeGiantMushroom(level, base, rand.nextBoolean(), rand);
+					else placeLayeredUmbrellaBonsai(level, base, rand);
 				}
 				case CRIMSON_SPIRES -> {
-					if (ground.is(Blocks.CRIMSON_NYLIUM) || ground.is(Blocks.NETHER_WART_BLOCK)) {
-						placeCrimsonSpireTree(level, base, rand);
-					}
+					placeCrimsonSpireTree(level, base, rand);
 				}
-				case SPIRAL_FEN -> {
+				case SPIRAL_FERNS -> {
 					int roll = rand.nextInt(5);
 					if (roll == 0) placeGiantMushroom(level, base, false, rand);
 					else if (roll == 1) placeIndigoShrubMound(level, base, rand);
 					else placeLanternReed(level, base, rand);
 				}
-				case ROSE_CHASM -> placeUmbrellaPalm(level, base, rand);
-				case LUSH_FOREST -> {
-					// True Multi-Biome diversity: Giant Mushrooms, 2x2 Mega Trees, Swooping Acacias, Umbrella Bonsai & Classic Trees!
-					if (subBiome == 1 && rand.nextInt(3) == 0) {
+				case CLASSIC_FOREST -> {
+					if (config.primaryBiome() == PrimaryBiome.AMBER_CANOPY) {
+						if (rand.nextInt(4) == 0) placeGiantMushroom(level, base, rand.nextBoolean(), rand);
+						else if (rand.nextInt(4) == 0) placeLayeredUmbrellaBonsai(level, base, rand);
+						else {
+							placeAmberUmbrellaTree(level, base, rand);
+							placeReedCluster(level, base.offset(rand.nextInt(5) - 2, 0, rand.nextInt(5) - 2), rand);
+						}
+					} else if (config.primaryBiome() == PrimaryBiome.ROSE_CHASM) {
+						placeUmbrellaPalm(level, base, rand);
+					} else if (config.primaryBiome() == PrimaryBiome.HIGHLAND_PEAKS || config.primaryBiome() == PrimaryBiome.GLACIAL_TUNDRA) {
+						if (rand.nextInt(4) == 0) placeMega2x2Tree(level, base, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, false, rand);
+						else placePineTree(level, base, rand);
+					} else if (subBiome == 1 && rand.nextInt(3) == 0) {
 						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
 					} else if (subBiome == 2 && rand.nextInt(3) == 0) {
 						placeMega2x2Tree(level, base, Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_LEAVES, true, rand);
@@ -921,22 +1032,6 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 						placeClassicTree(level, base, palette.logBlock(), palette.leavesBlock(), rand);
 					}
 				}
-				case HIGHLAND_PEAKS -> {
-					if (rand.nextInt(4) == 0) {
-						placeMega2x2Tree(level, base, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, false, rand);
-					} else if (rand.nextInt(5) == 0) {
-						placeLayeredUmbrellaBonsai(level, base, rand);
-					} else {
-						placePineTree(level, base, rand);
-					}
-				}
-				case GLACIAL_TUNDRA -> {
-					if (rand.nextInt(4) == 0) {
-						placeMega2x2Tree(level, base, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, false, rand);
-					} else {
-						placePineTree(level, base, rand);
-					}
-				}
 				default -> {}
 			}
 		}
@@ -947,6 +1042,44 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		// 4. Hidden Lush Oasis Cavern ceiling glow-berries & azalea flora!
 		if (resolvedSub == SubterraneanType.LUSH_OASIS) {
 			decorateLushCavern(level, minX, minZ, rand);
+		}
+	}
+
+	private AgeConfig.SecretFarIsland findSecretFarIslandAt(int x, int z) {
+		for (AgeConfig.SecretFarIsland far : secretFarIslands) {
+			if (Math.hypot(x - far.x(), z - far.z()) <= far.radius() - 3) {
+				return far;
+			}
+		}
+		return null;
+	}
+
+	private void placeCrystalOutcrop(WorldGenLevel level, BlockPos base, Random rand) {
+		BlockState crystal = switch (rand.nextInt(3)) {
+			case 0 -> Blocks.AMETHYST_BLOCK.defaultBlockState();
+			case 1 -> Blocks.SEA_LANTERN.defaultBlockState();
+			default -> Blocks.QUARTZ_BLOCK.defaultBlockState();
+		};
+		BlockState glass = switch (rand.nextInt(3)) {
+			case 0 -> Blocks.STAINED_GLASS.purple().defaultBlockState();
+			case 1 -> Blocks.STAINED_GLASS.cyan().defaultBlockState();
+			default -> Blocks.STAINED_GLASS.lightBlue().defaultBlockState();
+		};
+		int spires = 3 + rand.nextInt(3);
+		for (int s = 0; s < spires; s++) {
+			int ox = rand.nextInt(5) - 2;
+			int oz = rand.nextInt(5) - 2;
+			int h = 5 + rand.nextInt(9);
+			int leanX = rand.nextInt(3) - 1;
+			int leanZ = rand.nextInt(3) - 1;
+			for (int y = -1; y < h; y++) {
+				int px = ox + (y * leanX) / 4;
+				int pz = oz + (y * leanZ) / 4;
+				safeSetBlock(level, base.offset(px, y, pz), (y == h - 1 || y % 3 == 0) ? glass : crystal);
+				if (y < h / 2) {
+					safeSetBlock(level, base.offset(px + 1, y, pz), crystal);
+				}
+			}
 		}
 	}
 
@@ -964,10 +1097,17 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	private boolean isNearSettlementOrDais(int x, int z) {
-		if (Math.hypot(x, z) < 24.0) return true;
-		if (discoverySite != null && Math.hypot(x - discoverySite.x(), z - discoverySite.z()) < 26.0) return true;
+		if (Math.hypot(x, z) < 26.0) return true;
+		VillageStyle vStyle = config.resolvedVillageStyle();
+		if (vStyle == VillageStyle.SEA_CITADEL && Math.hypot(x, z - 48) < 44.0) return true;
+		if (vStyle == VillageStyle.CANYON_SANCTUARY && Math.hypot(x, z - 62) < 56.0) return true;
+		if (vStyle == VillageStyle.CHANNELWOOD_BOG && Math.hypot(x, z - 56) < 154.0) return true;
+		if (discoverySite != null && Math.hypot(x - discoverySite.x(), z - discoverySite.z()) < 28.0) return true;
 		for (AgeConfig.TribeInfo t : tribes) {
-			if (!t.underground() && Math.hypot(x - t.centerX(), z - t.centerZ()) < 46.0) return true;
+			if (!t.underground() && Math.hypot(x - t.centerX(), z - t.centerZ()) < 56.0) return true;
+		}
+		for (AgeConfig.SecretFarIsland far : secretFarIslands) {
+			if (Math.hypot(x - far.x(), z - far.z()) < 14.0) return true;
 		}
 		return false;
 	}
