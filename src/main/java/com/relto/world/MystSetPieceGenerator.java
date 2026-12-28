@@ -169,12 +169,13 @@ public final class MystSetPieceGenerator {
 				level.setBlock(new BlockPos(cx + dx, y0, cz + dz), rim ? polished : stone, 2);
 			}
 		}
-		// Offering Shrine at exact center (cx, y0 + 1, cz) + Villager-Safe Well + Bell + Street Lanterns!
+		// Offering Shrine at exact center (cx, y0 + 1, cz) + Village Resource Stockpile Chest + Well + Bell!
 		BlockPos shrinePos = new BlockPos(cx, y0 + 1, cz);
 		level.setBlock(shrinePos, ReltoBlocks.OFFERING_SHRINE.defaultBlockState(), 3);
 		if (level.getBlockEntity(shrinePos) instanceof ReltoBlocks.OfferingShrineBlockEntity be) {
 			be.configureTribe(tribe.tribeId(), tribe.name());
 		}
+		com.relto.gameplay.VillagerJobEngine.placeVillageStockpileChest(level, new BlockPos(cx - 2, y0 + 1, cz + 2), cfg, pal, rand);
 		buildCleanWell(level, cx + 3, y0, cz + 3, stone, pal.buildWall().defaultBlockState(), fence, woodSlab);
 		level.setBlock(new BlockPos(cx - 3, y0 + 1, cz - 3), pal.buildPillar().defaultBlockState(), 2);
 		level.setBlock(new BlockPos(cx - 3, y0 + 2, cz - 3), Blocks.BELL.defaultBlockState(), 2);
@@ -821,12 +822,25 @@ public final class MystSetPieceGenerator {
 				for (int oz = -2; oz <= 2; oz++) level.setBlock(new BlockPos(fortX, deckY + dy, fortZ + oz), copper, 2);
 			}
 		}
-		// Offering Shrine right inside the Grand North Entry Hall!
+		// Offering Shrine, Stockpile Chest, Forge & Greenhouse Planter inside the Ground Hall!
 		if (primaryTribe != null) {
 			BlockPos shrinePos = new BlockPos(fortX, deckY + 1, fortZ - 5);
 			level.setBlock(shrinePos, ReltoBlocks.OFFERING_SHRINE.defaultBlockState(), 3);
 			if (level.getBlockEntity(shrinePos) instanceof ReltoBlocks.OfferingShrineBlockEntity be) {
 				be.configureTribe(primaryTribe.tribeId(), primaryTribe.name());
+			}
+			com.relto.gameplay.VillagerJobEngine.placeVillageStockpileChest(level, new BlockPos(fortX + 2, deckY + 1, fortZ - 5), cfg, pal, rand);
+		}
+		level.setBlock(new BlockPos(fortX - 5, deckY + 1, fortZ - 4), Blocks.BLAST_FURNACE.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(fortX - 5, deckY + 1, fortZ - 3), Blocks.ANVIL.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(fortX - 5, deckY + 1, fortZ - 2), Blocks.SMOKER.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(fortX + 5, deckY + 1, fortZ - 4), Blocks.COMPOSTER.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(fortX + 5, deckY, fortZ + 2), Blocks.WATER.defaultBlockState(), 2);
+		for (int gx = 4; gx <= 6; gx++) {
+			for (int gz = 1; gz <= 3; gz++) {
+				if (gx == 5 && gz == 2) continue;
+				level.setBlock(new BlockPos(fortX + gx, deckY, fortZ + gz), Blocks.FARMLAND.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(fortX + gx, deckY + 1, fortZ + gz), (gz % 2 == 0 ? Blocks.CARROTS : Blocks.WHEAT).defaultBlockState(), 2);
 			}
 		}
 		// Clean Walkable Staircase: Floor 1 -> Floor 2 (East side) & Floor 2 -> Floor 3 (West side)!
@@ -962,19 +976,19 @@ public final class MystSetPieceGenerator {
 		int eastY = AgeChunkGenerator.SEA_LEVEL + 9; // y = 73 mid-cliff East pavilions
 		int westY = AgeChunkGenerator.SEA_LEVEL + 15; // y = 79 upper-cliff West Domed Observatory!
 
-		BlockState stone = Blocks.SMOOTH_SANDSTONE.defaultBlockState();
-		BlockState cutStone = Blocks.CUT_SANDSTONE.defaultBlockState();
-		BlockState warmWall = Blocks.TERRACOTTA.defaultBlockState();
+		BlockState stone = pal.buildStone().defaultBlockState();
+		BlockState cutStone = pal.buildPolished().defaultBlockState();
+		BlockState warmWall = pal.buildStone().defaultBlockState();
 		BlockState log = pal.logBlock().defaultBlockState();
 		BlockState plank = pal.plankBlock().defaultBlockState();
 		BlockState copper = Blocks.COPPER_BLOCK.waxed().unaffected().defaultBlockState();
-		BlockState copperSlab = Blocks.CUT_COPPER_SLAB.waxed().unaffected().defaultBlockState();
-		BlockState stair = Blocks.SANDSTONE_STAIRS.defaultBlockState();
+		BlockState copperSlab = pal.buildSlab().defaultBlockState();
+		BlockState stair = pal.buildStair().defaultBlockState();
 		BlockState woodStair = pal.woodStairBlock().defaultBlockState();
-		BlockState wallFence = Blocks.SANDSTONE_WALL.defaultBlockState();
+		BlockState wallFence = pal.buildWall().defaultBlockState();
 		BlockState glass = Blocks.GLASS_PANE.defaultBlockState();
 		BlockState fullGlass = Blocks.GLASS.defaultBlockState();
-		BlockState light = Blocks.LANTERN.defaultBlockState();
+		BlockState light = pal.lightBlock().defaultBlockState();
 
 		// 1. Curved Water-Level Stone River Promenade along BOTH Canyon Banks (z = 34..88, y = 65)!
 		for (int z = 34; z <= 88; z++) {
@@ -1105,6 +1119,19 @@ public final class MystSetPieceGenerator {
 			level.setBlock(shrinePos, ReltoBlocks.OFFERING_SHRINE.defaultBlockState(), 3);
 			if (level.getBlockEntity(shrinePos) instanceof ReltoBlocks.OfferingShrineBlockEntity be) {
 				be.configureTribe(primaryTribe.tribeId(), primaryTribe.name());
+			}
+			com.relto.gameplay.VillagerJobEngine.placeVillageStockpileChest(level, new BlockPos(18, eastY + 1, 64), cfg, pal, rand);
+		}
+		// Working Canyon Forge & Terraced Crop Planter on East Terrace so Blacksmiths & Farmers actively harvest!
+		level.setBlock(new BlockPos(24, eastY + 1, 60), Blocks.BLAST_FURNACE.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(24, eastY + 1, 61), Blocks.ANVIL.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(24, eastY + 1, 63), Blocks.COMPOSTER.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(22, eastY, 62), Blocks.WATER.defaultBlockState(), 2);
+		for (int fx = 21; fx <= 23; fx++) {
+			for (int fz = 60; fz <= 64; fz++) {
+				if (fx == 22 && fz == 62) continue;
+				level.setBlock(new BlockPos(fx, eastY, fz), Blocks.FARMLAND.defaultBlockState(), 2);
+				level.setBlock(new BlockPos(fx, eastY + 1, fz), (fz % 2 == 0 ? Blocks.WHEAT : Blocks.CARROTS).defaultBlockState(), 2);
 			}
 		}
 		// Direct Open-Sky Railed Cliff Staircase: East Terrace (y=eastY, z=56) -> East Promenade (y=promY, z=48)!
@@ -1342,6 +1369,7 @@ public final class MystSetPieceGenerator {
 			if (level.getBlockEntity(shrinePos) instanceof ReltoBlocks.OfferingShrineBlockEntity be) {
 				be.configureTribe(primaryTribe.tribeId(), primaryTribe.name());
 			}
+			com.relto.gameplay.VillagerJobEngine.placeVillageStockpileChest(level, new BlockPos(hubX + 2, walkY + 1, hubZ + 2), cfg, pal, rand);
 		}
 
 		// 3. Clean Symmetric Stilted Timber Boardwalks (pure timber railings & warm lanterns!)

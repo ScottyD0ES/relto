@@ -331,12 +331,14 @@ public final class ReltoBlocks {
 
 	public static final class OfferingShrineBlockEntity extends BlockEntity implements Container, MenuProvider {
 		private final NonNullList<ItemStack> items = NonNullList.withSize(27, ItemStack.EMPTY);
+		private final ItemStack[] openSnapshot = new ItemStack[27];
 		private int tribeId = 0;
 		private String tribeName = "Village Shrine";
 		private int lastNonEmptyCount = 0;
 
 		public OfferingShrineBlockEntity(BlockPos pos, BlockState state) {
 			super(OFFERING_SHRINE_BE, pos, state);
+			java.util.Arrays.fill(openSnapshot, ItemStack.EMPTY);
 		}
 
 		public void configureTribe(int tribeId, String tribeName) {
@@ -377,12 +379,11 @@ public final class ReltoBlocks {
 		@Override
 		public void stopOpen(net.minecraft.world.entity.ContainerUser user) {
 			if (level instanceof ServerLevel sl && user instanceof ServerPlayer sp) {
-				int now = countItems();
-				if (now > lastNonEmptyCount) {
-					// Player left offerings inside the Shrine! Evaluate gift value and boost Standing!
-					TribeManager.onShrineOfferingsPlaced(sl, sp, this, now - lastNonEmptyCount);
+				TribeManager.evaluateAndConsumeShrineOfferings(sl, sp, this, openSnapshot);
+				lastNonEmptyCount = countItems();
+				for (int i = 0; i < items.size(); i++) {
+					openSnapshot[i] = items.get(i).copy();
 				}
-				lastNonEmptyCount = now;
 			}
 		}
 
@@ -394,6 +395,12 @@ public final class ReltoBlocks {
 		@Override
 		public AbstractContainerMenu createMenu(int syncId, Inventory playerInv, Player player) {
 			lastNonEmptyCount = countItems();
+			for (int i = 0; i < items.size(); i++) {
+				openSnapshot[i] = items.get(i).copy();
+			}
+			if (level instanceof ServerLevel sl && player instanceof ServerPlayer sp) {
+				TribeManager.onShrineOpened(sl, sp, this);
+			}
 			return ChestMenu.threeRows(syncId, playerInv, this);
 		}
 

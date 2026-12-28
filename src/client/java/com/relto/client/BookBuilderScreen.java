@@ -244,7 +244,7 @@ public final class BookBuilderScreen extends Screen {
 			}).bounds(lx, rowY, lw, 20).build());
 			rowY += rowStep;
 
-			addRenderableWidget(Button.builder(Component.literal("Storyline Mode: " + (storylineEnabled ? "§6ON (Myst Scale)" : "§7OFF (Sandbox)")), b -> {
+			addRenderableWidget(Button.builder(Component.literal("Storyline Mode: " + (storylineEnabled ? "§6ON (Compact)" : "§7OFF (Sandbox)")), b -> {
 				storylineEnabled = !storylineEnabled;
 				if (storylineEnabled && worldScope == WorldScope.MULTI_BIOME_PLANET) {
 					worldScope = WorldScope.SINGLE_ISLAND;
@@ -352,8 +352,8 @@ public final class BookBuilderScreen extends Screen {
 	}
 
 	private static final String[] PRESET_NAMES = {
-		"Custom", "Walled Town", "Sea Citadel", "Canyon River", "Channelwood", "Arcadia Desert",
-		"Kadish Titan", "D'ni Monolith", "Ruined Mine", "Crimson Spires", "Mars Colony", "Sky Isles"
+		"Custom", "Walled Town", "Ocean Keep", "Canyon Gorge", "Flooded Canopy", "Oasis Desert",
+		"Giant Forest", "Monolith City", "Ruined Mine", "Crimson Spires", "Red Wasteland", "Sky Isles"
 	};
 	private int presetIdx = 0;
 

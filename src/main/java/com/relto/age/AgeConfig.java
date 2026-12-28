@@ -385,23 +385,23 @@ public record AgeConfig(
 		}
 		if (villageStyle != VillageStyle.AUTO) return villageStyle;
 
-		// Smart-Pairing Myst World Flowchart:
-		// 1. Open Sea World -> Singular Monumental Mechanical-Age Sea-Track Citadel!
+		// Minecraft-First Smart Pairing:
+		// Favor playable, expansive Minecraft towns, walled compounds, tree forts, mountain-cut & monolith settlements
+		// (only rolling the 3 bespoke set-pieces occasionally ~25% when terrain matches, or whenever explicitly selected!)
+		long variant = Math.floorMod(seed >>> 8, 4L);
 		if (worldStyle == WorldStyle.OVERWORLD && terrainRelief != TerrainRelief.FLOATING_ISLES && landWaterRatio <= 24) {
-			return VillageStyle.SEA_CITADEL;
+			return (variant == 0L) ? VillageStyle.SEA_CITADEL : VillageStyle.WALLED_COMPOUND;
 		}
-		// 2. Swamp / Flooded Bog + Giant Trees -> Channelwood Flooded Boardwalk & Windmill Bog!
 		if (primaryBiome == PrimaryBiome.TELEDAHN_LAGOON || (primaryBiome == PrimaryBiome.AMBER_CANOPY && landWaterRatio <= 58)) {
-			return VillageStyle.CHANNELWOOD_BOG;
+			return (variant == 0L) ? VillageStyle.CHANNELWOOD_BOG : VillageStyle.TREE_FORT;
 		}
-		// 3. Mountain Gorge / Canyon River -> Tomahna Multi-Level Canyon River Sanctuary!
 		if ((terrainRelief == TerrainRelief.CANYONS_MESAS || terrainRelief == TerrainRelief.MOUNTAIN_SPIRES)
 			&& primaryBiome != PrimaryBiome.ROSE_CHASM && primaryBiome != PrimaryBiome.VOLCANIC_ASH) {
-			return VillageStyle.CANYON_SANCTUARY;
+			return (variant == 0L) ? VillageStyle.CANYON_SANCTUARY : VillageStyle.MOUNTAIN_CUT;
 		}
 		if (primaryBiome == PrimaryBiome.KADISH_TITANWOOD || primaryBiome == PrimaryBiome.ROSE_CHASM
 			|| primaryBiome == PrimaryBiome.LUMINOUS_GLADE || primaryBiome == PrimaryBiome.SPIRAL_FEN) {
-			return VillageStyle.DNI_MONOLITHIC;
+			return (variant < 2L) ? VillageStyle.DNI_MONOLITHIC : VillageStyle.CLASSIC_VILLAGE;
 		}
 		if (resolvedSubterranean() == SubterraneanType.LUSH_OASIS && primaryBiome.harshSurface) {
 			return VillageStyle.UNDERGROUND_CAVERN;
@@ -412,12 +412,14 @@ public record AgeConfig(
 		if (terrainRelief == TerrainRelief.FLOATING_ISLES || worldStyle == WorldStyle.END) {
 			return VillageStyle.WALLED_COMPOUND;
 		}
-		// Hybrid: 50% crisp IMG_4478 Walled Fortified Compound, 50% Edge-Smoothed Procedural Node Village!
-		if ((seed & 1L) == 0L || developmentTier == DevelopmentTier.INDUSTRIAL_CITY) {
-			return VillageStyle.WALLED_COMPOUND;
-		}
-		if (developmentTier == DevelopmentTier.TRIBAL) return VillageStyle.PRIMITIVE_SHANTY;
-		return VillageStyle.CLASSIC_VILLAGE;
+		// Balanced Minecraft mix: Walled Compound, Medieval Stone, Classic Node Town & Tribal Shanty
+		if (developmentTier == DevelopmentTier.INDUSTRIAL_CITY) return VillageStyle.WALLED_COMPOUND;
+		if (developmentTier == DevelopmentTier.TRIBAL) return (variant == 0L) ? VillageStyle.CLASSIC_VILLAGE : VillageStyle.PRIMITIVE_SHANTY;
+		return switch ((int) variant) {
+			case 0 -> VillageStyle.WALLED_COMPOUND;
+			case 1 -> VillageStyle.MEDIEVAL_STONE;
+			default -> VillageStyle.CLASSIC_VILLAGE;
+		};
 	}
 
 	public DaisStyle resolvedDaisStyle() {
@@ -627,7 +629,7 @@ public record AgeConfig(
 		int e1 = r.nextInt(emblems.length);
 		int e2 = (e1 + 1 + r.nextInt(emblems.length - 1)) % emblems.length;
 
-		String[] tribePrefixes = {"D'ni", "Moiety", "Kora", "Vela", "Selen", "Tala", "Riven", "Ochre", "Aether", "Benth"};
+		String[] tribePrefixes = {"Alder", "Kora", "Vela", "Tala", "Ochre", "Benth", "Cinder", "Brine", "Solis", "Vesper"};
 		String[] tribeSuffixes = {"Clan", "Order", "Keepers", "Folk", "Seekers", "Guild"};
 
 		for (int i = 0; i < tribeCount; i++) {

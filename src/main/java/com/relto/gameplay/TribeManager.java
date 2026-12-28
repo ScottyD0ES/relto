@@ -2,6 +2,7 @@ package com.relto.gameplay;
 
 import com.relto.age.AgeConfig;
 import com.relto.age.AgeEnums.*;
+import com.relto.age.AgePalette;
 import com.relto.age.AgeState;
 import com.relto.age.ReltoSavedData;
 import com.relto.registry.ReltoBlocks;
@@ -102,6 +103,7 @@ public final class TribeManager {
 						v.addTag(TAG_PREFIX + tribe.tribeId());
 						v.addTag(TAG_EMBLEM_PREFIX + tribe.emblem().ordinal());
 						equipFactionDress(v, tribe.emblem(), true);
+						VillagerJobEngine.assignVillagerJob(level, v, cfg, VillagerJobEngine.pickRoleForIndex(cfg, i));
 						level.addFreshEntity(v);
 					}
 				} else {
@@ -131,11 +133,11 @@ public final class TribeManager {
 				}
 			}
 
-			// Settled Towns & Industrial Villager Cities also have an Iron Golem defender!
+			// Settled Towns & Industrial Villager Cities also have an Iron Golem defender on dry plaza ground!
 			if (cfg.indigenousType() == IndigenousType.VILLAGERS && cfg.developmentTier() != DevelopmentTier.TRIBAL) {
 				IronGolem golem = EntityTypes.IRON_GOLEM.create(level, EntitySpawnReason.STRUCTURE);
 				if (golem != null) {
-					golem.snapTo(tribe.centerX() + 3.0, baseY, tribe.centerZ() + 3.0, 0.0f, 0.0f);
+					golem.snapTo(spawnCx + 2.0, baseY, spawnCz + 2.0, 0.0f, 0.0f);
 					golem.setPersistenceRequired();
 					golem.addTag(TAG_PREFIX + tribe.tribeId());
 					level.addFreshEntity(golem);
@@ -212,27 +214,247 @@ public final class TribeManager {
 	}
 
 	/**
-	 * Called when a player closes an Offering Shrine after placing gifts inside!
+	 * Resolves the 3 signature prized items a specific tribe desires (matched to what's scarce or culturally prized in their Age!).
 	 */
-	public static void onShrineOfferingsPlaced(ServerLevel level, ServerPlayer player, ReltoBlocks.OfferingShrineBlockEntity shrine, int addedCount) {
+	public static Item[] resolveDesiredOfferings(AgeConfig cfg, AgeConfig.TribeInfo tribe) {
+		VillageStyle vStyle = cfg.resolvedVillageStyle();
+		IndustryType ind = cfg.resolvedIndustry();
+		if (cfg.indigenousType() == IndigenousType.PIGLINS_HOGLINS || cfg.worldStyle() == WorldStyle.NETHER
+			|| cfg.primaryBiome() == PrimaryBiome.VOLCANIC_ASH || cfg.primaryBiome() == PrimaryBiome.RED_WASTELAND) {
+			return new Item[]{Items.GOLD_INGOT, Items.GOLDEN_APPLE, Items.DIAMOND};
+		}
+		if (ind == IndustryType.HARBOR_FISHERY || vStyle == VillageStyle.CHANNELWOOD_BOG || vStyle == VillageStyle.SEA_CITADEL) {
+			return new Item[]{Items.IRON_INGOT, Items.LANTERN, Items.SPYGLASS};
+		}
+		if (ind == IndustryType.MINEHEAD || ind == IndustryType.CRYSTAL_QUARRY
+			|| vStyle == VillageStyle.UNDERGROUND_CAVERN || vStyle == VillageStyle.CANYON_SANCTUARY) {
+			return new Item[]{Items.GOLDEN_CARROT, Items.PUMPKIN_PIE, Items.HONEY_BOTTLE};
+		}
+		if (ind == IndustryType.LUMBER_MILL || vStyle == VillageStyle.TREE_FORT) {
+			return new Item[]{Items.GOLD_INGOT, Items.EMERALD, Items.AMETHYST_SHARD};
+		}
+		return new Item[]{Items.EMERALD, Items.DIAMOND, Items.GOLDEN_APPLE};
+	}
+
+	private static String formatDesiredList(Item[] desired) {
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < desired.length; i++) {
+			if (i > 0) sb.append(", ");
+			sb.append(new ItemStack(desired[i]).getHoverName().getString());
+		}
+		return sb.toString();
+	}
+
+	/**
+	 * Displays the tribe's current Standing rank and Signature Desired Offerings when opening an Offering Shrine.
+	 */
+	public static void onShrineOpened(ServerLevel level, ServerPlayer player, ReltoBlocks.OfferingShrineBlockEntity shrine) {
 		var opt = com.relto.world.AgeManager.getAgeForLevel(level);
 		if (opt.isEmpty()) return;
 		AgeState state = opt.get();
+		AgeConfig cfg = state.getConfig();
+		List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
 		int tid = shrine.getTribeId();
+		AgeConfig.TribeInfo tribe = (tid >= 0 && tid < tribes.size()) ? tribes.get(tid) : null;
+		int standing = state.getTribeStanding(tid);
+		String rank = standing >= 60 ? "§6Revered Master" : (standing >= 20 ? "§aFriendly" : "§7Wary");
+		Item[] desired = resolveDesiredOfferings(cfg, tribe);
+		String emblemHint = (tribe != null) ? (" §8+ §f" + tribe.emblem().displayName + " Emblem") : "";
+		player.sendSystemMessage(Component.literal(
+			"§6✦ " + shrine.getTribeName() + " §8| §7Standing: §f" + standing + "/60 (" + rank + "§f)\n"
+			+ "§e  Prized Tributes: §f" + formatDesiredList(desired) + emblemHint
+		));
+	}
+
+	/**
+	 * Evaluates ONLY newly added player items when closing an Offering Shrine:
+	 * - Rejects junk (dirt, cobble, sticks, seeds, etc.) with 0 standing and leaves them unconsumed.
+	 * - Penalizes insulting items (rotten flesh, poisonous potato, spider eye).
+	 * - Basic staples (cooked food, coal, copper) only help earn initial Friendly trust (capped at standing 25).
+	 * - Valued goods & the tribe's Signature Desired Tributes are CONSUMED to build genuine trust up to Revered Master (60+)!
+	 */
+	public static void evaluateAndConsumeShrineOfferings(
+		ServerLevel level, ServerPlayer player, ReltoBlocks.OfferingShrineBlockEntity shrine, ItemStack[] openSnapshot
+	) {
+		var opt = com.relto.world.AgeManager.getAgeForLevel(level);
+		if (opt.isEmpty()) return;
+		AgeState state = opt.get();
+		AgeConfig cfg = state.getConfig();
+		List<AgeConfig.TribeInfo> tribes = cfg.resolveTribes();
+		int tid = shrine.getTribeId();
+		AgeConfig.TribeInfo tribe = (tid >= 0 && tid < tribes.size()) ? tribes.get(tid) : null;
+		Item[] desired = resolveDesiredOfferings(cfg, tribe);
+
 		int before = state.getTribeStanding(tid);
-		int gain = Math.min(25, Math.max(4, addedCount * 3));
-		state.addTribeStanding(tid, gain);
+		int workingStanding = before;
+		int totalGain = 0;
+		int insultPenalty = 0;
+		int acceptedItems = 0;
+		int rejectedJunk = 0;
+		int staplesCapped = 0;
+		boolean matchedSignature = false;
+
+		for (int slot = 0; slot < shrine.getContainerSize(); slot++) {
+			ItemStack now = shrine.getItem(slot);
+			if (now.isEmpty()) continue;
+			ItemStack prev = (openSnapshot != null && slot < openSnapshot.length) ? openSnapshot[slot] : ItemStack.EMPTY;
+
+			int added;
+			if (prev.isEmpty()) {
+				added = now.getCount();
+			} else if (ItemStack.isSameItemSameComponents(prev, now)) {
+				added = Math.max(0, now.getCount() - prev.getCount());
+			} else {
+				added = now.getCount();
+			}
+			if (added <= 0) continue;
+
+			Item item = now.getItem();
+			if (isInsultingOffering(item)) {
+				insultPenalty += 3;
+				rejectedJunk += added;
+				continue;
+			}
+
+			int tier = classifyOfferingTier(item, desired, tribe);
+			if (tier == 0) {
+				rejectedJunk += added;
+				continue;
+			}
+
+			if (tier == 1) {
+				// Basic staples only help win initial Friendly trust (up to standing 25)!
+				if (workingStanding >= 25) {
+					staplesCapped += added;
+					continue;
+				}
+				int maxRoom = Math.max(0, 25 - workingStanding);
+				int usable = Math.min(added, maxRoom * 2);
+				int pts = Math.max(1, usable / 2);
+				pts = Math.min(pts, maxRoom);
+				now.shrink(usable);
+				shrine.setItem(slot, now.isEmpty() ? ItemStack.EMPTY : now);
+				workingStanding += pts;
+				totalGain += pts;
+				acceptedItems += usable;
+			} else if (tier == 2) {
+				// Valued trade goods: +3 per item, capped sensibly per visit
+				int usable = Math.min(added, 8);
+				int pts = usable * 3;
+				now.shrink(usable);
+				shrine.setItem(slot, now.isEmpty() ? ItemStack.EMPTY : now);
+				workingStanding += pts;
+				totalGain += pts;
+				acceptedItems += usable;
+			} else {
+				// Tier 3 — Signature Desired Tribute or Rare Relic: +9 per item!
+				int usable = Math.min(added, 4);
+				int pts = usable * 9;
+				now.shrink(usable);
+				shrine.setItem(slot, now.isEmpty() ? ItemStack.EMPTY : now);
+				workingStanding += pts;
+				totalGain += pts;
+				acceptedItems += usable;
+				matchedSignature = true;
+			}
+		}
+
+		// Territorial tribes are harder to win over (75% standing rate, max +32 per deposit)
+		if (totalGain > 0) {
+			if (tribe != null && tribe.baseDisposition() == TribeDisposition.TERRITORIAL_HOSTILE) {
+				totalGain = Math.max(1, (int) Math.round(totalGain * 0.75));
+			}
+			totalGain = Math.min(32, totalGain);
+		}
+
+		if (insultPenalty > 0) {
+			state.addTribeStanding(tid, -insultPenalty);
+			ReltoSavedData.get(level.getServer()).setDirty();
+			level.playSound(null, shrine.getBlockPos(), SoundEvents.VILLAGER_NO, SoundSource.BLOCKS, 0.9f, 0.85f);
+			player.sendSystemMessage(Component.literal(
+				"§c✖ " + shrine.getTribeName() + " are insulted by your offering! (-" + insultPenalty
+				+ " Standing). They desire: §f" + formatDesiredList(desired)
+			));
+			return;
+		}
+
+		if (acceptedItems == 0) {
+			if (staplesCapped > 0) {
+				level.playSound(null, shrine.getBlockPos(), SoundEvents.VILLAGER_NO, SoundSource.BLOCKS, 0.75f, 1.0f);
+				player.sendSystemMessage(Component.literal(
+					"§e✦ " + shrine.getTribeName() + " already trust you — basic staples won't impress them further. Bring prized tributes: §f"
+					+ formatDesiredList(desired)
+				));
+			} else if (rejectedJunk > 0) {
+				level.playSound(null, shrine.getBlockPos(), SoundEvents.VILLAGER_NO, SoundSource.BLOCKS, 0.8f, 0.95f);
+				player.sendSystemMessage(Component.literal(
+					"§7✖ " + shrine.getTribeName() + " ignored your unwanted items. They value: §f"
+					+ formatDesiredList(desired) + "§7 (or gems, ingots & crafted goods)."
+				));
+			}
+			return;
+		}
+
+		state.addTribeStanding(tid, totalGain);
 		int after = state.getTribeStanding(tid);
+		shrine.setChanged();
 		ReltoSavedData.get(level.getServer()).setDirty();
 
-		level.playSound(null, shrine.getBlockPos(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.BLOCKS, 0.8f, 1.2f);
+		level.playSound(null, shrine.getBlockPos(),
+			matchedSignature ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value() : SoundEvents.EXPERIENCE_ORB_PICKUP,
+			SoundSource.BLOCKS, 0.8f, matchedSignature ? 1.1f : 1.2f);
 		if (before < 20 && after >= 20) {
-			player.sendSystemMessage(Component.literal("§e✦ " + shrine.getTribeName() + " now trusts you (Friendly — trading open!)."));
+			player.sendSystemMessage(Component.literal(
+				"§e✦ " + shrine.getTribeName() + " accepted your tribute and now trust you! (Friendly — Standing: " + after + "/60)"
+			));
 		} else if (before < 60 && after >= 60) {
-			player.sendSystemMessage(Component.literal("§6✦ " + shrine.getTribeName() + " now reveres you as Master! They will fill their Shrine with local offerings."));
+			player.sendSystemMessage(Component.literal(
+				"§6✦ " + shrine.getTribeName() + " now revere you as Master! Their workers will bring harvested tributes directly to this Shrine."
+			));
 		} else {
-			player.sendSystemMessage(Component.literal("§a✦ Your offerings pleased " + shrine.getTribeName() + " (Standing: " + after + ")"));
+			String flavor = matchedSignature ? "§6delighted by your prized tribute" : "§apleased with your offering";
+			player.sendSystemMessage(Component.literal(
+				"§a✦ " + shrine.getTribeName() + " are " + flavor + " §7(+" + totalGain + " -> Standing: §f" + after + "/60§7)"
+			));
 		}
+	}
+
+	private static boolean isInsultingOffering(Item item) {
+		return item == Items.ROTTEN_FLESH || item == Items.POISONOUS_POTATO
+			|| item == Items.SPIDER_EYE || item == Items.FERMENTED_SPIDER_EYE;
+	}
+
+	private static int classifyOfferingTier(Item item, Item[] desired, AgeConfig.TribeInfo tribe) {
+		// Tier 3: Tribe's Signature Desired Tributes & Rare Relics / Metal Blocks
+		for (Item d : desired) {
+			if (item == d) return 3;
+		}
+		if (item == com.relto.registry.ReltoItems.STABILIZER_CRYSTAL
+			|| item == Items.ENCHANTED_GOLDEN_APPLE || item == Items.NETHERITE_INGOT
+			|| item == Items.DIAMOND_BLOCK || item == Items.EMERALD_BLOCK || item == Items.GOLD_BLOCK
+			|| item == Items.HEART_OF_THE_SEA || item == Items.TOTEM_OF_UNDYING) {
+			return 3;
+		}
+		// Tier 2: Valued Minecraft trade goods & faction emblem banner
+		if (tribe != null && item == tribe.emblem().bannerItem()) return 2;
+		if (item == Items.DIAMOND || item == Items.EMERALD || item == Items.GOLD_INGOT || item == Items.IRON_INGOT
+			|| item == Items.NETHERITE_SCRAP || item == Items.AMETHYST_SHARD || item == Items.LAPIS_LAZULI
+			|| item == Items.ENDER_PEARL || item == Items.BLAZE_ROD || item == Items.EXPERIENCE_BOTTLE
+			|| item == Items.GOLDEN_APPLE || item == Items.GOLDEN_CARROT || item == Items.HONEY_BOTTLE
+			|| item == Items.CAKE || item == Items.PUMPKIN_PIE || item == Items.BOOK || item == Items.WRITABLE_BOOK
+			|| item == Items.LANTERN || item == Items.SPYGLASS || item == Items.COMPASS || item == Items.CLOCK
+			|| item == Items.NAUTILUS_SHELL || item == Items.BLUE_ICE || item == Items.PACKED_ICE) {
+			return 2;
+		}
+		// Tier 1: Basic staples (only accepted while standing < 25)
+		if (item == Items.BREAD || item == Items.COOKED_BEEF || item == Items.COOKED_PORKCHOP
+			|| item == Items.COOKED_SALMON || item == Items.COOKED_COD || item == Items.COOKED_MUTTON
+			|| item == Items.COOKED_CHICKEN || item == Items.COAL || item == Items.CHARCOAL
+			|| item == Items.COPPER_INGOT || item == Items.QUARTZ || item == Items.REDSTONE
+			|| item == Items.LEATHER || item == Items.IRON_NUGGET || item == Items.GOLD_NUGGET) {
+			return 1;
+		}
+		return 0; // Unwanted junk (dirt, cobble, gravel, sticks, seeds, etc.)
 	}
 
 	/**
@@ -251,9 +473,11 @@ public final class TribeManager {
 		boolean unstableUnrest = (state.getStability() < 55.0f || cfg.resourceFocus().unrestBonus >= 0.30f);
 		boolean severePanic = (state.getStability() < 35.0f);
 		long gameTime = level.getGameTime();
+		AgePalette.BlockPalette pal = AgePalette.resolveBlocks(cfg);
+		java.util.Set<java.util.UUID> tickedWorkers = new java.util.HashSet<>();
 
 		for (ServerPlayer player : level.players()) {
-			AABB box = player.getBoundingBox().inflate(24.0);
+			AABB box = player.getBoundingBox().inflate(36.0);
 			List<Mob> nearby = level.getEntitiesOfClass(Mob.class, box, m -> hasTribeTag(m));
 
 			// During severe instability or strained greedy worlds, town bells toll in alarm!
@@ -266,6 +490,7 @@ public final class TribeManager {
 				if (tid < 0 || tid >= tribes.size()) continue;
 				AgeConfig.TribeInfo tribe = tribes.get(tid);
 				int standing = state.getTribeStanding(tid);
+				boolean busyFleeing = false;
 
 				boolean wearsOwn = isPlayerShowingEmblem(player, tribe.emblem());
 				boolean wearsRival = false;
@@ -284,16 +509,18 @@ public final class TribeManager {
 						mob.setTarget(player);
 					} else if (mob instanceof Villager) {
 						fleeFrom(mob, player.position(), 1.2);
+						busyFleeing = true;
 					}
-				} else if (wearsRival && standing < 60) {
+				} else if (wearsRival && standing < 60 && mob.distanceToSqr(player) < 576.0) {
 					if (mob instanceof Piglin || mob instanceof Hoglin) {
 						mob.setTarget(player);
 					} else if (mob instanceof Villager) {
 						fleeFrom(mob, player.position(), 1.15);
+						busyFleeing = true;
 					}
 				} else if ((wearsOwn && !unstableUnrest) || standing >= (unstableUnrest ? 40 : 20)) {
 					if (mob.getTarget() == player) mob.setTarget(null);
-					if (standing >= 60 && mob.distanceToSqr(player) < 64.0) {
+					if (standing >= 60 && mob.distanceToSqr(player) < 36.0) {
 						mob.getLookControl().setLookAt(player, 30.0f, 30.0f);
 					}
 				} else {
@@ -302,10 +529,17 @@ public final class TribeManager {
 							mob.setTarget(player);
 						} else if (mob instanceof Villager && mob.distanceToSqr(player) < 64.0) {
 							fleeFrom(mob, player.position(), 1.1);
+							busyFleeing = true;
 						}
 					} else if (mob.distanceToSqr(player) < 81.0) {
 						fleeFrom(mob, player.position(), 1.05);
+						busyFleeing = true;
 					}
+				}
+
+				// Active Real-World Villager Job & Resource Harvesting Loop!
+				if (mob instanceof Villager v && tickedWorkers.add(v.getUUID())) {
+					VillagerJobEngine.tickVillagerWorker(level, state, cfg, pal, tribe, v, standing, busyFleeing, gameTime);
 				}
 
 				if (warring && mob.getTarget() == null && (mob instanceof Piglin || mob instanceof Hoglin)) {
@@ -324,14 +558,8 @@ public final class TribeManager {
 			Random rand = new Random(gameTime ^ cfg.seed());
 			for (AgeConfig.TribeInfo tribe : tribes) {
 				if (state.getTribeStanding(tribe.tribeId()) < 60) continue;
-				int groundY = AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ());
-				int sy = tribe.underground() ? 26
-					: (tribe.treetop() ? Math.max(groundY, 65) + 13
-					: groundY + 1);
-				BlockPos shrinePos = tribe.treetop()
-					? new BlockPos(tribe.centerX() + 3, sy, tribe.centerZ())
-					: new BlockPos(tribe.centerX(), sy, tribe.centerZ());
-				if (level.getBlockEntity(shrinePos) instanceof ReltoBlocks.OfferingShrineBlockEntity shrine) {
+				BlockPos shrinePos = VillagerJobEngine.findOfferingShrine(level, tribe, cfg);
+				if (shrinePos != null && level.getBlockEntity(shrinePos) instanceof ReltoBlocks.OfferingShrineBlockEntity shrine) {
 					ItemStack gift = rollLocalTribute(cfg, rand);
 					if (shrine.depositTribute(gift)) {
 						float strain = (cfg.developmentTier() == DevelopmentTier.INDUSTRIAL_CITY) ? 0.55f : 0.18f;

@@ -766,12 +766,13 @@ public final class AgeStructureGenerator {
 			layout.noteTribeElevation(tribe.tribeId(), cy);
 		}
 
-		// Offering Shrine right at (cx, cy + 1, cz) so TribeManager finds it cleanly!
+		// Offering Shrine right at (cx, cy + 1, cz) + Village Resource Stockpile Chest beside it for active worker deliveries!
 		BlockPos shrinePos = new BlockPos(cx, cy + 1, cz);
 		level.setBlock(shrinePos, ReltoBlocks.OFFERING_SHRINE.defaultBlockState(), 3);
 		if (level.getBlockEntity(shrinePos) instanceof ReltoBlocks.OfferingShrineBlockEntity be) {
 			be.configureTribe(tribe.tribeId(), tribe.name());
 		}
+		com.relto.gameplay.VillagerJobEngine.placeVillageStockpileChest(level, new BlockPos(cx - 2, cy + 1, cz + 2), cfg, pal, rand);
 
 		// Village Gathering Well OR URU Tiered Courtyard Fountain!
 		if (style == VillageStyle.DNI_MONOLITHIC) {
@@ -1950,12 +1951,13 @@ public final class AgeStructureGenerator {
 		level.setBlock(new BlockPos(cx, canopyY + 1, cz - 2), Blocks.AIR.defaultBlockState(), 2);
 		level.setBlock(new BlockPos(cx, canopyY + 2, cz - 2), Blocks.AIR.defaultBlockState(), 2);
 
-		// Offering Shrine & Banners on Central Treetop Plaza
+		// Offering Shrine, Resource Stockpile Chest & Banners on Central Treetop Plaza
 		BlockPos shrinePos = new BlockPos(cx + 3, canopyY + 1, cz);
 		level.setBlock(shrinePos, ReltoBlocks.OFFERING_SHRINE.defaultBlockState(), 3);
 		if (level.getBlockEntity(shrinePos) instanceof ReltoBlocks.OfferingShrineBlockEntity be) {
 			be.configureTribe(tribe.tribeId(), tribe.name());
 		}
+		com.relto.gameplay.VillagerJobEngine.placeVillageStockpileChest(level, new BlockPos(cx + 3, canopyY + 1, cz + 1), cfg, pal, rand);
 		level.setBlock(new BlockPos(cx + 3, canopyY + 2, cz + 2), banner, 2);
 		level.setBlock(new BlockPos(cx + 3, canopyY + 3, cz - 2), light, 2);
 

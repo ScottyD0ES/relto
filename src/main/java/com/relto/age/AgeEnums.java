@@ -21,8 +21,8 @@ public final class AgeEnums {
 	}
 
 	public enum WorldScope {
-		SINGLE_ISLAND("Myst Island"),
-		SINGLE_BIOME_PLANET("Single-Biome Planet"),
+		SINGLE_ISLAND("Isolated Island"),
+		SINGLE_BIOME_PLANET("Single-Biome World"),
 		MULTI_BIOME_PLANET("Endless Multi-Biome"),
 		MULTI_BIOME_CONTINENT("Continent + Far Isles");
 
@@ -74,8 +74,8 @@ public final class AgeEnums {
 		CRIMSON_SPIRES("Crimson Spire Highlands", ClimateFamily.TEMPERATE, false),
 		SPIRAL_FEN("Bioluminescent Spiral-Fen", ClimateFamily.EXOTIC_MIST, false),
 		ROSE_CHASM("Rose-Mist Coral Chasm", ClimateFamily.EXOTIC_MIST, false),
-		KADISH_TITANWOOD("Kadish Titanwood", ClimateFamily.EXOTIC_MIST, false),
-		TELEDAHN_LAGOON("Teledahn Fungal Lagoon", ClimateFamily.EXOTIC_MIST, false);
+		KADISH_TITANWOOD("Giant Timber Forest", ClimateFamily.EXOTIC_MIST, false),
+		TELEDAHN_LAGOON("Giant Mushroom Marsh", ClimateFamily.EXOTIC_MIST, false);
 
 		public final String displayName;
 		public final ClimateFamily climate;
@@ -185,10 +185,10 @@ public final class AgeEnums {
 		MOUNTAIN_CUT("Mountain-Cut Cliffs"),
 		TREE_FORT("Tree-Fort Canopy"),
 		UNDERGROUND_CAVERN("Underground Cavern"),
-		DNI_MONOLITHIC("D'ni Monolithic"),
+		DNI_MONOLITHIC("Ancient Monolith Town"),
 		WALLED_COMPOUND("Walled Compound"),
-		SEA_CITADEL("Sea-Track Citadel"),
-		CANYON_SANCTUARY("Canyon River Sanctuary"),
+		SEA_CITADEL("Ocean Keep"),
+		CANYON_SANCTUARY("Canyon Gorge Town"),
 		CHANNELWOOD_BOG("Flooded Canopy Village");
 
 		public final String displayName;
@@ -203,8 +203,8 @@ public final class AgeEnums {
 		AUTO("Auto (Native)"),
 		NONE("Barren / None"),
 		CLASSIC_FOREST("Classic Forest"),
-		BIOLUMINESCENT_ARCADIA("Bioluminescent Arcadia"),
-		KADISH_TITANWOOD("Kadish Titanwood"),
+		BIOLUMINESCENT_ARCADIA("Bioluminescent Grove"),
+		KADISH_TITANWOOD("Giant Timber Forest"),
 		GIANT_TOADSTOOLS("Giant Toadstools"),
 		SWOOPING_SAVANNA("Swooping Savanna"),
 		CRIMSON_SPIRES("Crimson Spire Trees"),
@@ -240,10 +240,10 @@ public final class AgeEnums {
 	public enum RuinCause {
 		AUTO("Auto (World-Driven)"),
 		NONE("Intact / Active"),
-		OVER_MINING_COLLAPSE("Over-Mining Collapse (Riven)"),
+		OVER_MINING_COLLAPSE("Over-Mining Collapse"),
 		FACTION_WAR("Faction Civil War"),
 		CLIMATE_CATACLYSM("Climate Cataclysm"),
-		MYSTERIOUS_VANISHING("Mysterious Vanishing (Myst)");
+		MYSTERIOUS_VANISHING("Mysterious Vanishing");
 
 		public final String displayName;
 		RuinCause(String displayName) { this.displayName = displayName; }
