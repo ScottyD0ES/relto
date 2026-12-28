@@ -83,8 +83,17 @@ public final class StructureNodeGraph {
 		public final Map<Integer, ConnectionNode> tribeHubNodes = new HashMap<>();
 		public final Map<Integer, List<ConnectionNode>> tribeGateNodes = new HashMap<>();
 		public final Map<Integer, Integer> tribeLowestY = new HashMap<>();
+		public final Map<Long, Integer> roadElevations = new HashMap<>();
 		public final List<int[]> bridgePoints = new ArrayList<>();
 		public ConnectionNode daisNode = null;
+
+		public void recordRoadElevation(int x, int z, int y) {
+			roadElevations.putIfAbsent(packXZ(x, z), y);
+		}
+
+		public Integer getRoadElevation(int x, int z) {
+			return roadElevations.get(packXZ(x, z));
+		}
 
 		public void registerBuilding(PlotFootprint fp) {
 			buildingFootprints.add(fp);
@@ -269,21 +278,7 @@ public final class StructureNodeGraph {
 		// 4. Decorate the Surround Yard with biome- & era-matched flora/planters/lanterns (never blocking walkway!)
 		decorateSurroundYard(level, cx, y0, cz, halfW, halfD, surroundRad, doorFacing, cfg, pal, ruined, rand);
 
-		// 5. Add a clean staircase on the side of the surround if nearby ground sits 2-5 blocks higher!
-		if (!floating) {
-			for (Direction flank : new Direction[]{sideDir, sideDir.getOpposite()}) {
-				int fDist = (flank.getAxis() == Direction.Axis.X) ? totalW : totalD;
-				int fx = cx + flank.getStepX() * (fDist + 1);
-				int fz = cz + flank.getStepZ() * (fDist + 1);
-				int outerY = AgeStructureGenerator.computeSafeGroundY(level, fx + flank.getStepX() * 3, fz + flank.getStepZ() * 3);
-				int delta = outerY - y0;
-				if (Math.abs(delta) >= 2 && Math.abs(delta) <= 6) {
-					buildTerrainStairFlight(level, fx, y0, fz, flank, delta, pal, stair, ruined);
-				}
-			}
-		}
-
-		// 6. Register exact Building Footprint (not including outer yard, so side-yard hatches stay outside walls!)
+		// 5. Register exact Building Footprint (not including outer yard, so side-yard hatches stay outside walls!)
 		ConnectionNode doorNode = new ConnectionNode(nodeX, y0, nodeZ, doorFacing, NodeKind.BUILDING_DOOR, groupId);
 		if (layout != null) {
 			layout.registerBuilding(new PlotFootprint(cx - halfW, cx + halfW, cz - halfD, cz + halfD, y0, y0 + roofClearH, surroundRad, tag));
@@ -438,15 +433,18 @@ public final class StructureNodeGraph {
 	}
 
 	/**
-	 * Builds a 3-wide stepped staircase connecting a yard/village rim up or down to an adjacent elevation
-	 * (eliminating abrupt double-height ledges around villages!).
+	 * Builds a 3-wide stepped staircase connecting a platform edge (at startY, immediately behind startX/startZ)
+	 * cleanly up or down by deltaY blocks using exact Minecraft StairBlock geometry (ZERO 1-block vertical walls!).
+	 * - sign > 0 (climbing outward): steps stairs at y = startY+1..startY+steps facing outward, flat landing at i=steps.
+	 * - sign < 0 (descending outward / climbing inward): steps stairs at y = startY..startY-steps+1 facing inward,
+	 *   so the top stair at i=0 sits dead-flush with startY and the flat landing at i=steps sits at startY-steps!
 	 */
 	public static void buildTerrainStairFlight(
 		ServerLevel level, int startX, int startY, int startZ,
 		Direction outward, int deltaY, AgePalette.BlockPalette pal, BlockState stair, boolean ruined
 	) {
 		int steps = Math.min(8, Math.abs(deltaY));
-		if (steps < 2) return;
+		if (steps < 1) return;
 		int sign = Integer.compare(deltaY, 0);
 		Direction side = outward.getClockWise();
 		Direction stairFace = (sign > 0) ? outward : outward.getOpposite();
@@ -457,28 +455,39 @@ public final class StructureNodeGraph {
 		for (int i = 0; i <= steps; i++) {
 			int px = startX + outward.getStepX() * i;
 			int pz = startZ + outward.getStepZ() * i;
-			int y = startY + (sign > 0 ? i : -(i));
+			boolean isLanding = (i == steps);
+			int y;
+			if (sign > 0) {
+				y = isLanding ? (startY + steps) : (startY + 1 + i);
+			} else {
+				y = isLanding ? (startY - steps) : (startY - i);
+			}
 			for (int w = -1; w <= 1; w++) {
 				int wx = px + side.getStepX() * w;
 				int wz = pz + side.getStepZ() * w;
 				AgeStructureGenerator.fillFoundationDown(level, wx, y, wz, pal.primaryStoneState(), 12);
-				if (i == 0 || i == steps) {
+				if (isLanding) {
 					level.setBlock(new BlockPos(wx, y, wz), stone, 2);
 				} else {
+					level.setBlock(new BlockPos(wx, y - 1, wz), stone, 2);
 					level.setBlock(new BlockPos(wx, y, wz), stair.setValue(StairBlock.FACING, stairFace), 2);
 				}
-				for (int dy = 1; dy <= 5; dy++) {
+				for (int dy = 1; dy <= 6; dy++) {
 					level.setBlock(new BlockPos(wx, y + dy, wz), Blocks.AIR.defaultBlockState(), 2);
 				}
 			}
-			// Low stone side curbs + top/bottom lantern posts
+			// Solid stepped stone side stringers + low parapet wall + top/bottom lanterns (ZERO floating wall posts!)
 			for (int curb : new int[]{-2, 2}) {
 				int cx = px + side.getStepX() * curb;
 				int cz = pz + side.getStepZ() * curb;
 				AgeStructureGenerator.fillFoundationDown(level, cx, y, cz, pal.primaryStoneState(), 12);
+				level.setBlock(new BlockPos(cx, y - 1, cz), stone, 2);
 				level.setBlock(new BlockPos(cx, y, cz), stone, 2);
 				level.setBlock(new BlockPos(cx, y + 1, cz), wall, 2);
-				if ((i == 0 || i == steps) && curb == 2 && !ruined) {
+				for (int dy = 2; dy <= 6; dy++) {
+					level.setBlock(new BlockPos(cx, y + dy, cz), Blocks.AIR.defaultBlockState(), 2);
+				}
+				if ((i == 0 || isLanding) && curb == 2 && !ruined) {
 					level.setBlock(new BlockPos(cx, y + 2, cz), light, 2);
 				}
 			}
@@ -677,39 +686,94 @@ public final class StructureNodeGraph {
 		int total = rawCells.size();
 		if (total < 2) return;
 
-		// Compute smooth, stair-friendly elevations (strictly +/-1 per step, Sky-Bridge deck over void on Floating Islands!)
+		// Compute smooth, stair-friendly elevations with a 3-Pass Solver:
+		// 1) Sample surface/bridge heights & snap dead-flush to any crossed existing street/road in layout.roadElevations!
+		// 2) Bridge shallow 1-3 block terrain dips (zero ugly 1-block sunken trenches!) & flatten 5x5 corner zones!
+		// 3) Bidirectional ±1/step Lipschitz clamp from BOTH endpoints (guaranteed flush arrival at a.y() AND b.y()!)
 		int bridgeDeckY = floating ? Math.max(a.y(), b.y()) : (AgeChunkGenerator.SEA_LEVEL + 3);
+		int[] ys = new int[total];
+		boolean[] overBridgeArr = new boolean[total];
+		boolean[] locked = new boolean[total];
+		for (int i = 0; i < total; i++) {
+			int cx = rawCells.get(i)[0];
+			int cz = rawCells.get(i)[1];
+			int rawY = ageGen.computeSurfaceY(cx, cz);
+			boolean overBridge = floating
+				? !ageGen.hasSolidGroundAt(cx, cz)
+				: (cfg.primaryBiome() != PrimaryBiome.RED_WASTELAND && rawY <= AgeChunkGenerator.SEA_LEVEL);
+			overBridgeArr[i] = overBridge;
+
+			if (i <= 2) {
+				ys[i] = a.y();
+				locked[i] = true;
+			} else if (total - 1 - i <= 2) {
+				ys[i] = b.y();
+				locked[i] = true;
+			} else if (!overBridge && layout != null && layout.getRoadElevation(cx, cz) != null) {
+				// Snap dead-flush to any previously laid street/road so crossroads NEVER meet with a 1-block vertical wall!
+				ys[i] = layout.getRoadElevation(cx, cz);
+				locked[i] = true;
+			} else {
+				ys[i] = overBridge ? bridgeDeckY : rawY;
+			}
+		}
+
+		// Pass A: Smooth out shallow 1-3 block terrain dips so roads bridge gently instead of trenching down & back up!
+		for (int pass = 0; pass < 4; pass++) {
+			int[] nextYs = ys.clone();
+			for (int i = 2; i < total - 2; i++) {
+				if (locked[i] || overBridgeArr[i]) continue;
+				int leftHigh = ys[i - 1];
+				for (int k = 2; k <= 5 && i - k >= 0; k++) leftHigh = Math.max(leftHigh, ys[i - k]);
+				int rightHigh = ys[i + 1];
+				for (int k = 2; k <= 5 && i + k < total; k++) rightHigh = Math.max(rightHigh, ys[i + k]);
+				int bridgeTarget = Math.min(leftHigh, rightHigh);
+				if (ys[i] < bridgeTarget && bridgeTarget - ys[i] <= 3) {
+					nextYs[i] = ys[i] + 1;
+				}
+			}
+			ys = nextYs;
+		}
+
+		// Keep every 5x5 corner landing zone flat across [corner-2 .. corner+2] so corners never clip adjacent stairs!
+		for (int i = 0; i < total; i++) {
+			if (!rawCorners.get(i)) continue;
+			int cy = ys[i];
+			for (int k = Math.max(1, i - 2); k <= Math.min(total - 2, i + 2); k++) {
+				if (!locked[k]) ys[k] = cy;
+			}
+		}
+
+		// Pass B: Bidirectional ±1/step slope clamp — guarantees EVERY transition is -1, 0, or +1 and lands flush on b.y()!
+		ys[0] = a.y();
+		for (int i = 1; i < total; i++) {
+			if (ys[i] > ys[i - 1] + 1) ys[i] = ys[i - 1] + 1;
+			else if (ys[i] < ys[i - 1] - 1) ys[i] = ys[i - 1] - 1;
+		}
+		ys[total - 1] = b.y();
+		for (int i = total - 2; i >= 0; i--) {
+			if (ys[i] > ys[i + 1] + 1) ys[i] = ys[i + 1] + 1;
+			else if (ys[i] < ys[i + 1] - 1) ys[i] = ys[i + 1] - 1;
+		}
+		// One final forward sweep if a.y() differed by more than total-1 (defensive clamp)
+		for (int i = 1; i < total; i++) {
+			if (ys[i] > ys[i - 1] + 1) ys[i] = ys[i - 1] + 1;
+			else if (ys[i] < ys[i - 1] - 1) ys[i] = ys[i - 1] - 1;
+		}
+
 		List<RoadStep> steps = new ArrayList<>(total);
-		int curY = a.y();
 		for (int i = 0; i < total; i++) {
 			int cx = rawCells.get(i)[0];
 			int cz = rawCells.get(i)[1];
 			Direction dir = rawDirs.get(i);
 			boolean corner = rawCorners.get(i);
-			int rawY = ageGen.computeSurfaceY(cx, cz);
-			boolean overBridge = floating
-				? !ageGen.hasSolidGroundAt(cx, cz)
-				: (cfg.primaryBiome() != PrimaryBiome.RED_WASTELAND && rawY <= AgeChunkGenerator.SEA_LEVEL);
-
-			int targetY;
-			if (i <= 2) {
-				targetY = a.y();
-			} else if (total - 1 - i <= 4) {
-				targetY = b.y();
-			} else if (floating) {
-				targetY = overBridge ? bridgeDeckY : rawY;
-			} else {
-				targetY = overBridge ? bridgeDeckY : rawY;
-			}
-
-			int nextY = curY;
-			if (targetY > curY) nextY = curY + 1;
-			else if (targetY < curY) nextY = curY - 1;
-			int dy = nextY - curY;
-			curY = nextY;
-
-			steps.add(new RoadStep(cx, curY, cz, dir, dy, overBridge, corner));
-			if (overBridge && layout != null && (i % 4 == 0)) {
+			int dy = (i == 0) ? 0 : (ys[i] - ys[i - 1]);
+			// Only use a wide 5x5 landing if the corner and its immediate neighbors are flat (zero clipped stairs!)
+			boolean flatCorner = corner && dy == 0
+				&& (i + 1 >= total || ys[i + 1] == ys[i])
+				&& (i - 1 < 0 || ys[i - 1] == ys[i]);
+			steps.add(new RoadStep(cx, ys[i], cz, dir, dy, overBridgeArr[i], flatCorner));
+			if (overBridgeArr[i] && layout != null && (i % 4 == 0)) {
 				layout.registerBridgePoint(cx, cz);
 			}
 		}
@@ -735,7 +799,7 @@ public final class StructureNodeGraph {
 				int px = st.x() + side.getStepX() * w;
 				int pz = st.z() + side.getStepZ() * w;
 				if (layout != null && layout.overlapsBuilding(px, pz, 0)) continue;
-				int clearBase = (st.dy() < 0) ? st.y() : (st.y() - Math.max(0, st.dy()));
+				int clearBase = (st.dy() < 0) ? (st.y() + 1) : st.y();
 				for (int h = 1; h <= 6; h++) {
 					level.setBlock(new BlockPos(px, clearBase + h, pz), Blocks.AIR.defaultBlockState(), 2);
 				}
@@ -748,6 +812,7 @@ public final class StructureNodeGraph {
 						int pz = st.z() + oz;
 						if (layout != null && layout.overlapsBuilding(px, pz, 0)) continue;
 						deckSet.add(packXZ(px, pz));
+						if (layout != null) layout.recordRoadElevation(px, pz, st.y());
 						if (!st.overWater() && !floating) {
 							AgeStructureGenerator.fillFoundationDown(level, px, st.y(), pz, pal.primaryStoneState(), 14);
 						}
@@ -768,6 +833,7 @@ public final class StructureNodeGraph {
 				int pz = st.z() + side.getStepZ() * w;
 				if (layout != null && layout.overlapsBuilding(px, pz, 0)) continue;
 				deckSet.add(packXZ(px, pz));
+				if (layout != null) layout.recordRoadElevation(px, pz, st.y());
 				if (ruinedGap && w == 0) {
 					level.setBlock(new BlockPos(px, st.y(), pz), Blocks.AIR.defaultBlockState(), 2);
 					continue;

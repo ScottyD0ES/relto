@@ -280,9 +280,6 @@ public final class AgeStructureGenerator {
 					);
 				}
 			}
-			if (!bespokeSouthLink) {
-				StructureNodeGraph.addPerimeterTerrainStairs(level, 0, baseY, 0, walkEnd, primaryExit, pal, cfg);
-			}
 		}
 
 		// 4. Match Dais condition to World Era — Mars surface Dais is ALWAYS a heavily degraded ruin!
@@ -805,12 +802,19 @@ public final class AgeStructureGenerator {
 		if (floating) mainLen = 24; // Fits comfortably inside the 52-radius Central Sky-Island!
 
 		Direction[] cardinalDirs = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
+		if (layout != null) {
+			for (int dx = -7; dx <= 7; dx++) {
+				for (int dz = -7; dz <= 7; dz++) {
+					if (dx * dx + dz * dz <= 52) layout.recordRoadElevation(cx + dx, cz + dz, cy);
+				}
+			}
+		}
 		List<RoadNode> branchStarts = new ArrayList<>();
 		for (int s = 0; s < cardinalDirs.length; s++) {
 			Direction dir = cardinalDirs[s];
 			int jitter = floating ? (rand.nextInt(5) - 2) : (rand.nextInt(13) - 6);
 			int len = Math.max(14, mainLen + jitter);
-			carveSnapGridStreet(level, ageGen, cx, cy, cz, dir, 8, len, style, floating, pal, rand, roadNodes, branchStarts);
+			carveSnapGridStreet(level, ageGen, cx, cy, cz, dir, 8, len, style, floating, pal, layout, rand, roadNodes, branchStarts);
 			// Reserve entire street corridor in occupied BEFORE placing buildings so surrounds NEVER erase roads!
 			int sx0 = cx + dir.getStepX() * 8;
 			int sz0 = cz + dir.getStepZ() * 8;
@@ -825,7 +829,7 @@ public final class AgeStructureGenerator {
 		for (int b = 0; b < Math.min(branchStarts.size(), maxBranches); b++) {
 			RoadNode start = branchStarts.get(b);
 			Direction crossDir = ((b + rand.nextInt(2)) % 2 == 0) ? start.dir.getClockWise() : start.dir.getCounterClockWise();
-			carveSnapGridStreet(level, ageGen, start.x, start.y, start.z, crossDir, 2, branchLen, style, floating, pal, rand, roadNodes, null);
+			carveSnapGridStreet(level, ageGen, start.x, start.y, start.z, crossDir, 2, branchLen, style, floating, pal, layout, rand, roadNodes, null);
 			int bx0 = start.x + crossDir.getStepX() * 2;
 			int bz0 = start.z + crossDir.getStepZ() * 2;
 			int bx1 = start.x + crossDir.getStepX() * (2 + branchLen);
@@ -931,11 +935,6 @@ public final class AgeStructureGenerator {
 				}
 			}
 		}
-
-		// 5. Final village-rim stair pass: eliminate any double-height abrupt terrain edges bordering the town!
-		if (style != VillageStyle.UNDERGROUND_CAVERN && !floating) {
-			StructureNodeGraph.addPerimeterTerrainStairs(level, cx, cy, cz, Math.min(34, mainLen / 2 + 6), towardDais, pal, cfg);
-		}
 	}
 
 	private static boolean isPlotInsideFloatingIsland(AgeChunkGenerator ageGen, int cx, int cz, int halfW, int halfD) {
@@ -1025,7 +1024,7 @@ public final class AgeStructureGenerator {
 		ServerLevel level, AgeChunkGenerator ageGen,
 		int startX, int startY, int startZ, Direction moveDir,
 		int skipStart, int length, VillageStyle style, boolean floating, AgePalette.BlockPalette pal,
-		Random rand, List<RoadNode> outNodes, List<RoadNode> branchCandidates
+		StructureNodeGraph.WorldLayout layout, Random rand, List<RoadNode> outNodes, List<RoadNode> branchCandidates
 	) {
 		BlockState road = pal.buildStone().defaultBlockState();
 		BlockState roadTrim = pal.buildPolished().defaultBlockState();
@@ -1035,6 +1034,7 @@ public final class AgeStructureGenerator {
 		BlockState light = pal.lightBlock().defaultBlockState();
 		Direction perp = moveDir.getClockWise();
 		int curY = startY;
+		int branchStep = (branchCandidates != null) ? Math.max(10, length / 2) : -999;
 
 		for (int step = 0; step < length; step++) {
 			int dist = skipStart + step;
@@ -1047,23 +1047,27 @@ public final class AgeStructureGenerator {
 			}
 
 			int nextY = curY;
-			if (style != VillageStyle.UNDERGROUND_CAVERN && !floating && step > 0 && step % 5 == 0) {
+			// Keep ±3 blocks around every 5x5 cross-street junction dead-flat so cross-streets never collide with stairs!
+			boolean nearJunction = Math.abs(step - branchStep) <= 3;
+			if (style != VillageStyle.UNDERGROUND_CAVERN && !floating && !nearJunction && step > 0 && step % 5 == 0) {
 				int ground = computeSafeGroundY(level, x, z);
 				if (ground > curY + 1) nextY = curY + 1;
 				else if (ground < curY - 1 && curY > AgeChunkGenerator.SEA_LEVEL + 2) nextY = curY - 1;
 			}
 
 			// 3-block wide ruler-straight paved avenue + crisp directional stairs on ±1 steps!
+			int clearBase = Math.max(curY, nextY);
 			for (int w = -1; w <= 1; w++) {
 				int rx = x + perp.getStepX() * w;
 				int rz = z + perp.getStepZ() * w;
 				for (int dy = 1; dy <= 6; dy++) {
-					level.setBlock(new BlockPos(rx, nextY + dy, rz), Blocks.AIR.defaultBlockState(), 2);
+					level.setBlock(new BlockPos(rx, clearBase + dy, rz), Blocks.AIR.defaultBlockState(), 2);
 				}
 				if (!floating) fillFoundationDown(level, rx, nextY, rz, pal.primaryStoneState(), 14);
 				else level.setBlock(new BlockPos(rx, nextY - 1, rz), pal.primaryStoneState(), 2);
 
 				if (nextY > curY) {
+					level.setBlock(new BlockPos(rx, nextY - 1, rz), road, 2);
 					level.setBlock(new BlockPos(rx, nextY, rz), stair.setValue(StairBlock.FACING, moveDir), 2);
 				} else if (nextY < curY) {
 					level.setBlock(new BlockPos(rx, curY, rz), stair.setValue(StairBlock.FACING, moveDir.getOpposite()), 2);
@@ -1081,10 +1085,11 @@ public final class AgeStructureGenerator {
 					}
 					level.setBlock(new BlockPos(rx, nextY, rz), pave, 2);
 				}
+				if (layout != null) layout.recordRoadElevation(rx, rz, nextY);
 			}
 
 			// Crisp 5x5 intersection landing pad at cross-street junction milestones
-			boolean isBranchPoint = (branchCandidates != null && step == Math.max(10, length / 2));
+			boolean isBranchPoint = (branchCandidates != null && step == branchStep);
 			if (isBranchPoint) {
 				for (int ox = -2; ox <= 2; ox++) {
 					for (int oz = -2; oz <= 2; oz++) {
@@ -1093,6 +1098,7 @@ public final class AgeStructureGenerator {
 						else level.setBlock(new BlockPos(lx, nextY - 1, lz), pal.primaryStoneState(), 2);
 						level.setBlock(new BlockPos(lx, nextY, lz), (Math.abs(ox) == 2 || Math.abs(oz) == 2) ? road : roadTrim, 2);
 						for (int dy = 1; dy <= 6; dy++) level.setBlock(new BlockPos(lx, nextY + dy, lz), Blocks.AIR.defaultBlockState(), 2);
+						if (layout != null) layout.recordRoadElevation(lx, lz, nextY);
 					}
 				}
 			} else if (step % 9 == 4) {

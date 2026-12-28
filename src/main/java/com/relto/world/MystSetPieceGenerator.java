@@ -696,9 +696,11 @@ public final class MystSetPieceGenerator {
 		BlockState light = Blocks.SEA_LANTERN.defaultBlockState();
 		BlockState stair = Blocks.DEEPSLATE_BRICK_STAIRS.defaultBlockState();
 
-		// 1. Railed Iron-and-Copper Causeway Bridge from Arrival Dais South Edge (z = 11) -> Citadel North Gate (z = 32)
+		// 1. Railed Iron-and-Copper Causeway Bridge from Arrival Dais South Edge -> Citadel North Gate (z = 32)
 		int daisY = AgeStructureGenerator.computeSafeGroundY(level, 0, 0);
-		for (int z = 11; z <= 32; z++) {
+		int daisWalkEnd = ((cfg.resolvedDaisStyle() == DaisStyle.CANTILEVERED) ? 12 : 9) + 5;
+		int causewayStartZ = daisWalkEnd + 1;
+		for (int z = causewayStartZ; z <= 32; z++) {
 			for (int dx = -2; dx <= 2; dx++) {
 				for (int dy = 1; dy <= 7; dy++) {
 					level.setBlock(new BlockPos(dx, deckY + dy, z), Blocks.AIR.defaultBlockState(), 2);
@@ -718,7 +720,7 @@ public final class MystSetPieceGenerator {
 		}
 		// Connect Dais elevation cleanly to bridge deck if Dais sits above/below y=68!
 		if (Math.abs(daisY - deckY) >= 1) {
-			StructureNodeGraph.buildTerrainStairFlight(level, 0, deckY, 11, Direction.NORTH, daisY - deckY, pal, stair, ruined);
+			StructureNodeGraph.buildTerrainStairFlight(level, 0, daisY, causewayStartZ, Direction.SOUTH, deckY - daisY, pal, stair, ruined);
 		}
 
 		// 2. Signature Raised Circular Ring-Track encircling the entire Citadel over deep ocean (radius 22..25)!
