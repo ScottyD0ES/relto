@@ -259,12 +259,19 @@ public final class AgeStructureGenerator {
 		}
 
 		// 3. Guarantee walkable stairs off ALL 4 cardinal Dais walkways whenever surrounding terrain sits above/below baseY!
+		//    (On bespoke Myst worlds, skip SOUTH where the custom causeway/viaduct/boardwalk connects directly!)
 		if (!floating && !oreCavern) {
+			VillageStyle vStyle = cfg.resolvedVillageStyle();
+			boolean bespokeSouthLink = (vStyle == VillageStyle.CANYON_SANCTUARY
+				|| vStyle == VillageStyle.SEA_CITADEL
+				|| vStyle == VillageStyle.CHANNELWOOD_BOG);
 			BlockState daisStair = pal.buildStair().defaultBlockState();
 			for (Direction dir : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
+				if (bespokeSouthLink && dir == Direction.SOUTH) continue;
 				int checkX = dir.getStepX() * (walkEnd + 2);
 				int checkZ = dir.getStepZ() * (walkEnd + 2);
 				int extY = computeSafeGroundY(level, checkX, checkZ);
+				if (extY <= AgeChunkGenerator.SEA_LEVEL) continue; // Never drop stairs straight into open water!
 				int diff = extY - baseY;
 				if (Math.abs(diff) >= 1 && Math.abs(diff) <= 8) {
 					StructureNodeGraph.buildTerrainStairFlight(
@@ -273,7 +280,9 @@ public final class AgeStructureGenerator {
 					);
 				}
 			}
-			StructureNodeGraph.addPerimeterTerrainStairs(level, 0, baseY, 0, walkEnd, primaryExit, pal, cfg);
+			if (!bespokeSouthLink) {
+				StructureNodeGraph.addPerimeterTerrainStairs(level, 0, baseY, 0, walkEnd, primaryExit, pal, cfg);
+			}
 		}
 
 		// 4. Match Dais condition to World Era — Mars surface Dais is ALWAYS a heavily degraded ruin!

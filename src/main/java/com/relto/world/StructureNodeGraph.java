@@ -81,6 +81,7 @@ public final class StructureNodeGraph {
 		public final List<ConnectionNode> surfaceNodes = new ArrayList<>();
 		public final List<HatchSlot> safeHatchSlots = new ArrayList<>();
 		public final Map<Integer, ConnectionNode> tribeHubNodes = new HashMap<>();
+		public final Map<Integer, List<ConnectionNode>> tribeGateNodes = new HashMap<>();
 		public final Map<Integer, Integer> tribeLowestY = new HashMap<>();
 		public final List<int[]> bridgePoints = new ArrayList<>();
 		public ConnectionNode daisNode = null;
@@ -91,6 +92,25 @@ public final class StructureNodeGraph {
 
 		public void registerNode(ConnectionNode node) {
 			surfaceNodes.add(node);
+		}
+
+		public void registerTribeGate(int tribeId, ConnectionNode gate) {
+			tribeGateNodes.computeIfAbsent(tribeId, k -> new ArrayList<>()).add(gate);
+		}
+
+		public ConnectionNode nearestTribeGate(int tribeId, int fromX, int fromZ) {
+			List<ConnectionNode> gates = tribeGateNodes.get(tribeId);
+			if (gates != null && !gates.isEmpty()) {
+				ConnectionNode best = gates.get(0);
+				double bestD = Math.hypot(best.x() - fromX, best.z() - fromZ);
+				for (int i = 1; i < gates.size(); i++) {
+					ConnectionNode g = gates.get(i);
+					double d = Math.hypot(g.x() - fromX, g.z() - fromZ);
+					if (d < bestD) { bestD = d; best = g; }
+				}
+				return best;
+			}
+			return tribeHubNodes.get(tribeId);
 		}
 
 		public void registerHatchSlot(HatchSlot slot) {
@@ -704,15 +724,17 @@ public final class StructureNodeGraph {
 		BlockState wall = pal.buildWall().defaultBlockState();
 		BlockState light = pal.lightBlock().defaultBlockState();
 
-		// PASS 1: Clear 5-wide headroom + lay 100% SOLID 3-wide road/bridge deck + crisp facing stairs!
+		// PASS 1: Clear 5-wide headroom + lay 100% SOLID 3-wide road/bridge deck + crisp facing stairs (NEVER clipping buildings/walls!)
 		Set<Long> deckSet = new HashSet<>();
 		for (int i = 0; i < steps.size(); i++) {
 			RoadStep st = steps.get(i);
 			Direction side = st.dir().getClockWise();
+			if (layout != null && layout.overlapsBuilding(st.x(), st.z(), 0)) continue;
 
 			for (int w = -2; w <= 2; w++) {
 				int px = st.x() + side.getStepX() * w;
 				int pz = st.z() + side.getStepZ() * w;
+				if (layout != null && layout.overlapsBuilding(px, pz, 0)) continue;
 				int clearBase = (st.dy() < 0) ? st.y() : (st.y() - Math.max(0, st.dy()));
 				for (int h = 1; h <= 6; h++) {
 					level.setBlock(new BlockPos(px, clearBase + h, pz), Blocks.AIR.defaultBlockState(), 2);
@@ -724,6 +746,7 @@ public final class StructureNodeGraph {
 					for (int oz = -2; oz <= 2; oz++) {
 						int px = st.x() + ox;
 						int pz = st.z() + oz;
+						if (layout != null && layout.overlapsBuilding(px, pz, 0)) continue;
 						deckSet.add(packXZ(px, pz));
 						if (!st.overWater() && !floating) {
 							AgeStructureGenerator.fillFoundationDown(level, px, st.y(), pz, pal.primaryStoneState(), 14);
@@ -743,6 +766,7 @@ public final class StructureNodeGraph {
 			for (int w = -1; w <= 1; w++) {
 				int px = st.x() + side.getStepX() * w;
 				int pz = st.z() + side.getStepZ() * w;
+				if (layout != null && layout.overlapsBuilding(px, pz, 0)) continue;
 				deckSet.add(packXZ(px, pz));
 				if (ruinedGap && w == 0) {
 					level.setBlock(new BlockPos(px, st.y(), pz), Blocks.AIR.defaultBlockState(), 2);
@@ -781,15 +805,17 @@ public final class StructureNodeGraph {
 			}
 		}
 
-		// PASS 2: Bridge edge logs, pilings/sky-braces, crisp straight fences & lanterns STRICTLY OUTSIDE deckSet!
+		// PASS 2: Bridge edge logs, pilings/sky-braces, crisp straight fences & lanterns STRICTLY OUTSIDE deckSet & buildings!
 		for (int i = 0; i < steps.size(); i++) {
 			RoadStep st = steps.get(i);
 			Direction side = st.dir().getClockWise();
+			if (layout != null && layout.overlapsBuilding(st.x(), st.z(), 0)) continue;
 
 			if (st.cornerLanding()) {
 				for (int[] c : new int[][]{{-2, -2}, {2, -2}, {-2, 2}, {2, 2}}) {
 					int lx = st.x() + c[0];
 					int lz = st.z() + c[1];
+					if (layout != null && layout.overlapsBuilding(lx, lz, 0)) continue;
 					if (st.overWater()) {
 						if (!floating) AgeStructureGenerator.fillFoundationDown(level, lx, st.y(), lz, log, 22);
 						else level.setBlock(new BlockPos(lx, st.y() - 1, lz), log, 2);
@@ -807,7 +833,7 @@ public final class StructureNodeGraph {
 				for (int sgn : new int[]{-2, 2}) {
 					int rx = st.x() + side.getStepX() * sgn;
 					int rz = st.z() + side.getStepZ() * sgn;
-					if (deckSet.contains(packXZ(rx, rz))) continue;
+					if (deckSet.contains(packXZ(rx, rz)) || (layout != null && layout.overlapsBuilding(rx, rz, 0))) continue;
 					int railY = (st.dy() < 0) ? st.y() + 1 : st.y();
 					if (!ruined || r.nextInt(6) != 0) {
 						level.setBlock(new BlockPos(rx, railY, rz), log, 2);
@@ -830,7 +856,7 @@ public final class StructureNodeGraph {
 				int sgn = ((i / 9) % 2 == 0) ? 2 : -2;
 				int lx = st.x() + side.getStepX() * sgn;
 				int lz = st.z() + side.getStepZ() * sgn;
-				if (!deckSet.contains(packXZ(lx, lz))) {
+				if (!deckSet.contains(packXZ(lx, lz)) && (layout == null || !layout.overlapsBuilding(lx, lz, 0))) {
 					if (!floating) AgeStructureGenerator.fillFoundationDown(level, lx, st.y(), lz, pal.primaryStoneState(), 10);
 					level.setBlock(new BlockPos(lx, st.y(), lz), roadAlt, 2);
 					level.setBlock(new BlockPos(lx, st.y() + 1, lz), wall, 2);

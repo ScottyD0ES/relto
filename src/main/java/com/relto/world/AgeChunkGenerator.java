@@ -232,44 +232,54 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 
 		if (vStyle == VillageStyle.CHANNELWOOD_BOG) {
 			double dSpawn = Math.hypot(x, z);
-			if (dSpawn <= 14.0) return SEA_LEVEL + 2;
+			if (dSpawn <= 14.0) return SEA_LEVEL + 1; // Flush with boardwalk deck (y=65) so zero awkward drop!
+			if (dSpawn < 21.0) {
+				double t = (dSpawn - 14.0) / 7.0;
+				double s = t * t * (3.0 - 2.0 * t);
+				return (int) Math.round((SEA_LEVEL + 1) * (1.0 - s) + (SEA_LEVEL - 2) * s);
+			}
 			double dBog = Math.hypot(x, z - 56.0);
 			if (dBog < 126.0) {
-				// Tranquil shallow flooded wetland bog (water at y=64, bed at y=61)
-				return SEA_LEVEL - 3;
+				// Natural shallow flooded wetland bog with organic mossy hummocks/islets (never a sterile empty pool!)
+				double hummock = detailNoise.fbm2(x * 0.045, z * 0.045, 3);
+				boolean clearWalkZone = (Math.abs(x) < 10 && z > 10 && z < 96) || (Math.abs(z - 56) < 10 && Math.abs(x) < 46);
+				if (!clearWalkZone && dBog > 22.0 && hummock > 0.34) {
+					return SEA_LEVEL + 1; // Small organic mossy bog islet rising softly above the water!
+				}
+				return SEA_LEVEL - 2;
 			} else if (dBog < 166.0) {
 				// Smooth rise out past the mist into regular rolling forested continent terrain on the horizon!
 				double t = (dBog - 126.0) / 40.0;
 				double s = t * t * (3.0 - 2.0 * t);
 				int outerY = Math.max(SEA_LEVEL + 6, raw);
-				return (int) Math.round((SEA_LEVEL - 3) * (1.0 - s) + outerY * s);
+				return (int) Math.round((SEA_LEVEL - 2) * (1.0 - s) + outerY * s);
 			}
 			return Math.max(SEA_LEVEL + 5, raw);
 		}
 
 		if (vStyle == VillageStyle.CANYON_SANCTUARY) {
 			double dSpawn = Math.hypot(x, z);
-			int daisY = Math.max(SEA_LEVEL + 10, computeRawSurfaceY(0, 0));
-			if (dSpawn <= 14.0) return daisY;
+			int daisY = SEA_LEVEL + 9; // Clean, predictable 8-block canyon overlook height matching East Terrace!
+			if (dSpawn <= 15.0) return daisY;
 			// Tomahna Canyon River Gorge centered at (0, 62): river flows along curving X channel while cliffs rise East & West!
 			double dSanct = Math.hypot(x, z - 62.0);
-			if (dSanct < 62.0) {
-				double riverCenterX = Math.sin((z - 62.0) * 0.045) * 6.0;
+			if (dSanct < 64.0) {
+				double riverCenterX = Math.sin((z - 62.0) * 0.045) * 4.5;
 				double distRiver = Math.abs(x - riverCenterX);
 				int canyonY;
-				if (distRiver <= 9.0) {
-					canyonY = SEA_LEVEL - 6; // Crystal-clear turquoise canyon river channel!
-				} else if (distRiver <= 15.0) {
+				if (distRiver <= 8.0 && z >= 26) {
+					canyonY = SEA_LEVEL - 5; // Crystal-clear turquoise canyon river channel (starts south of Arrival bluff!)
+				} else if (distRiver <= 14.5 && z >= 26) {
 					canyonY = SEA_LEVEL + 1; // Curved riverside stone promenade ledge!
 				} else if (x > riverCenterX && distRiver <= 30.0) {
-					canyonY = SEA_LEVEL + 10; // Mid-cliff Pavilion terrace (East cliff)!
+					canyonY = SEA_LEVEL + 9; // Mid-cliff Pavilion terrace (East cliff)!
 				} else if (x < riverCenterX && distRiver <= 32.0) {
-					canyonY = SEA_LEVEL + 16; // Upper Domed Observatory cliff terrace (West cliff)!
+					canyonY = SEA_LEVEL + 15; // Upper Domed Observatory cliff terrace (West cliff)!
 				} else {
-					canyonY = SEA_LEVEL + 22; // Enclosing warm canyon rim walls!
+					canyonY = SEA_LEVEL + 21; // Enclosing warm canyon rim walls!
 				}
 				if (dSanct <= 46.0) return canyonY;
-				double t = (dSanct - 46.0) / 16.0;
+				double t = (dSanct - 46.0) / 18.0;
 				double s = t * t * (3.0 - 2.0 * t);
 				return (int) Math.round(canyonY * (1.0 - s) + raw * s);
 			}
@@ -301,8 +311,8 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		for (AgeConfig.TribeInfo tribe : tribes) {
 			if (tribe.underground()) continue;
 			double dt = Math.hypot(x - tribe.centerX(), z - tribe.centerZ());
-			double padR = (vStyle == VillageStyle.WALLED_COMPOUND) ? 44.0 : 50.0;
-			double blendW = 28.0;
+			double padR = (vStyle == VillageStyle.WALLED_COMPOUND) ? 54.0 : 50.0;
+			double blendW = 30.0;
 			if (dt < padR + blendW) {
 				int anchorY = Math.max(SEA_LEVEL + 5, computeRawSurfaceY(tribe.centerX(), tribe.centerZ()));
 				if (dt <= padR) {

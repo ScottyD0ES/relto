@@ -63,18 +63,21 @@ public final class WorldInfrastructureGenerator {
 			return;
 		}
 
-		// 1. Connect Arrival Dais Exit Node -> Primary Surface Settlement Hub Node via Cardinal Road / Sky-Bridge!
+		// 1. Connect Arrival Dais Exit Node -> Primary Surface Settlement Nearest Exterior Gate/Hub Node!
 		AgeConfig.TribeInfo primary = tribes.get(0);
 		if (!primary.underground()) {
 			StructureNodeGraph.ConnectionNode daisNode = (layout != null && layout.daisNode != null)
 				? layout.daisNode
 				: AgeStructureGenerator.computeDaisExitNode(level, cfg);
-			StructureNodeGraph.ConnectionNode primaryHub = (layout != null && layout.tribeHubNodes.containsKey(primary.tribeId()))
-				? layout.tribeHubNodes.get(primary.tribeId())
-				: new StructureNodeGraph.ConnectionNode(
+			StructureNodeGraph.ConnectionNode primaryHub = (layout != null)
+				? layout.nearestTribeGate(primary.tribeId(), daisNode.x(), daisNode.z())
+				: null;
+			if (primaryHub == null) {
+				primaryHub = new StructureNodeGraph.ConnectionNode(
 					primary.centerX(), AgeStructureGenerator.computeSafeGroundY(level, primary.centerX(), primary.centerZ()), primary.centerZ(),
 					Direction.NORTH, StructureNodeGraph.NodeKind.PLAZA_HUB, primary.tribeId()
 				);
+			}
 			StructureNodeGraph.connectSurfaceNodes(level, ageGen, daisNode, primaryHub, pal, cfg, layout, ruined, rand);
 		}
 
@@ -96,24 +99,22 @@ public final class WorldInfrastructureGenerator {
 			}
 		}
 
-		// 2. Inter-Tribe Connectivity: Lit Stair Trade Road for cooperating tribes; Contested Border Watchpost for warring factions!
+		// 2. Inter-Tribe Connectivity: Lit Stair Trade Road between nearest exterior gates!
 		if (tribes.size() >= 2 && !floating) {
 			AgeConfig.TribeInfo t0 = tribes.get(0);
 			AgeConfig.TribeInfo t1 = tribes.get(1);
 			if (!t0.underground() && !t1.underground()) {
 				if (cfg.resolvedTribeRelation() == TribeRelation.COOPERATIVE) {
-					StructureNodeGraph.ConnectionNode n0 = (layout != null && layout.tribeHubNodes.containsKey(t0.tribeId()))
-						? layout.tribeHubNodes.get(t0.tribeId())
-						: new StructureNodeGraph.ConnectionNode(t0.centerX(), AgeStructureGenerator.computeSafeGroundY(level, t0.centerX(), t0.centerZ()), t0.centerZ(), Direction.EAST, StructureNodeGraph.NodeKind.PLAZA_HUB, t0.tribeId());
-					StructureNodeGraph.ConnectionNode n1 = (layout != null && layout.tribeHubNodes.containsKey(t1.tribeId()))
-						? layout.tribeHubNodes.get(t1.tribeId())
-						: new StructureNodeGraph.ConnectionNode(t1.centerX(), AgeStructureGenerator.computeSafeGroundY(level, t1.centerX(), t1.centerZ()), t1.centerZ(), Direction.WEST, StructureNodeGraph.NodeKind.PLAZA_HUB, t1.tribeId());
+					StructureNodeGraph.ConnectionNode n0 = (layout != null) ? layout.nearestTribeGate(t0.tribeId(), t1.centerX(), t1.centerZ()) : null;
+					if (n0 == null) n0 = new StructureNodeGraph.ConnectionNode(t0.centerX(), AgeStructureGenerator.computeSafeGroundY(level, t0.centerX(), t0.centerZ()), t0.centerZ(), Direction.EAST, StructureNodeGraph.NodeKind.PLAZA_HUB, t0.tribeId());
+					StructureNodeGraph.ConnectionNode n1 = (layout != null) ? layout.nearestTribeGate(t1.tribeId(), n0.x(), n0.z()) : null;
+					if (n1 == null) n1 = new StructureNodeGraph.ConnectionNode(t1.centerX(), AgeStructureGenerator.computeSafeGroundY(level, t1.centerX(), t1.centerZ()), t1.centerZ(), Direction.WEST, StructureNodeGraph.NodeKind.PLAZA_HUB, t1.tribeId());
 					StructureNodeGraph.connectSurfaceNodes(level, ageGen, n0, n1, pal, cfg, layout, ruined, rand);
 				} else {
 					int midX = (t0.centerX() + t1.centerX()) / 2;
 					int midZ = (t0.centerZ() + t1.centerZ()) / 2;
 					int midY = ageGen.computeSurfaceY(midX, midZ);
-					if (midY > AgeChunkGenerator.SEA_LEVEL + 1) {
+					if (midY > AgeChunkGenerator.SEA_LEVEL + 1 && (layout == null || !layout.overlapsBuilding(midX, midZ, 8))) {
 						StructureNodeGraph.prepareSurroundPlot(level, midX, midY, midZ, 4, 3, 2, 6, Direction.SOUTH, false, cfg, pal, layout, -3, "border_watchpost", rand);
 						buildBorderWatchpost(level, midX, midY, midZ, pal, t0, t1, ruined, rand);
 					}
@@ -434,7 +435,10 @@ public final class WorldInfrastructureGenerator {
 						sx - dir.getStepX() * 3, AgeChunkGenerator.SEA_LEVEL + 1, sz - dir.getStepZ() * 3,
 						dir.getOpposite(), StructureNodeGraph.NodeKind.HARBOR_ENTRY, hubNode.groupId()
 					);
-					StructureNodeGraph.connectSurfaceNodes(level, ageGen, harborNode, hubNode, pal, cfg, layout, ruined, r);
+					StructureNodeGraph.ConnectionNode targetGate = (layout != null)
+						? layout.nearestTribeGate(hubNode.groupId(), harborNode.x(), harborNode.z())
+						: hubNode;
+					StructureNodeGraph.connectSurfaceNodes(level, ageGen, harborNode, targetGate != null ? targetGate : hubNode, pal, cfg, layout, ruined, r);
 					return;
 				}
 			}
@@ -631,8 +635,11 @@ public final class WorldInfrastructureGenerator {
 		if (ruined) {
 			AgeStructureGenerator.applyPostCivWeathering(level, ix, iy, iz, 14, 16, r);
 		}
-		// Connect Industry Perimeter Node straight back to the Village Hub Node via lit stair road!
-		StructureNodeGraph.connectSurfaceNodes(level, ageGen, indNode, hubNode, pal, cfg, layout, ruined, r);
+		// Connect Industry Perimeter Node straight back to the nearest exterior Gate/Hub Node via lit stair road!
+		StructureNodeGraph.ConnectionNode targetGate = (layout != null)
+			? layout.nearestTribeGate(hubNode.groupId(), indNode.x(), indNode.z())
+			: hubNode;
+		StructureNodeGraph.connectSurfaceNodes(level, ageGen, indNode, targetGate != null ? targetGate : hubNode, pal, cfg, layout, ruined, r);
 	}
 
 	private static void buildMineheadAndSmelter(

@@ -5,6 +5,7 @@ import com.relto.age.AgeEnums.*;
 import com.relto.age.AgeState;
 import com.relto.age.ReltoSavedData;
 import com.relto.registry.ReltoBlocks;
+import com.relto.world.AgeChunkGenerator;
 import com.relto.world.AgeStructureGenerator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -57,17 +58,41 @@ public final class TribeManager {
 			case INDUSTRIAL_CITY -> 15;
 		};
 
+		VillageStyle vStyle = cfg.resolvedVillageStyle();
 		for (AgeConfig.TribeInfo tribe : tribes) {
-			int groundY = AgeStructureGenerator.computeSafeGroundY(level, tribe.centerX(), tribe.centerZ());
-			int baseY = tribe.underground() ? 26
-				: (tribe.treetop() ? Math.max(groundY, 65) + 13
-				: groundY + 1);
+			int spawnCx = tribe.centerX();
+			int spawnCz = tribe.centerZ();
+			int baseY;
+			double spawnRadius = tribe.treetop() ? 4.0 : 5.5;
+			if (vStyle == VillageStyle.CANYON_SANCTUARY) {
+				// Spawn cleanly on the dry East Mid-Cliff Pavilion Terrace (NEVER in the canyon river at x=0!)
+				spawnCx = 19;
+				spawnCz = 62;
+				baseY = AgeChunkGenerator.SEA_LEVEL + 10;
+				spawnRadius = 3.5;
+			} else if (vStyle == VillageStyle.SEA_CITADEL) {
+				// Spawn inside the dry Sea Citadel Grand Hall!
+				spawnCx = 0;
+				spawnCz = 48;
+				baseY = AgeChunkGenerator.SEA_LEVEL + 5;
+				spawnRadius = 5.0;
+			} else if (vStyle == VillageStyle.CHANNELWOOD_BOG) {
+				// Spawn cleanly on the dry Central Shrine Plaza Deck!
+				spawnCx = 0;
+				spawnCz = 56;
+				baseY = AgeChunkGenerator.SEA_LEVEL + 2;
+				spawnRadius = 3.2;
+			} else {
+				int groundY = AgeStructureGenerator.computeSafeGroundY(level, spawnCx, spawnCz);
+				baseY = tribe.underground() ? 26
+					: (tribe.treetop() ? Math.max(groundY, 65) + 13
+					: groundY + 1);
+			}
 
 			for (int i = 0; i < popPerTribe; i++) {
 				double angle = (i / (double) popPerTribe) * Math.PI * 2.0;
-				double radius = tribe.treetop() ? 4.0 : 5.5;
-				double rx = tribe.centerX() + Math.cos(angle) * radius;
-				double rz = tribe.centerZ() + Math.sin(angle) * radius;
+				double rx = spawnCx + Math.cos(angle) * spawnRadius;
+				double rz = spawnCz + Math.sin(angle) * spawnRadius;
 
 				if (cfg.indigenousType() == IndigenousType.VILLAGERS) {
 					Villager v = EntityTypes.VILLAGER.create(level, EntitySpawnReason.STRUCTURE);
