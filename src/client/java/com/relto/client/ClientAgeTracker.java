@@ -31,6 +31,8 @@ public final class ClientAgeTracker {
 	private static int bannerTicksLeft = 0;
 	private static final int MAX_BANNER_TICKS = 95;
 
+	private static long lastTintSignature = Long.MIN_VALUE;
+
 	private ClientAgeTracker() {}
 
 	public static void applySync(ReltoNetworking.AgeSyncPayload p) {
@@ -45,6 +47,28 @@ public final class ClientAgeTracker {
 		reltoEnabledMask = p.reltoEnabledMask();
 		if (p.tremorIntensity() > tremorStrength) {
 			tremorStrength = p.tremorIntensity();
+		}
+
+		// Whenever Age/Relto/season/stability tint colors change, flush cached block tints & remesh chunks immediately!
+		AgePalette.VisualColors vc = getActiveColors();
+		long sig = ((long) activeAgeId << 40)
+			^ (inRelto ? 0x100000000L : 0L)
+			^ ((long) season.ordinal() << 24)
+			^ (vc != null ? (vc.grassRgb() ^ (vc.foliageRgb() * 31L) ^ (vc.waterRgb() * 131L)) : 0L);
+		if (sig != lastTintSignature) {
+			lastTintSignature = sig;
+			net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+			if (mc != null) {
+				mc.execute(() -> {
+					net.minecraft.client.multiplayer.ClientLevel lvl = mc.level;
+					if (lvl != null) {
+						lvl.clearTintCaches();
+						if (mc.levelRenderer != null && mc.gameRenderer != null) {
+							mc.levelRenderer.invalidateCompiledGeometry(lvl, mc.options, mc.gameRenderer.mainCamera(), mc.getBlockColors());
+						}
+					}
+				});
+			}
 		}
 	}
 
@@ -114,6 +138,7 @@ public final class ClientAgeTracker {
 		lastQueriedShelfPos = null;
 		lastQueriedShelfSlot = -1;
 		cachedShelfInfo = null;
+		lastTintSignature = Long.MIN_VALUE;
 	}
 
 	public static boolean hasActiveAge() { return activeAgeId > 0 && activeConfig != null; }

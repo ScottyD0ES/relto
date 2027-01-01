@@ -326,7 +326,7 @@ public final class StructureNodeGraph {
 		int totalW = halfW + surroundRad;
 		int totalD = halfD + surroundRad;
 		Direction sideDir = doorFacing.getClockWise();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState light = pal.lanternBlock().defaultBlockState();
 		BlockState fence = pal.fenceBlock().defaultBlockState();
 
 		for (int dx = -totalW; dx <= totalW; dx++) {
@@ -450,7 +450,7 @@ public final class StructureNodeGraph {
 		Direction stairFace = (sign > 0) ? outward : outward.getOpposite();
 		BlockState stone = pal.buildStone().defaultBlockState();
 		BlockState wall = pal.buildWall().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState light = pal.lanternBlock().defaultBlockState();
 
 		for (int i = 0; i <= steps; i++) {
 			int px = startX + outward.getStepX() * i;
@@ -735,7 +735,7 @@ public final class StructureNodeGraph {
 			ys = nextYs;
 		}
 
-		// Keep every 5x5 corner landing zone flat across [corner-2 .. corner+2] so corners never clip adjacent stairs!
+		// Keep every 5x5 corner landing zone flat across [corner-2 .. corner+2] BEFORE and AFTER slope clamping!
 		for (int i = 0; i < total; i++) {
 			if (!rawCorners.get(i)) continue;
 			int cy = ys[i];
@@ -755,10 +755,21 @@ public final class StructureNodeGraph {
 			if (ys[i] > ys[i + 1] + 1) ys[i] = ys[i + 1] + 1;
 			else if (ys[i] < ys[i + 1] - 1) ys[i] = ys[i + 1] - 1;
 		}
-		// One final forward sweep if a.y() differed by more than total-1 (defensive clamp)
+		// Post-clamp corner stabilization: flatten [corner-1..corner+1] to corner elevation so steep switchbacks ALWAYS land flat!
+		for (int i = 2; i < total - 2; i++) {
+			if (!rawCorners.get(i)) continue;
+			int cy = ys[i];
+			ys[i - 1] = cy;
+			ys[i + 1] = cy;
+		}
+		// Final bidirectional ±1 smoothing sweep around stabilized corners
 		for (int i = 1; i < total; i++) {
 			if (ys[i] > ys[i - 1] + 1) ys[i] = ys[i - 1] + 1;
 			else if (ys[i] < ys[i - 1] - 1) ys[i] = ys[i - 1] - 1;
+		}
+		for (int i = total - 2; i >= 0; i--) {
+			if (ys[i] > ys[i + 1] + 1) ys[i] = ys[i + 1] + 1;
+			else if (ys[i] < ys[i + 1] - 1) ys[i] = ys[i + 1] - 1;
 		}
 
 		List<RoadStep> steps = new ArrayList<>(total);
@@ -768,10 +779,8 @@ public final class StructureNodeGraph {
 			Direction dir = rawDirs.get(i);
 			boolean corner = rawCorners.get(i);
 			int dy = (i == 0) ? 0 : (ys[i] - ys[i - 1]);
-			// Only use a wide 5x5 landing if the corner and its immediate neighbors are flat (zero clipped stairs!)
-			boolean flatCorner = corner && dy == 0
-				&& (i + 1 >= total || ys[i + 1] == ys[i])
-				&& (i - 1 < 0 || ys[i - 1] == ys[i]);
+			// Every interior 90-degree turn gets a flat 5x5 switchback landing pad (zero colliding perpendicular stair walls!)
+			boolean flatCorner = corner && (i >= 2 && i < total - 2);
 			steps.add(new RoadStep(cx, ys[i], cz, dir, dy, overBridgeArr[i], flatCorner));
 			if (overBridgeArr[i] && layout != null && (i % 4 == 0)) {
 				layout.registerBridgePoint(cx, cz);
@@ -786,7 +795,7 @@ public final class StructureNodeGraph {
 		BlockState log = pal.logBlock().defaultBlockState();
 		BlockState fence = pal.fenceBlock().defaultBlockState();
 		BlockState wall = pal.buildWall().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState light = pal.lanternBlock().defaultBlockState();
 
 		// PASS 1: Clear 5-wide headroom + lay 100% SOLID 3-wide road/bridge deck + crisp facing stairs (NEVER clipping buildings/walls!)
 		Set<Long> deckSet = new HashSet<>();

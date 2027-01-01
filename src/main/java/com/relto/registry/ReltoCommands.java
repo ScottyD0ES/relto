@@ -27,6 +27,20 @@ public final class ReltoCommands {
 				AgeManager.linkToRelto(player);
 				return 1;
 			}))
+			.then(Commands.literal("rebuild_relto").executes(ctx -> {
+				ServerLevel relto = ctx.getSource().getServer().getLevel(AgeManager.RELTO_DIM);
+				if (relto == null) {
+					ctx.getSource().sendFailure(Component.literal("Relto Sanctuary dimension is not loaded."));
+					return 0;
+				}
+				com.relto.world.ReltoSanctuaryBuilder.buildSanctuaryResidence(relto);
+				ReltoSavedData data = ReltoSavedData.get(ctx.getSource().getServer());
+				if (data.isReltoPageEnabled(AgeEnums.ReltoPageType.PAGE_OF_GARDEN_ISLE)) {
+					com.relto.world.AgeStructureGenerator.buildGardenIsleWithTaperedPass(relto);
+				}
+				ctx.getSource().sendSuccess(() -> Component.literal("§b✦ Rebuilt the Relto Sanctuary Residence, 4 Gazebos & Courtyard Gardens!"), false);
+				return 1;
+			}))
 			.then(Commands.literal("age")
 				.then(Commands.literal("list").executes(ctx -> {
 					ReltoSavedData data = ReltoSavedData.get(ctx.getSource().getServer());

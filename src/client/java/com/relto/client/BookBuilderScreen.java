@@ -415,17 +415,17 @@ public final class BookBuilderScreen extends Screen {
 				landWater = 92; landscapeDrift = 55; cosmosDrift = 55; climateDrift = 30; resources = 55;
 				w1 = WeatherType.CLEAR; w2 = WeatherType.STARFALL; w3 = WeatherType.DUST_ASH;
 			}
-			case 6 -> { // Kadish Titanwood
+			case 6 -> { // Giant Timber Forest (Tree-Fort Dwellers inside dense ancient forest!)
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_CONTINENT;
 				terrainRelief = TerrainRelief.ROLLING_VALLEYS; primaryBiome = PrimaryBiome.KADISH_TITANWOOD;
 				subterranean = SubterraneanType.CRYSTAL_HOLLOWS; dayLength = DayLength.ETERNAL_DUSK;
 				hostility = HostilityLevel.NOCTURNAL; indigenous = IndigenousType.VILLAGERS;
-				civilizationEra = CivilizationEra.FRONTIER; resourceFocus = ResourceFocus.CRYSTAL_LAPIS;
-				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.DNI_MONOLITHIC;
+				civilizationEra = CivilizationEra.FRONTIER; resourceFocus = ResourceFocus.TIMBER_HARVEST;
+				devTier = DevelopmentTier.TOWN; villageStyle = VillageStyle.TREE_FORT;
 				landWater = 78; landscapeDrift = 55; cosmosDrift = 60; climateDrift = 40; resources = 65;
 				w1 = WeatherType.THICK_FOG; w2 = WeatherType.CLEAR; w3 = WeatherType.STARFALL;
 			}
-			case 7 -> { // D'ni Monolithic City
+			case 7 -> { // Highland Peaks (Misty lavender-rose alpine ridges!)
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_CONTINENT;
 				terrainRelief = TerrainRelief.MOUNTAIN_SPIRES; primaryBiome = PrimaryBiome.HIGHLAND_PEAKS;
 				subterranean = SubterraneanType.CRYSTAL_HOLLOWS; dayLength = DayLength.LONG;
@@ -435,16 +435,16 @@ public final class BookBuilderScreen extends Screen {
 				landWater = 68; landscapeDrift = 40; cosmosDrift = 45; climateDrift = 25; resources = 72;
 				w1 = WeatherType.CLEAR; w2 = WeatherType.THICK_FOG; w3 = WeatherType.RAIN;
 			}
-			case 8 -> { // Post-Civ Ruined Diamond Colony
+			case 8 -> { // Stony Barrens (Stormy Basalt Delta Highlands & Ruined Mine!)
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.SINGLE_ISLAND;
-				terrainRelief = TerrainRelief.CANYONS_MESAS; primaryBiome = PrimaryBiome.STONY_BARRENS;
+				terrainRelief = TerrainRelief.MOUNTAIN_SPIRES; primaryBiome = PrimaryBiome.STONY_BARRENS;
 				ruinCause = RuinCause.OVER_MINING_COLLAPSE;
 				subterranean = SubterraneanType.STANDARD_CAVES; dayLength = DayLength.ETERNAL_DUSK;
 				hostility = HostilityLevel.WILD; indigenous = IndigenousType.VILLAGERS;
 				civilizationEra = CivilizationEra.POST_CIVILIZATION; resourceFocus = ResourceFocus.DIAMOND_RICH;
 				devTier = DevelopmentTier.INDUSTRIAL_CITY; villageStyle = VillageStyle.WALLED_COMPOUND;
-				landWater = 76; landscapeDrift = 50; cosmosDrift = 55; climateDrift = 40; resources = 82;
-				w1 = WeatherType.THICK_FOG; w2 = WeatherType.DUST_ASH; w3 = WeatherType.THUNDERSTORM;
+				landWater = 74; landscapeDrift = 50; cosmosDrift = 55; climateDrift = 40; resources = 82;
+				w1 = WeatherType.THUNDERSTORM; w2 = WeatherType.THUNDERSTORM; w3 = WeatherType.THICK_FOG;
 			}
 			case 9 -> { // Crimson Spire Highlands
 				worldStyle = WorldStyle.OVERWORLD; worldScope = WorldScope.MULTI_BIOME_CONTINENT;

@@ -67,43 +67,39 @@ public final class AgeStructureGenerator {
 	}
 
 	// =========================================================================
-	// 1. MINIMAL RELTO ARRIVAL PLATFORM at (0, 96, 0)
+	// 1. DEFAULT RELTO SANCTUARY RESIDENCE at (0, 96, 0) + PAGE UPGRADES
 	// =========================================================================
 
 	/**
-	 * Places just a sleek, clean 7x7 arrival platform with an Overworld Return Bookstand
-	 * right in the middle of the flat Relto meadow so the player can design and build everything themselves!
+	 * Builds the player's default Smooth-Quartz Relto Sanctuary Residence (cross-shaped Atrium + 4 functional wings,
+	 * 4 corner crop gardens, radiating walkways & 4 cantilevered Soul-Fire gazebos).
 	 */
 	public static void buildReltoPavilion(ServerLevel level) {
-		int y0 = ReltoChunkGenerator.ISLAND_SURFACE_Y;
-		BlockState centerStone = Blocks.SMOOTH_QUARTZ.defaultBlockState();
-		BlockState borderStone = Blocks.QUARTZ_BRICKS.defaultBlockState();
-		BlockState accent = Blocks.CHISELED_QUARTZ_BLOCK.defaultBlockState();
+		ReltoSanctuaryBuilder.buildSanctuaryResidence(level);
+	}
 
-		for (int dx = -3; dx <= 3; dx++) {
-			for (int dz = -3; dz <= 3; dz++) {
-				for (int dy = 1; dy <= 6; dy++) {
-					level.setBlock(new BlockPos(dx, y0 + dy, dz), Blocks.AIR.defaultBlockState(), 2);
+	/**
+	 * Refreshes neighbor connection shapes on all Glass Panes, Stained Glass Panes, Iron Bars, Fences & Walls
+	 * inside a bounding box so worldgen flag-2 placements NEVER leave half-covered windows or disconnected bars!
+	 */
+	public static void refreshConnectedBlocks(ServerLevel level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int x = minX; x <= maxX; x++) {
+			for (int z = minZ; z <= maxZ; z++) {
+				for (int y = minY; y <= maxY; y++) {
+					pos.set(x, y, z);
+					BlockState st = level.getBlockState(pos);
+					Block b = st.getBlock();
+					if (b instanceof net.minecraft.world.level.block.IronBarsBlock
+						|| b instanceof net.minecraft.world.level.block.FenceBlock
+						|| b instanceof net.minecraft.world.level.block.WallBlock) {
+						BlockState updated = Block.updateFromNeighbourShapes(st, level, pos);
+						if (updated != st) {
+							level.setBlock(pos, updated, 2);
+						}
+					}
 				}
-				boolean border = Math.abs(dx) == 3 || Math.abs(dz) == 3;
-				boolean corner = Math.abs(dx) == 3 && Math.abs(dz) == 3;
-				level.setBlock(new BlockPos(dx, y0, dz), corner ? accent : (border ? borderStone : centerStone), 2);
 			}
-		}
-
-		// Subtle flush corner lights so the pad looks crisp at night
-		level.setBlock(new BlockPos(-3, y0, -3), Blocks.SEA_LANTERN.defaultBlockState(), 2);
-		level.setBlock(new BlockPos(3, y0, -3), Blocks.SEA_LANTERN.defaultBlockState(), 2);
-		level.setBlock(new BlockPos(-3, y0, 3), Blocks.SEA_LANTERN.defaultBlockState(), 2);
-		level.setBlock(new BlockPos(3, y0, 3), Blocks.SEA_LANTERN.defaultBlockState(), 2);
-
-		// One clean Bookstand at the north edge holding your Overworld Return Book
-		BlockPos owStandPos = new BlockPos(0, y0 + 1, -2);
-		level.setBlock(owStandPos, ReltoBlocks.BOOKSTAND.defaultBlockState()
-			.setValue(ReltoBlocks.BookstandBlock.FACING, Direction.SOUTH)
-			.setValue(ReltoBlocks.BookstandBlock.HAS_BOOK, true), 3);
-		if (level.getBlockEntity(owStandPos) instanceof ReltoBlocks.BookstandBlockEntity be) {
-			be.setBook(new ItemStack(ReltoItems.OVERWORLD_BOOK));
 		}
 	}
 
@@ -129,14 +125,12 @@ public final class AgeStructureGenerator {
 					for (int dy = 1; dy <= 5; dy++) relto.setBlock(new BlockPos(wx + dx, y0 + dy, wz + dz), Blocks.AIR.defaultBlockState(), 2);
 				}
 			}
-			// Elevated boulder spring head & glowing crystal basin
 			for (int dy = 1; dy <= 3; dy++) {
 				relto.setBlock(new BlockPos(wx + 2, y0 + dy, wz + 2), Blocks.MOSSY_COBBLESTONE.defaultBlockState(), 2);
 				relto.setBlock(new BlockPos(wx + 1, y0 + dy, wz + 2), Blocks.STONE.defaultBlockState(), 2);
 			}
 			relto.setBlock(new BlockPos(wx + 1, y0 + 3, wz + 1), Blocks.WATER.defaultBlockState(), 3);
 			relto.setBlock(new BlockPos(wx, y0 - 1, wz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
-			// Carve shimmering waterfall stream spilling cleanly off the northwest cliff edge!
 			for (int step = 0; step <= 18; step++) {
 				int fx = wx - step, fz = wz - (step / 2);
 				for (int w = -1; w <= 1; w++) {
@@ -148,59 +142,110 @@ public final class AgeStructureGenerator {
 			data.markReltoPageBuilt(ReltoPageType.PAGE_OF_WATERS);
 		}
 
-		// 2. Page of the Garden Isle: Floating Cherry-Blossom Sister Isle at (+74, y0, 0) + Railed Lantern Sky-Bridge!
+		// 2. Page of the Garden Isle: Naturally tapered East Ridge Pass + Sky-Bridge + Cherry-Blossom Sister Isle!
 		if (data.isReltoPageEnabled(ReltoPageType.PAGE_OF_GARDEN_ISLE) && !data.isReltoPageBuilt(ReltoPageType.PAGE_OF_GARDEN_ISLE)) {
-			// Railed Lantern Sky-Bridge from East shore (x = 42) to Sister Isle (x = 62)
-			for (int x = 42; x <= 62; x++) {
-				for (int dz = -1; dz <= 1; dz++) {
-					relto.setBlock(new BlockPos(x, y0, dz), Blocks.BIRCH_PLANKS.defaultBlockState(), 2);
-					for (int dy = 1; dy <= 4; dy++) relto.setBlock(new BlockPos(x, y0 + dy, dz), Blocks.AIR.defaultBlockState(), 2);
-				}
-				relto.setBlock(new BlockPos(x, y0 + 1, -2), Blocks.OAK_FENCE.defaultBlockState(), 2);
-				relto.setBlock(new BlockPos(x, y0 + 1, 2), Blocks.OAK_FENCE.defaultBlockState(), 2);
-				relto.setBlock(new BlockPos(x, y0, -2), Blocks.SMOOTH_QUARTZ.defaultBlockState(), 2);
-				relto.setBlock(new BlockPos(x, y0, 2), Blocks.SMOOTH_QUARTZ.defaultBlockState(), 2);
-				if (x % 5 == 2) {
-					relto.setBlock(new BlockPos(x, y0 + 2, -2), Blocks.LANTERN.defaultBlockState(), 2);
-					relto.setBlock(new BlockPos(x, y0 + 2, 2), Blocks.LANTERN.defaultBlockState(), 2);
-				}
-			}
-			// Tapered Floating Cherry-Blossom Garden Isle (radius 13 centered at x = 74, z = 0)
-			int gx = 74, gz = 0;
-			for (int dx = -13; dx <= 13; dx++) {
-				for (int dz = -13; dz <= 13; dz++) {
-					double d = Math.hypot(dx, dz);
-					if (d > 13.2) continue;
-					int depth = (int) Math.max(2, Math.round((1.0 - d / 13.5) * 14.0));
-					for (int dy = 1; dy <= depth; dy++) {
-						relto.setBlock(new BlockPos(gx + dx, y0 - dy, gz + dz),
-							dy <= 2 ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState(), 2);
+			buildGardenIsleWithTaperedPass(relto);
+			data.markReltoPageBuilt(ReltoPageType.PAGE_OF_GARDEN_ISLE);
+		}
+	}
+
+	/**
+	 * Smoothly grades and tapers the East Ridge berm on Relto into a natural grass pass leading flush onto the
+	 * Lantern Sky-Bridge (x = 54..68) and the floating Cherry-Blossom Sister Garden Isle at (80, y0, 0)!
+	 */
+	public static void buildGardenIsleWithTaperedPass(ServerLevel relto) {
+		int y0 = ReltoChunkGenerator.ISLAND_SURFACE_Y;
+
+		// 1. Grade & taper the East Ridge pass (x = 26..56, z = -10..10) so ZERO berm obstructs the bridge!
+		for (int x = 26; x <= 56; x++) {
+			for (int z = -10; z <= 10; z++) {
+				int az = Math.abs(z);
+				int curTop = computeSafeGroundY(relto, x, z);
+				if (az <= 3) {
+					// Flush central approach walkway + smooth quartz border right out to the bridgehead
+					boolean walk = (az <= 1);
+					relto.setBlock(new BlockPos(x, y0, z),
+						walk ? (az == 0 ? Blocks.SMOOTH_QUARTZ.defaultBlockState() : Blocks.QUARTZ_BRICKS.defaultBlockState())
+							: Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+					if (relto.getBlockState(new BlockPos(x, y0 - 1, z)).isAir()) {
+						relto.setBlock(new BlockPos(x, y0 - 1, z), Blocks.DIRT.defaultBlockState(), 2);
+						relto.setBlock(new BlockPos(x, y0 - 2, z), Blocks.STONE.defaultBlockState(), 2);
 					}
-					boolean pond = (d <= 3.6);
-					relto.setBlock(new BlockPos(gx + dx, y0, gz + dz),
-						pond ? Blocks.WATER.defaultBlockState() : Blocks.GRASS_BLOCK.defaultBlockState(), 2);
-					for (int dy = 1; dy <= 8; dy++) relto.setBlock(new BlockPos(gx + dx, y0 + dy, gz + dz), Blocks.AIR.defaultBlockState(), 2);
-				}
-			}
-			relto.setBlock(new BlockPos(gx, y0 - 1, gz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
-			// Four Lush Cherry Blossom & Flowering Azalea Trees + Beehives
-			for (int[] t : new int[][]{{-6, -6}, {6, -6}, {-6, 6}, {6, 6}}) {
-				int tx = gx + t[0], tz = gz + t[1];
-				for (int y = 1; y <= 5; y++) relto.setBlock(new BlockPos(tx, y0 + y, tz), Blocks.CHERRY_LOG.defaultBlockState(), 2);
-				for (int ox = -2; ox <= 2; ox++) {
-					for (int oz = -2; oz <= 2; oz++) {
-						for (int oy = 4; oy <= 6; oy++) {
-							if (Math.abs(ox) == 2 && Math.abs(oz) == 2 && oy != 4) continue;
-							BlockPos lp = new BlockPos(tx + ox, y0 + oy, tz + oz);
-							if (relto.getBlockState(lp).isAir()) {
-								relto.setBlock(lp, ((ox + oz) & 1) == 0 ? Blocks.CHERRY_LEAVES.defaultBlockState() : Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState(), 2);
-							}
+					for (int y = y0 + 1; y <= Math.max(curTop + 6, y0 + 9); y++) {
+						relto.setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 2);
+					}
+				} else {
+					// Natural gently tapered grassy side banks blending smoothly back into the ridge!
+					double t = (az - 3.0) / 7.0;
+					double smooth = t * t * (3.0 - 2.0 * t);
+					int targetY = (int) Math.round(y0 + Math.max(0, curTop - y0) * smooth);
+					if (curTop > targetY) {
+						for (int y = targetY + 1; y <= curTop + 6; y++) {
+							relto.setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 2);
+						}
+						relto.setBlock(new BlockPos(x, targetY, z), Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+						if (targetY - 1 >= y0 - 2) {
+							relto.setBlock(new BlockPos(x, targetY - 1, z), Blocks.DIRT.defaultBlockState(), 2);
 						}
 					}
 				}
-				relto.setBlock(new BlockPos(tx, y0 + 3, tz + 1), Blocks.BEEHIVE.defaultBlockState(), 2);
 			}
-			data.markReltoPageBuilt(ReltoPageType.PAGE_OF_GARDEN_ISLE);
+		}
+
+		// 2. Railed Lantern Sky-Bridge spanning cleanly from East cliff edge (x = 52) to Sister Garden Isle (x = 69)
+		for (int x = 52; x <= 69; x++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				relto.setBlock(new BlockPos(x, y0, dz), Blocks.BIRCH_PLANKS.defaultBlockState(), 2);
+				for (int dy = 1; dy <= 5; dy++) relto.setBlock(new BlockPos(x, y0 + dy, dz), Blocks.AIR.defaultBlockState(), 2);
+			}
+			relto.setBlock(new BlockPos(x, y0, -2), Blocks.SMOOTH_QUARTZ.defaultBlockState(), 2);
+			relto.setBlock(new BlockPos(x, y0, 2), Blocks.SMOOTH_QUARTZ.defaultBlockState(), 2);
+			relto.setBlock(new BlockPos(x, y0 + 1, -2), Blocks.PALE_OAK_FENCE.defaultBlockState(), 2);
+			relto.setBlock(new BlockPos(x, y0 + 1, 2), Blocks.PALE_OAK_FENCE.defaultBlockState(), 2);
+			for (int dy = 2; dy <= 5; dy++) {
+				relto.setBlock(new BlockPos(x, y0 + dy, -2), Blocks.AIR.defaultBlockState(), 2);
+				relto.setBlock(new BlockPos(x, y0 + dy, 2), Blocks.AIR.defaultBlockState(), 2);
+			}
+			if (x % 5 == 2) {
+				relto.setBlock(new BlockPos(x, y0 + 2, -2), Blocks.LANTERN.defaultBlockState(), 2);
+				relto.setBlock(new BlockPos(x, y0 + 2, 2), Blocks.LANTERN.defaultBlockState(), 2);
+			}
+		}
+		refreshConnectedBlocks(relto, 51, y0, -3, 70, y0 + 3, 3);
+
+		// 3. Tapered Floating Cherry-Blossom Garden Isle (radius 13 centered at x = 80, z = 0)
+		int gx = 80, gz = 0;
+		for (int dx = -13; dx <= 13; dx++) {
+			for (int dz = -13; dz <= 13; dz++) {
+				double d = Math.hypot(dx, dz);
+				if (d > 13.2) continue;
+				int depth = (int) Math.max(2, Math.round((1.0 - d / 13.5) * 14.0));
+				for (int dy = 1; dy <= depth; dy++) {
+					relto.setBlock(new BlockPos(gx + dx, y0 - dy, gz + dz),
+						dy <= 2 ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState(), 2);
+				}
+				boolean pond = (d <= 3.6);
+				relto.setBlock(new BlockPos(gx + dx, y0, gz + dz),
+					pond ? Blocks.WATER.defaultBlockState() : Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+				for (int dy = 1; dy <= 9; dy++) relto.setBlock(new BlockPos(gx + dx, y0 + dy, gz + dz), Blocks.AIR.defaultBlockState(), 2);
+			}
+		}
+		relto.setBlock(new BlockPos(gx, y0 - 1, gz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+		for (int[] t : new int[][]{{-6, -6}, {6, -6}, {-6, 6}, {6, 6}}) {
+			int tx = gx + t[0], tz = gz + t[1];
+			for (int y = 1; y <= 5; y++) relto.setBlock(new BlockPos(tx, y0 + y, tz), Blocks.CHERRY_LOG.defaultBlockState(), 2);
+			for (int ox = -2; ox <= 2; ox++) {
+				for (int oz = -2; oz <= 2; oz++) {
+					for (int oy = 4; oy <= 6; oy++) {
+						if (Math.abs(ox) == 2 && Math.abs(oz) == 2 && oy != 4) continue;
+						BlockPos lp = new BlockPos(tx + ox, y0 + oy, tz + oz);
+						if (relto.getBlockState(lp).isAir()) {
+							relto.setBlock(lp, ((ox + oz) & 1) == 0 ? Blocks.CHERRY_LEAVES.defaultBlockState() : Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState(), 2);
+						}
+					}
+				}
+			}
+			relto.setBlock(new BlockPos(tx, y0 + 3, tz + 1), Blocks.BEEHIVE.defaultBlockState(), 2);
 		}
 	}
 
@@ -214,13 +259,14 @@ public final class AgeStructureGenerator {
 		boolean oreCavern = cfg.lostAgePreset().isOreCavern();
 		boolean floating = (cfg.terrainRelief() == TerrainRelief.FLOATING_ISLES || cfg.worldStyle() == WorldStyle.END);
 		boolean mars = (cfg.primaryBiome() == PrimaryBiome.RED_WASTELAND);
-		int baseY = oreCavern ? 48 : computeSafeGroundY(level, 0, 0);
+		int baseY = oreCavern ? 42 : computeSafeGroundY(level, 0, 0);
 		DaisStyle style = cfg.resolvedDaisStyle();
 		Random r = new Random(cfg.seed() ^ 0xD415A771L);
 
-		// 1. Prepare cleared Surround Yard around the Arrival Dais (compact on Floating Islands; skip ceiling-breaking clear inside Ore Cavern!)
+		// 1. Prepare cleared Surround Yard around the Arrival Dais (tight on Giant Timber Forest so trees embrace the Dais!)
 		int daisHalf = (style == DaisStyle.CANTILEVERED) ? 12 : 9;
-		int surroundRad = floating ? 2 : 4;
+		boolean giantForest = (cfg.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD);
+		int surroundRad = floating ? 2 : (giantForest ? 2 : 4);
 		Direction primaryExit = resolveDaisExitDirection(cfg);
 		if (!oreCavern) {
 			StructureNodeGraph.prepareSurroundPlot(
@@ -229,14 +275,21 @@ public final class AgeStructureGenerator {
 			);
 		}
 
+		boolean warmFlame = (cfg.primaryBiome() == PrimaryBiome.GOLDEN_DESERT
+			|| cfg.primaryBiome() == PrimaryBiome.RED_WASTELAND
+			|| cfg.primaryBiome() == PrimaryBiome.CRIMSON_SAVANNA
+			|| cfg.primaryBiome() == PrimaryBiome.CRIMSON_SPIRES
+			|| cfg.primaryBiome() == PrimaryBiome.VOLCANIC_ASH
+			|| cfg.worldStyle() == WorldStyle.NETHER);
+
 		switch (style) {
-			case CANTILEVERED -> buildCantileveredDais(level, baseY, pal, cfg.daisHasPools(), floating);
+			case CANTILEVERED -> buildCantileveredDais(level, baseY, pal, cfg.daisHasPools(), floating, warmFlame);
 			case ZIGGURAT -> buildZigguratDais(level, baseY, pal, floating);
-			case COLONNADE -> buildColonnadeDais(level, baseY, pal, floating);
+			case COLONNADE -> buildColonnadeDais(level, baseY, pal, floating, warmFlame);
 			case CAVERN_SHRINE -> buildCavernShrineDais(level, baseY, pal, cfg, floating);
 		}
 
-		// 2. Pave ALL 4 cardinal stone walkways straight across the Dais Surround Yard (no dead-ending into grass/walls!)
+		// 2. Pave ALL 4 cardinal stone walkways straight across the Dais Surround Yard (with flush recessed Sea Lanterns!)
 		BlockState walkStone = pal.buildStone().defaultBlockState();
 		BlockState walkCenter = pal.buildPolished().defaultBlockState();
 		int walkEnd = daisHalf + surroundRad + 1;
@@ -250,7 +303,9 @@ public final class AgeStructureGenerator {
 					int wz = pz + side.getStepZ() * w;
 					if (!floating) fillFoundationDown(level, wx, baseY, wz, pal.primaryStoneState(), 14);
 					else level.setBlock(new BlockPos(wx, baseY - 1, wz), pal.primaryStoneState(), 2);
-					level.setBlock(new BlockPos(wx, baseY, wz), (w == 0 ? walkCenter : walkStone), 2);
+					boolean flushGlow = (w == 0 && step == daisHalf + 1);
+					level.setBlock(new BlockPos(wx, baseY, wz),
+						flushGlow ? Blocks.SEA_LANTERN.defaultBlockState() : (w == 0 ? walkCenter : walkStone), 2);
 					for (int dy = 1; dy <= 6; dy++) {
 						level.setBlock(new BlockPos(wx, baseY + dy, wz), Blocks.AIR.defaultBlockState(), 2);
 					}
@@ -258,20 +313,36 @@ public final class AgeStructureGenerator {
 			}
 		}
 
-		// 3. Guarantee walkable stairs off ALL 4 cardinal Dais walkways whenever surrounding terrain sits above/below baseY!
-		//    (On bespoke Myst worlds, skip SOUTH where the custom causeway/viaduct/boardwalk connects directly!)
+		// Inside Glittering Hollows (Ore Cavern), add smooth 4-sided deepslate step transitions down from the Dais apron!
+		if (oreCavern) {
+			BlockState stair = Blocks.DEEPSLATE_BRICK_STAIRS.defaultBlockState();
+			for (Direction dir : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
+				int edgeX = dir.getStepX() * (daisHalf + 1);
+				int edgeZ = dir.getStepZ() * (daisHalf + 1);
+				int extY = computeSafeGroundY(level, edgeX + dir.getStepX() * 4, edgeZ + dir.getStepZ() * 4);
+				int diff = extY - baseY;
+				if (Math.abs(diff) >= 1 && Math.abs(diff) <= 8) {
+					StructureNodeGraph.buildTerrainStairFlight(level, edgeX, baseY, edgeZ, dir, diff, pal, stair, false);
+				}
+			}
+		}
+
+		// 3. Guarantee walkable stairs off non-road cardinal Dais sides whenever terrain sits above/below baseY!
+		//    CRITICAL: Skip primaryExit when a surface road connects from that side so stair barrier walls NEVER pinch/collide!
 		if (!floating && !oreCavern) {
 			VillageStyle vStyle = cfg.resolvedVillageStyle();
 			boolean bespokeSouthLink = (vStyle == VillageStyle.CANYON_SANCTUARY
 				|| vStyle == VillageStyle.SEA_CITADEL
 				|| vStyle == VillageStyle.CHANNELWOOD_BOG);
+			boolean hasSurfaceRoad = cfg.hasCivilizationStructures() && !bespokeSouthLink && !mars;
 			BlockState daisStair = pal.buildStair().defaultBlockState();
 			for (Direction dir : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
 				if (bespokeSouthLink && dir == Direction.SOUTH) continue;
+				if (hasSurfaceRoad && dir == primaryExit) continue;
 				int checkX = dir.getStepX() * (walkEnd + 2);
 				int checkZ = dir.getStepZ() * (walkEnd + 2);
 				int extY = computeSafeGroundY(level, checkX, checkZ);
-				if (extY <= AgeChunkGenerator.SEA_LEVEL) continue; // Never drop stairs straight into open water!
+				if (extY <= AgeChunkGenerator.SEA_LEVEL) continue;
 				int diff = extY - baseY;
 				if (Math.abs(diff) >= 1 && Math.abs(diff) <= 8) {
 					StructureNodeGraph.buildTerrainStairFlight(
@@ -286,6 +357,8 @@ public final class AgeStructureGenerator {
 		if (mars || cfg.isRuinedCivilization() || cfg.civilizationEra() == CivilizationEra.FRONTIER) {
 			applyDaisWeathering(level, baseY, daisHalf + surroundRad, mars || cfg.isRuinedCivilization(), r);
 		}
+		refreshConnectedBlocks(level, -(daisHalf + surroundRad + 4), baseY - 2, -(daisHalf + surroundRad + 4),
+			daisHalf + surroundRad + 4, baseY + 15, daisHalf + surroundRad + 4);
 
 		return baseY + 3;
 	}
@@ -308,9 +381,10 @@ public final class AgeStructureGenerator {
 	public static StructureNodeGraph.ConnectionNode computeDaisExitNode(ServerLevel level, AgeConfig cfg) {
 		boolean oreCavern = cfg.lostAgePreset().isOreCavern();
 		boolean floating = (cfg.terrainRelief() == TerrainRelief.FLOATING_ISLES || cfg.worldStyle() == WorldStyle.END);
-		int baseY = oreCavern ? 48 : computeSafeGroundY(level, 0, 0);
+		int baseY = oreCavern ? 42 : computeSafeGroundY(level, 0, 0);
 		int daisHalf = (cfg.resolvedDaisStyle() == DaisStyle.CANTILEVERED) ? 12 : 9;
-		int surroundRad = floating ? 2 : 4;
+		boolean giantForest = (cfg.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD);
+		int surroundRad = floating ? 2 : (giantForest ? 2 : 4);
 		Direction exitDir = resolveDaisExitDirection(cfg);
 		int dist = daisHalf + surroundRad + 1;
 		return new StructureNodeGraph.ConnectionNode(
@@ -342,7 +416,6 @@ public final class AgeStructureGenerator {
 					} else if ((st.is(Blocks.TUFF_BRICKS) || st.is(Blocks.COBBLESTONE)) && r.nextInt(chanceDiv + 1) == 0) {
 						level.setBlock(p, Blocks.MOSSY_COBBLESTONE.defaultBlockState(), 2);
 					} else if (fullRuin && !onCardinalWalk && dy >= 8 && Math.abs(dx) >= 4 && r.nextInt(5) == 0) {
-						// Weathered crumbled edges on upper Dais canopy/pillars!
 						level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
 					} else if (fullRuin && !onCardinalWalk && dy >= 1 && dy <= 4 && st.isSolidRender()
 						&& r.nextInt(14) == 0 && level.getBlockState(p.above()).isAir()) {
@@ -374,18 +447,18 @@ public final class AgeStructureGenerator {
 		}
 	}
 
-	private static void buildCantileveredDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, boolean withPools, boolean floating) {
+	private static void buildCantileveredDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, boolean withPools, boolean floating, boolean warmFlame) {
 		BlockState main = pal.buildStone().defaultBlockState();
 		BlockState polished = pal.buildPolished().defaultBlockState();
 		BlockState pillar = pal.buildPillar().defaultBlockState();
 		BlockState slab = pal.buildSlab().defaultBlockState();
 		BlockState stair = pal.buildStair().defaultBlockState();
 		BlockState fluid = pal.fluidBlock() == Blocks.AIR ? Blocks.WATER.defaultBlockState() : pal.fluidState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState seaLamp = Blocks.SEA_LANTERN.defaultBlockState();
 
 		for (int dx = -12; dx <= 12; dx++) {
 			for (int dz = -12; dz <= 12; dz++) {
-				for (int dy = 1; dy <= 13; dy++) {
+				for (int dy = 1; dy <= 15; dy++) {
 					level.setBlock(new BlockPos(dx, y0 + dy, dz), Blocks.AIR.defaultBlockState(), 2);
 				}
 				if (!floating) fillFoundationDown(level, dx, y0, dz, pal.primaryStoneState(), 14);
@@ -405,7 +478,7 @@ public final class AgeStructureGenerator {
 							level.setBlock(new BlockPos(wx, y0 + 1, wz), slab, 2);
 						} else {
 							level.setBlock(new BlockPos(wx, y0, wz), fluid, 2);
-							level.setBlock(new BlockPos(wx, y0 - 1, wz), polished, 2);
+							level.setBlock(new BlockPos(wx, y0 - 1, wz), (ix == 7 && iz == 7) ? seaLamp : polished, 2);
 						}
 					}
 				}
@@ -418,6 +491,13 @@ public final class AgeStructureGenerator {
 				for (int dz = -r; dz <= r; dz++) {
 					level.setBlock(new BlockPos(dx, y0 + tier, dz), (tier == 3 && Math.abs(dx) <= 1 && Math.abs(dz) <= 1) ? polished : main, 2);
 				}
+			}
+		}
+
+		// Recessed flush Sea Lanterns lighting the Dais entry pad cleanly (no loose ground lanterns!)
+		for (int sx : new int[]{-2, 2}) {
+			for (int sz : new int[]{-2, 2}) {
+				level.setBlock(new BlockPos(sx, y0 + 3, sz), seaLamp, 2);
 			}
 		}
 
@@ -436,28 +516,52 @@ public final class AgeStructureGenerator {
 			for (int dy = 4; dy <= 8; dy++) {
 				level.setBlock(new BlockPos(c[0], y0 + dy, c[1]), pillar, 2);
 			}
-			// Balanced diagonal corner arch brace so the canopy looks grounded & monumental from afar!
 			int bx = c[0] + Integer.compare(c[0], 0);
 			int bz = c[1] + Integer.compare(c[1], 0);
 			level.setBlock(new BlockPos(bx, y0 + 7, bz), polished, 2);
 			level.setBlock(new BlockPos(bx, y0 + 8, bz), pillar, 2);
 		}
 
-		for (int dx = -7; dx <= 7; dx++) {
-			for (int dz = -7; dz <= 7; dz++) {
-				level.setBlock(new BlockPos(dx, y0 + 9, dz), main, 2);
-				if (Math.abs(dx) <= 4 && Math.abs(dz) <= 4 && (Math.abs(dx) == 4 || Math.abs(dz) == 4)) {
-					level.setBlock(new BlockPos(dx, y0 + 8, dz), polished, 2);
-				}
-				if (Math.abs(dx) <= 5 && Math.abs(dz) <= 5) {
-					level.setBlock(new BlockPos(dx, y0 + 10, dz), polished, 2);
-				}
-				if (Math.abs(dx) <= 3 && Math.abs(dz) <= 3) {
-					level.setBlock(new BlockPos(dx, y0 + 11, dz), slab, 2);
+		// Gazebo-style Stepped Coffered Interior Ceiling tapering up to a centered Sea Lantern + crowning Flame Brazier!
+		// Tier 1 (y0+9): Outer cantilevered eave (-6..6) + outer coffer perimeter (-4..-3 & 3..4)
+		for (int dx = -6; dx <= 6; dx++) {
+			for (int dz = -6; dz <= 6; dz++) {
+				int m = Math.max(Math.abs(dx), Math.abs(dz));
+				if (m == 6) level.setBlock(new BlockPos(dx, y0 + 9, dz), slab, 2);
+				else if (m >= 3) level.setBlock(new BlockPos(dx, y0 + 9, dz), main, 2);
+			}
+		}
+		// Tier 2 (y0+10): Inner coffer step (m == 2..4, leaving -1..1 open underneath!)
+		for (int dx = -4; dx <= 4; dx++) {
+			for (int dz = -4; dz <= 4; dz++) {
+				int m = Math.max(Math.abs(dx), Math.abs(dz));
+				if (m == 4) level.setBlock(new BlockPos(dx, y0 + 10, dz), slab, 2);
+				else if (m >= 2) level.setBlock(new BlockPos(dx, y0 + 10, dz), polished, 2);
+			}
+		}
+		// Tier 3 (y0+11): Tapered apex coffer around centered glowing Sea Lantern!
+		for (int dx = -2; dx <= 2; dx++) {
+			for (int dz = -2; dz <= 2; dz++) {
+				int m = Math.max(Math.abs(dx), Math.abs(dz));
+				if (m == 2) level.setBlock(new BlockPos(dx, y0 + 11, dz), slab, 2);
+				else if (m == 1) level.setBlock(new BlockPos(dx, y0 + 11, dz), main, 2);
+			}
+		}
+		level.setBlock(new BlockPos(0, y0 + 11, 0), seaLamp, 2);
+
+		// Crowning Blue Soul-Fire or Red Flame Brazier perched atop the stepped pyramid apex!
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				if (dx == 0 && dz == 0) {
+					level.setBlock(new BlockPos(0, y0 + 12, 0),
+						warmFlame ? Blocks.NETHERRACK.defaultBlockState() : Blocks.SOUL_SAND.defaultBlockState(), 2);
+					level.setBlock(new BlockPos(0, y0 + 13, 0),
+						warmFlame ? Blocks.FIRE.defaultBlockState() : Blocks.SOUL_FIRE.defaultBlockState(), 2);
+				} else {
+					level.setBlock(new BlockPos(dx, y0 + 12, dz), slab, 2);
 				}
 			}
 		}
-		level.setBlock(new BlockPos(0, y0 + 9, 0), light, 2);
 		level.setBlock(new BlockPos(0, y0 + 3, 0), polished, 2);
 	}
 
@@ -466,7 +570,8 @@ public final class AgeStructureGenerator {
 		BlockState polished = pal.buildPolished().defaultBlockState();
 		BlockState pillar = pal.buildPillar().defaultBlockState();
 		BlockState stair = pal.buildStair().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState seaLamp = Blocks.SEA_LANTERN.defaultBlockState();
+		BlockState lantern = pal.lanternBlock().defaultBlockState();
 
 		for (int dx = -9; dx <= 9; dx++) {
 			for (int dz = -9; dz <= 9; dz++) {
@@ -490,28 +595,34 @@ public final class AgeStructureGenerator {
 				level.setBlock(new BlockPos(r, y0 + tier, w), stair.setValue(StairBlock.FACING, Direction.WEST), 2);
 			}
 		}
+		// Flush Sea Lantern inlays directly in the Ziggurat arrival floor!
+		for (int sx : new int[]{-2, 2}) {
+			for (int sz : new int[]{-2, 2}) {
+				level.setBlock(new BlockPos(sx, y0 + 3, sz), seaLamp, 2);
+			}
+		}
 		for (int sx : new int[]{-4, 4}) {
 			for (int dy = 4; dy <= 11; dy++) {
 				level.setBlock(new BlockPos(sx, y0 + dy, -4), pillar, 2);
 				level.setBlock(new BlockPos(sx, y0 + dy, 4), pillar, 2);
 			}
-			level.setBlock(new BlockPos(sx, y0 + 12, -4), light, 2);
-			level.setBlock(new BlockPos(sx, y0 + 12, 4), light, 2);
+			level.setBlock(new BlockPos(sx, y0 + 12, -4), lantern, 2);
+			level.setBlock(new BlockPos(sx, y0 + 12, 4), lantern, 2);
 		}
 	}
 
-	private static void buildColonnadeDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, boolean floating) {
+	private static void buildColonnadeDais(ServerLevel level, int y0, AgePalette.BlockPalette pal, boolean floating, boolean warmFlame) {
 		BlockState main = pal.buildStone().defaultBlockState();
 		BlockState polished = pal.buildPolished().defaultBlockState();
 		BlockState pillar = pal.buildPillar().defaultBlockState();
 		BlockState slab = pal.buildSlab().defaultBlockState();
 		BlockState stair = pal.buildStair().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState seaLamp = Blocks.SEA_LANTERN.defaultBlockState();
 
 		for (int dx = -8; dx <= 8; dx++) {
 			for (int dz = -8; dz <= 8; dz++) {
 				if (dx * dx + dz * dz > 68) continue;
-				for (int dy = 1; dy <= 10; dy++) level.setBlock(new BlockPos(dx, y0 + dy, dz), Blocks.AIR.defaultBlockState(), 2);
+				for (int dy = 1; dy <= 14; dy++) level.setBlock(new BlockPos(dx, y0 + dy, dz), Blocks.AIR.defaultBlockState(), 2);
 				if (!floating) fillFoundationDown(level, dx, y0, dz, pal.primaryStoneState(), 14);
 				else level.setBlock(new BlockPos(dx, y0 - 1, dz), pal.primaryStoneState(), 2);
 				level.setBlock(new BlockPos(dx, y0, dz), main, 2);
@@ -520,25 +631,26 @@ public final class AgeStructureGenerator {
 				if (dx * dx + dz * dz <= 18) level.setBlock(new BlockPos(dx, y0 + 3, dz), polished, 2);
 			}
 		}
+		// Flush Sea Lantern inlays directly in the Colonnade arrival floor!
+		for (int sx : new int[]{-2, 2}) {
+			for (int sz : new int[]{-2, 2}) {
+				level.setBlock(new BlockPos(sx, y0 + 3, sz), seaLamp, 2);
+			}
+		}
 		// Crisp 3-wide stone staircases climbing ALL 4 cardinal sides from ground (y0) right up to the Dais top (y0 + 3)!
 		for (int step = 1; step <= 3; step++) {
-			int dist = 8 - step; // step 1 at r=7, step 2 at r=6, step 3 at r=5
+			int dist = 8 - step;
 			for (int w = -1; w <= 1; w++) {
-				// North (-Z)
 				for (int dy = 0; dy < step; dy++) level.setBlock(new BlockPos(w, y0 + dy, -dist), main, 2);
 				level.setBlock(new BlockPos(w, y0 + step, -dist), stair.setValue(StairBlock.FACING, Direction.SOUTH), 2);
-				// South (+Z)
 				for (int dy = 0; dy < step; dy++) level.setBlock(new BlockPos(w, y0 + dy, dist), main, 2);
 				level.setBlock(new BlockPos(w, y0 + step, dist), stair.setValue(StairBlock.FACING, Direction.NORTH), 2);
-				// West (-X)
 				for (int dy = 0; dy < step; dy++) level.setBlock(new BlockPos(-dist, y0 + dy, w), main, 2);
 				level.setBlock(new BlockPos(-dist, y0 + step, w), stair.setValue(StairBlock.FACING, Direction.EAST), 2);
-				// East (+X)
 				for (int dy = 0; dy < step; dy++) level.setBlock(new BlockPos(dist, y0 + dy, w), main, 2);
 				level.setBlock(new BlockPos(dist, y0 + step, w), stair.setValue(StairBlock.FACING, Direction.WEST), 2);
 			}
 		}
-		// Connect upper ring flush to the top step (r=4) on all 4 cardinal sides!
 		for (int w = -1; w <= 1; w++) {
 			level.setBlock(new BlockPos(w, y0 + 3, -4), polished, 2);
 			level.setBlock(new BlockPos(w, y0 + 3, 4), polished, 2);
@@ -547,16 +659,45 @@ public final class AgeStructureGenerator {
 		}
 		int[][] ring = {{-4, -2}, {-4, 2}, {4, -2}, {4, 2}, {-2, -4}, {2, -4}, {-2, 4}, {2, 4}};
 		for (int[] p : ring) {
-			for (int dy = 3; dy <= 8; dy++) {
+			for (int dy = 3; dy <= 7; dy++) {
 				level.setBlock(new BlockPos(p[0], y0 + dy, p[1]), pillar, 2);
 			}
-			level.setBlock(new BlockPos(p[0], y0 + 9, p[1]), light, 2);
 		}
+
+		// Gazebo-style Stepped Coffered Interior Ceiling tapering up to a centered Sea Lantern + crowning Flame Brazier!
 		for (int dx = -5; dx <= 5; dx++) {
 			for (int dz = -5; dz <= 5; dz++) {
 				int d2 = dx * dx + dz * dz;
-				if (d2 >= 16 && d2 <= 28) {
-					level.setBlock(new BlockPos(dx, y0 + 8, dz), slab, 2);
+				if (d2 >= 14 && d2 <= 29) {
+					level.setBlock(new BlockPos(dx, y0 + 8, dz), (d2 > 22) ? slab : main, 2);
+				}
+			}
+		}
+		for (int dx = -4; dx <= 4; dx++) {
+			for (int dz = -4; dz <= 4; dz++) {
+				int d2 = dx * dx + dz * dz;
+				if (d2 >= 5 && d2 <= 16) {
+					level.setBlock(new BlockPos(dx, y0 + 9, dz), (d2 > 11) ? slab : polished, 2);
+				}
+			}
+		}
+		for (int dx = -2; dx <= 2; dx++) {
+			for (int dz = -2; dz <= 2; dz++) {
+				int m = Math.max(Math.abs(dx), Math.abs(dz));
+				if (m == 2) level.setBlock(new BlockPos(dx, y0 + 10, dz), slab, 2);
+				else if (m == 1) level.setBlock(new BlockPos(dx, y0 + 10, dz), main, 2);
+			}
+		}
+		level.setBlock(new BlockPos(0, y0 + 10, 0), seaLamp, 2);
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				if (dx == 0 && dz == 0) {
+					level.setBlock(new BlockPos(0, y0 + 11, 0),
+						warmFlame ? Blocks.NETHERRACK.defaultBlockState() : Blocks.SOUL_SAND.defaultBlockState(), 2);
+					level.setBlock(new BlockPos(0, y0 + 12, 0),
+						warmFlame ? Blocks.FIRE.defaultBlockState() : Blocks.SOUL_FIRE.defaultBlockState(), 2);
+				} else {
+					level.setBlock(new BlockPos(dx, y0 + 11, dz), slab, 2);
 				}
 			}
 		}
@@ -571,7 +712,7 @@ public final class AgeStructureGenerator {
 		int dzTotal = hub.centerZ();
 		int steps = Math.max(24, y0 - 25);
 		BlockState stairStone = pal.buildStone().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState light = pal.lanternBlock().defaultBlockState();
 
 		for (int i = 0; i <= steps; i++) {
 			double t = (double) i / steps;
@@ -608,7 +749,7 @@ public final class AgeStructureGenerator {
 
 		// Shared WorldLayout registry for Pass 1 (Dais + Settlements) -> Pass 2 (Roads, Bridges, Harbors & 3x3 Undercrofts!)
 		StructureNodeGraph.WorldLayout layout = new StructureNodeGraph.WorldLayout();
-		int daisY = oreCavern ? 48 : computeSafeGroundY(level, 0, 0);
+		int daisY = oreCavern ? 42 : computeSafeGroundY(level, 0, 0);
 		int daisHalf = (cfg.resolvedDaisStyle() == DaisStyle.CANTILEVERED) ? 12 : 9;
 		layout.daisNode = computeDaisExitNode(level, cfg);
 		layout.registerBuilding(new StructureNodeGraph.PlotFootprint(-daisHalf, daisHalf, -daisHalf, daisHalf, daisY, daisY + 13, 4, "arrival_dais"));
@@ -629,11 +770,15 @@ public final class AgeStructureGenerator {
 			if (ruined) {
 				applyPostCivWeathering(level, 0, AgeChunkGenerator.SEA_LEVEL + 4, 54, 42, 26, r);
 			}
+			refreshConnectedBlocks(level, -52, AgeChunkGenerator.SEA_LEVEL - 4, -18, 52, AgeChunkGenerator.SEA_LEVEL + 44, 118);
 		} else if (cfg.hasCivilizationStructures()) {
 			for (AgeConfig.TribeInfo tribe : tribes) {
 				int sy;
 				if (tribe.underground()) {
 					sy = 25;
+					if (mars) {
+						buildMarsCavernVaultAndAirlock(level, tribe.centerX(), sy, tribe.centerZ(), daisY, pal);
+					}
 					buildOrganicVillage(level, tribe.centerX(), sy, tribe.centerZ(), cfg, pal, tribe, VillageStyle.UNDERGROUND_CAVERN, layout);
 				} else if (tribe.treetop() || style == VillageStyle.TREE_FORT) {
 					sy = computeSafeGroundY(level, tribe.centerX(), tribe.centerZ());
@@ -648,6 +793,9 @@ public final class AgeStructureGenerator {
 				if (ruined) {
 					applyPostCivWeathering(level, tribe.centerX(), sy, tribe.centerZ(), 52, 24, r);
 				}
+				refreshConnectedBlocks(level,
+					tribe.centerX() - 48, sy - 4, tribe.centerZ() - 48,
+					tribe.centerX() + 48, sy + 32, tribe.centerZ() + 48);
 			}
 
 			// 2. Pass 2 — Cohesive Node-Graph Infrastructure:
@@ -700,6 +848,7 @@ public final class AgeStructureGenerator {
 					if (mars || ruined) {
 						applyPostCivWeathering(level, rx, ry, rz, 12, 18, r);
 					}
+					refreshConnectedBlocks(level, rx - 10, ry - 2, rz - 10, rx + 10, ry + 20, rz + 10);
 				}
 			}
 		}
@@ -711,6 +860,91 @@ public final class AgeStructureGenerator {
 
 		// 4. Build Environment-Matched Major Discovery OR Compact Pocket Vault Lost Age Landmarks!
 		MajorDiscoveryGenerator.buildDiscoveryOrLostLandmarks(level, state);
+	}
+
+	/**
+	 * Carves a vaulted Red-Stone Martian Underground Cavern Dome (red sandstone, terracotta & red nether brick ribs)
+	 * and a sheltered Airlock Descent Stairwell right from the weathered Mars Dais down into the safe cavern colony!
+	 */
+	private static void buildMarsCavernVaultAndAirlock(
+		ServerLevel level, int cx, int cy, int cz, int daisY, AgePalette.BlockPalette pal
+	) {
+		BlockState redSand = Blocks.RED_SANDSTONE.defaultBlockState();
+		BlockState smoothRed = Blocks.SMOOTH_RED_SANDSTONE.defaultBlockState();
+		BlockState cutRed = Blocks.CUT_RED_SANDSTONE.defaultBlockState();
+		BlockState terra = Blocks.TERRACOTTA.defaultBlockState();
+		BlockState redBrick = Blocks.RED_NETHER_BRICKS.defaultBlockState();
+		BlockState stair = Blocks.RED_SANDSTONE_STAIRS.defaultBlockState();
+		BlockState lantern = Blocks.LANTERN.defaultBlockState();
+
+		for (int dx = -36; dx <= 36; dx++) {
+			for (int dz = -36; dz <= 36; dz++) {
+				double d = Math.hypot(dx, dz);
+				if (d > 36.5) continue;
+				double norm = d / 36.5;
+				int domeH = (int) Math.round(5.0 + Math.sqrt(Math.max(0.0, 1.0 - norm * norm)) * 12.0);
+				level.setBlock(new BlockPos(cx + dx, cy - 1, cz + dz), terra, 2);
+				level.setBlock(new BlockPos(cx + dx, cy, cz + dz), ((dx + dz) & 3) == 0 ? cutRed : redSand, 2);
+				for (int dy = 1; dy <= domeH; dy++) {
+					level.setBlock(new BlockPos(cx + dx, cy + dy, cz + dz), Blocks.AIR.defaultBlockState(), 2);
+				}
+				boolean rib = (Math.abs(dx) <= 1 || Math.abs(dz) <= 1 || Math.abs(Math.abs(dx) - Math.abs(dz)) <= 1);
+				level.setBlock(new BlockPos(cx + dx, cy + domeH + 1, cz + dz), rib ? redBrick : smoothRed, 2);
+				level.setBlock(new BlockPos(cx + dx, cy + domeH + 2, cz + dz), terra, 2);
+				if (rib && (Math.abs(dx) % 10 == 0 || Math.abs(dz) % 10 == 0) && domeH >= 10) {
+					level.setBlock(new BlockPos(cx + dx, cy + domeH, cz + dz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+				}
+			}
+		}
+
+		// Sheltered Surface Airlock Bunker beside Mars Dais at (0, daisY, 15) descending to underground Martian Colony!
+		int startZ = 15;
+		int drop = Math.max(12, daisY - cy);
+		for (int dx = -3; dx <= 3; dx++) {
+			for (int dz = -2; dz <= 2; dz++) {
+				boolean wall = Math.abs(dx) == 3 || Math.abs(dz) == 2;
+				for (int dy = 0; dy <= 4; dy++) {
+					BlockPos p = new BlockPos(dx, daisY + dy, startZ + dz);
+					if (dy == 4) {
+						level.setBlock(p, redBrick, 2);
+					} else if (wall) {
+						if (dz == -2 && Math.abs(dx) <= 1 && dy >= 1 && dy <= 3) {
+							level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+						} else {
+							level.setBlock(p, smoothRed, 2);
+						}
+					} else if (dy >= 1) {
+						level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+					}
+				}
+			}
+		}
+		level.setBlock(new BlockPos(0, daisY + 3, startZ - 2), lantern, 2);
+
+		for (int i = 0; i <= drop; i++) {
+			int curY = daisY - i;
+			int curZ = startZ + 1 + i;
+			for (int ox = -2; ox <= 2; ox++) {
+				boolean sideWall = Math.abs(ox) == 2;
+				level.setBlock(new BlockPos(ox, curY - 1, curZ), smoothRed, 2);
+				if (sideWall) {
+					for (int h = 0; h <= 4; h++) {
+						level.setBlock(new BlockPos(ox, curY + h, curZ), (h == 4 ? redBrick : cutRed), 2);
+					}
+				} else {
+					level.setBlock(new BlockPos(ox, curY, curZ),
+						(i == drop) ? smoothRed : stair.setValue(StairBlock.FACING, Direction.NORTH), 2);
+					for (int h = 1; h <= 4; h++) {
+						level.setBlock(new BlockPos(ox, curY + h, curZ), Blocks.AIR.defaultBlockState(), 2);
+					}
+					level.setBlock(new BlockPos(ox, curY + 5, curZ), redBrick, 2);
+				}
+			}
+			if (i % 5 == 2) {
+				level.setBlock(new BlockPos(-1, curY + 3, curZ), lantern, 2);
+				level.setBlock(new BlockPos(1, curY + 3, curZ), lantern, 2);
+			}
+		}
 	}
 
 	/**
@@ -729,7 +963,7 @@ public final class AgeStructureGenerator {
 		AgeChunkGenerator ageGen = (level.getChunkSource().getGenerator() instanceof AgeChunkGenerator g) ? g : null;
 		BlockState road = pal.buildStone().defaultBlockState();
 		BlockState roadAlt = pal.buildPolished().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState light = pal.lanternBlock().defaultBlockState();
 		BlockState banner = getFactionBanner(tribe.emblem());
 
 		List<Box2D> occupied = new ArrayList<>();
@@ -1032,7 +1266,7 @@ public final class AgeStructureGenerator {
 		BlockState curb = pal.buildSlab().defaultBlockState();
 		BlockState stair = pal.buildStair().defaultBlockState();
 		BlockState wall = pal.buildWall().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState light = pal.lanternBlock().defaultBlockState();
 		Direction perp = moveDir.getClockWise();
 		int curY = startY;
 		int branchStep = (branchCandidates != null) ? Math.max(10, length / 2) : -999;
@@ -1405,7 +1639,7 @@ public final class AgeStructureGenerator {
 			if (groundFoundation) fillFoundationDown(level, porchLampPost.getX(), y0, porchLampPost.getZ(), pal.primaryStoneState(), 10);
 			level.setBlock(new BlockPos(porchLampPost.getX(), y0, porchLampPost.getZ()), pal.buildStone().defaultBlockState(), 2);
 			level.setBlock(porchLampPost, pal.fenceBlock().defaultBlockState(), 2);
-			level.setBlock(porchLampPost.above(), pal.lightBlock().defaultBlockState(), 2);
+			level.setBlock(porchLampPost.above(), pal.lanternBlock().defaultBlockState(), 2);
 		}
 
 		// Cozy exterior window planter boxes on homes (flower pots on ledges!)
@@ -1854,7 +2088,7 @@ public final class AgeStructureGenerator {
 		BlockState fence = pal.fenceBlock().defaultBlockState();
 		BlockState stair = pal.woodStairBlock().defaultBlockState();
 		BlockState leaves = pal.leavesBlock().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState light = pal.lanternBlock().defaultBlockState();
 		BlockState banner = getFactionBanner(tribe.emblem());
 		Random rand = new Random(cfg.seed() ^ (tribe.tribeId() * 0x4B1D2C3EL));
 
@@ -2050,6 +2284,7 @@ public final class AgeStructureGenerator {
 				buildCanopyBridge(level, a[0], a[1], a[2], b[0], b[1], b[2], Math.max(a[3], b[3]) + 2, pal);
 			}
 		}
+		refreshConnectedBlocks(level, cx - 32, baseDeckY, cz - 32, cx + 32, canopyY + 12, cz + 32);
 	}
 
 	private static void buildCanopyBridge(ServerLevel level, int x1, int y1, int z1, int x2, int y2, int z2, int targetHalfW, AgePalette.BlockPalette pal) {
@@ -2057,7 +2292,7 @@ public final class AgeStructureGenerator {
 		int steps = Math.max(1, (int) Math.ceil(dist * 1.4)); // Oversample so diagonal walkways have ZERO gaps!
 		BlockState plank = pal.plankBlock().defaultBlockState();
 		BlockState fence = pal.fenceBlock().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState light = pal.lanternBlock().defaultBlockState();
 
 		double perpX = -(z2 - z1) / Math.max(1.0, dist);
 		double perpZ = (x2 - x1) / Math.max(1.0, dist);

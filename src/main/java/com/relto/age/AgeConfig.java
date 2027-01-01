@@ -543,28 +543,33 @@ public record AgeConfig(
 		}
 
 		List<TribeInfo> existingTribes = resolveTribes();
-		double bestAngle = r.nextDouble() * Math.PI * 2.0;
-		for (int attempt = 0; attempt < 8; attempt++) {
-			double cand = r.nextDouble() * Math.PI * 2.0;
-			int dist = (worldScope == WorldScope.SINGLE_ISLAND) ? (130 + r.nextInt(30)) : (170 + r.nextInt(50));
-			int cx = (int) Math.round(Math.cos(cand) * dist);
-			int cz = (int) Math.round(Math.sin(cand) * dist);
+		double oppBase = existingTribes.isEmpty()
+			? (r.nextDouble() * Math.PI * 2.0)
+			: Math.atan2(-existingTribes.get(0).centerZ(), -existingTribes.get(0).centerX());
+		double bestAngle = oppBase;
+		int bestDist = (worldScope == WorldScope.SINGLE_ISLAND) ? (190 + r.nextInt(60)) : (240 + r.nextInt(100));
+		for (int attempt = 0; attempt < 16; attempt++) {
+			double spread = (attempt < 8) ? ((r.nextDouble() - 0.5) * 1.35) : (r.nextDouble() * Math.PI * 2.0);
+			double cand = oppBase + spread;
+			int candDist = (worldScope == WorldScope.SINGLE_ISLAND) ? (190 + r.nextInt(60)) : (240 + r.nextInt(100));
+			int cx = (int) Math.round(Math.cos(cand) * candDist);
+			int cz = (int) Math.round(Math.sin(cand) * candDist);
 			boolean clear = true;
 			for (TribeInfo t : existingTribes) {
-				if (Math.hypot(cx - t.centerX(), cz - t.centerZ()) < 88.0) {
+				if (Math.hypot(cx - t.centerX(), cz - t.centerZ()) < 180.0) {
 					clear = false;
 					break;
 				}
 			}
 			if (clear) {
 				bestAngle = cand;
+				bestDist = candDist;
 				break;
 			}
 		}
 
-		int dist = (worldScope == WorldScope.SINGLE_ISLAND) ? (130 + r.nextInt(30)) : (170 + r.nextInt(50));
-		int dx = (int) Math.round(Math.cos(bestAngle) * dist);
-		int dz = (int) Math.round(Math.sin(bestAngle) * dist);
+		int dx = (int) Math.round(Math.cos(bestAngle) * bestDist);
+		int dz = (int) Math.round(Math.sin(bestAngle) * bestDist);
 
 		LostAgePreset reward = (type == MajorDiscoveryType.SCRIBES_VAULT && r.nextFloat() < 0.60f)
 			? LostAgePreset.EVERBLOOM_SANCTUARY
@@ -624,7 +629,7 @@ public record AgeConfig(
 		boolean floating = (terrainRelief == TerrainRelief.FLOATING_ISLES || worldStyle == WorldStyle.END);
 		boolean singularSetPiece = (vStyle == VillageStyle.SEA_CITADEL || vStyle == VillageStyle.CANYON_SANCTUARY || vStyle == VillageStyle.CHANNELWOOD_BOG);
 
-		int tribeCount = (worldScope == WorldScope.SINGLE_ISLAND || floating || singularSetPiece) ? 1 : 2;
+		int tribeCount = (worldScope == WorldScope.SINGLE_ISLAND || floating || singularSetPiece || underground) ? 1 : 2;
 		TribeEmblem[] emblems = TribeEmblem.values();
 		int e1 = r.nextInt(emblems.length);
 		int e2 = (e1 + 1 + r.nextInt(emblems.length - 1)) % emblems.length;
@@ -632,6 +637,7 @@ public record AgeConfig(
 		String[] tribePrefixes = {"Alder", "Kora", "Vela", "Tala", "Ochre", "Benth", "Cinder", "Brine", "Solis", "Vesper"};
 		String[] tribeSuffixes = {"Clan", "Order", "Keepers", "Folk", "Seekers", "Guild"};
 
+		int firstCardinal = -1;
 		for (int i = 0; i < tribeCount; i++) {
 			TribeEmblem emblem = emblems[i == 0 ? e1 : e2];
 			float hostileOdds = (indigenousType == IndigenousType.PIGLINS_HOGLINS ? 0.68f : 0.25f) + resourceFocus.unrestBonus;
@@ -655,13 +661,16 @@ public record AgeConfig(
 				cx = 0;
 				cz = 40;
 			} else {
-				// Snap settlement hub onto clean cardinal-favored grid coordinates so Dais -> Gatehouse roads align cleanly!
-				int cardinalPick = r.nextInt(4);
-				int dist = (i == 0) ? 78 : 156;
-				int jitter = (r.nextInt(3) - 1) * 12;
-				if (i == 1 && !result.isEmpty()) {
-					cardinalPick = (cardinalPick + 2) % 4;
+				// Place Tribe 0 on a clean cardinal axis and Tribe 1 strictly on the TRUE opposite side (265-305 blocks apart!)
+				int cardinalPick;
+				if (i == 0) {
+					firstCardinal = r.nextInt(4);
+					cardinalPick = firstCardinal;
+				} else {
+					cardinalPick = (firstCardinal >= 0) ? ((firstCardinal + 2) % 4) : r.nextInt(4);
 				}
+				int dist = (i == 0) ? 84 : 196;
+				int jitter = (r.nextInt(3) - 1) * 14;
 				switch (cardinalPick) {
 					case 0 -> { cx = jitter; cz = -dist; }
 					case 1 -> { cx = dist; cz = jitter; }

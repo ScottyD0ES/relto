@@ -122,17 +122,7 @@ public final class WorldInfrastructureGenerator {
 			}
 		}
 
-		// 3. Cardinal De-Duplicated Island-to-Island Arched Wooden Bridges (skipped on Floating Islands & dry Mars!)
-		if (!floating && !mars && cfg.worldStyle() == WorldStyle.OVERWORLD && cfg.landWaterRatio() < 88) {
-			connectNearbyIslands(level, ageGen, 0, 0, pal, layout, ruined, rand);
-			for (AgeConfig.TribeInfo tribe : tribes) {
-				if (!tribe.underground()) {
-					connectNearbyIslands(level, ageGen, tribe.centerX(), tribe.centerZ(), pal, layout, ruined, rand);
-				}
-			}
-		}
-
-		// 4. Per-Settlement Cultural Layers: Harbor & Boats (max 1 Lighthouse per bay!), Resource Industry Site, and Post-Town Multi-Node 3x3 Undercroft!
+		// 3. Per-Settlement Cultural Layers: Harbor & Boats (BEFORE island bridges so bridges never span over harbor bays!), Industry Site & Undercrofts!
 		java.util.List<int[]> placedLighthouses = new java.util.ArrayList<>();
 		for (AgeConfig.TribeInfo tribe : tribes) {
 			if (tribe.underground()) continue;
@@ -142,19 +132,29 @@ public final class WorldInfrastructureGenerator {
 				? layout.tribeHubNodes.get(tribe.tribeId())
 				: new StructureNodeGraph.ConnectionNode(tribe.centerX(), sy, tribe.centerZ(), Direction.SOUTH, StructureNodeGraph.NodeKind.PLAZA_HUB, tribe.tribeId());
 
-			// 4a. Elaborate Island Harbor, Boathouse with real moored Boats, Fish-Drying Racks & Single Lighthouse!
+			// 3a. Elaborate Island Harbor, Boathouse with real moored Boats, Fish-Drying Racks & Single Coastal Lighthouse!
 			if (!floating && !mars && cfg.worldStyle() == WorldStyle.OVERWORLD) {
 				tryBuildCoastalHarborAndLighthouse(level, ageGen, tribe.centerX(), tribe.centerZ(), hubNode, cfg, pal, layout, placedLighthouses, ruined, rand);
 			}
 
-			// 4b. Resource-Driven Civilization Industry Site (skipped on Mars surface — surface is degraded ruins only!)
+			// 3b. Resource-Driven Civilization Industry Site (skipped on Mars surface — surface is degraded ruins only!)
 			if (!floating && !mars && (cfg.resourceAbundance() >= 50 || cfg.resourceFocus() != ResourceFocus.AUTO)) {
 				buildCivilizationIndustrySite(level, ageGen, tribe, hubNode, cfg, pal, layout, ruined, rand);
 			}
 
-			// 4c. Post-Town Multi-Node 3x3 Themed Undercroft Tunnel Network (strictly clear of topside buildings!)
+			// 3c. Post-Town Multi-Node 3x3 Themed Undercroft Tunnel Network (strictly clear of topside buildings!)
 			if (!floating && !tribe.treetop() && sy >= AgeChunkGenerator.SEA_LEVEL + 2) {
 				StructureNodeGraph.buildMultiNodeUndercroft(level, tribe.tribeId(), tribe.centerX(), sy, tribe.centerZ(), cfg, pal, layout, ruined, rand);
+			}
+		}
+
+		// 4. Cardinal De-Duplicated Island-to-Island Arched Wooden Bridges (strictly clear of registered Harbors & Bridges!)
+		if (!floating && !mars && cfg.worldStyle() == WorldStyle.OVERWORLD && cfg.landWaterRatio() < 88) {
+			connectNearbyIslands(level, ageGen, 0, 0, pal, layout, ruined, rand);
+			for (AgeConfig.TribeInfo tribe : tribes) {
+				if (!tribe.underground()) {
+					connectNearbyIslands(level, ageGen, tribe.centerX(), tribe.centerZ(), pal, layout, ruined, rand);
+				}
 			}
 		}
 	}
@@ -182,7 +182,7 @@ public final class WorldInfrastructureGenerator {
 		BlockState plank = pal.plankBlock().defaultBlockState();
 		BlockState log = pal.logBlock().defaultBlockState();
 		BlockState fence = pal.fenceBlock().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState light = pal.lanternBlock().defaultBlockState();
 
 		int bridgeDeckY = AgeChunkGenerator.SEA_LEVEL + 3; // High enough for boats to pass right underneath!
 
@@ -294,8 +294,9 @@ public final class WorldInfrastructureGenerator {
 				int midX = (ax + bx) / 2;
 				int midZ = (az + bz) / 2;
 
-				// De-duplicate against already-built Dais/Village/Island bridges so parallel bridges never stack!
-				if (layout != null && (layout.hasBridgeNear(ax, az, 24) || layout.hasBridgeNear(midX, midZ, 24) || layout.hasBridgeNear(bx, bz, 24))) {
+				// De-duplicate against already-built bridges AND keep strictly clear of registered Harbors & Docks!
+				if (layout != null && (layout.hasBridgeNear(ax, az, 26) || layout.hasBridgeNear(midX, midZ, 26) || layout.hasBridgeNear(bx, bz, 26)
+					|| layout.overlapsBuilding(ax, az, 22) || layout.overlapsBuilding(midX, midZ, 18) || layout.overlapsBuilding(bx, bz, 22))) {
 					continue;
 				}
 				int nearShoreY = Math.max(AgeChunkGenerator.SEA_LEVEL + 1, ageGen.computeSurfaceY(ax, az));
@@ -418,8 +419,8 @@ public final class WorldInfrastructureGenerator {
 		AgeConfig cfg, AgePalette.BlockPalette pal, StructureNodeGraph.WorldLayout layout,
 		java.util.List<int[]> placedLighthouses, boolean ruined, Random r
 	) {
-		int minDist = (cfg.resolvedVillageStyle() == VillageStyle.WALLED_COMPOUND) ? 46 : 24;
-		int maxDist = (cfg.resolvedVillageStyle() == VillageStyle.WALLED_COMPOUND) ? 74 : 58;
+		int minDist = (cfg.resolvedVillageStyle() == VillageStyle.WALLED_COMPOUND) ? 46 : 20;
+		int maxDist = (cfg.resolvedVillageStyle() == VillageStyle.WALLED_COMPOUND) ? 84 : 76;
 		// Search outward from town for a true shoreline opening onto open water (never clipping a Walled Compound!)
 		for (int dirIdx = 0; dirIdx < 4; dirIdx++) {
 			Direction dir = Direction.from2DDataValue(dirIdx);
@@ -456,24 +457,24 @@ public final class WorldInfrastructureGenerator {
 		BlockState log = pal.logBlock().defaultBlockState();
 		BlockState fence = pal.fenceBlock().defaultBlockState();
 		BlockState slab = pal.buildSlab().defaultBlockState();
-		BlockState light = pal.lightBlock().defaultBlockState();
+		BlockState light = pal.lanternBlock().defaultBlockState();
 
-		// 1. Wide Quay Wharf & 2 Long Finger Piers jutting into the harbor!
-		for (int along = -2; along <= 14; along++) {
-			int halfW = (along <= 3) ? 6 : 2;
+		// 1. Wide Quay Wharf & Generous Main Pier jutting cleanly into the harbor!
+		for (int along = -2; along <= 16; along++) {
+			int halfW = (along <= 4) ? 6 : 3;
 			for (int w = -halfW; w <= halfW; w++) {
 				int px = sx + outDir.getStepX() * along + side.getStepX() * w;
 				int pz = sz + outDir.getStepZ() * along + side.getStepZ() * w;
 				if (ruined && along > 6 && r.nextInt(7) == 0) continue;
 				level.setBlock(new BlockPos(px, dockY, pz), plank, 2);
 				for (int dy = 1; dy <= 5; dy++) level.setBlock(new BlockPos(px, dockY + dy, pz), Blocks.AIR.defaultBlockState(), 2);
-				if ((Math.abs(w) == halfW && along % 4 == 0) || along == 14) {
+				if ((Math.abs(w) == halfW && along % 4 == 0) || along == 16) {
 					AgeStructureGenerator.fillFoundationDown(level, px, dockY, pz, log, 18);
 				}
 			}
-			// Mooring bollards & lanterns along the main pier
-			if (along == 6 || along == 12) {
-				for (int s : new int[]{-2, 2}) {
+			// Mooring bollards & sleek lanterns along the main pier
+			if (along == 6 || along == 14) {
+				for (int s : new int[]{-3, 3}) {
 					int lx = sx + outDir.getStepX() * along + side.getStepX() * s;
 					int lz = sz + outDir.getStepZ() * along + side.getStepZ() * s;
 					level.setBlock(new BlockPos(lx, dockY + 1, lz), fence, 2);
@@ -482,23 +483,24 @@ public final class WorldInfrastructureGenerator {
 			}
 		}
 
-		// 2. Covered Boathouse Slip on the right side of the pier + 2 REAL MOORED RIDEABLE BOATS!
-		for (int along = 5; along <= 11; along++) {
-			for (int w = 3; w <= 6; w++) {
+		// 2. Covered Boathouse Slip + 3 REAL MOORED RIDEABLE BOATS!
+		for (int along = 6; along <= 13; along++) {
+			for (int w = 4; w <= 7; w++) {
 				int bx = sx + outDir.getStepX() * along + side.getStepX() * w;
 				int bz = sz + outDir.getStepZ() * along + side.getStepZ() * w;
 				for (int dy = 1; dy <= 4; dy++) level.setBlock(new BlockPos(bx, dockY + dy, bz), Blocks.AIR.defaultBlockState(), 2);
 				level.setBlock(new BlockPos(bx, dockY + 4, bz), slab, 2);
-				if (w == 6 && (along == 5 || along == 11)) {
+				if (w == 7 && (along == 6 || along == 13)) {
 					AgeStructureGenerator.fillFoundationDown(level, bx, dockY + 3, bz, log, 18);
 				}
 			}
 		}
 		if (!ruined) {
-			for (int bIdx : new int[]{7, 10}) {
-				int boatX = sx + outDir.getStepX() * bIdx + side.getStepX() * 4;
-				int boatZ = sz + outDir.getStepZ() * bIdx + side.getStepZ() * 4;
-				var boat = (bIdx == 7 ? EntityTypes.OAK_CHEST_BOAT : EntityTypes.OAK_BOAT).create(level, EntitySpawnReason.STRUCTURE);
+			int[][] boatCoords = {{8, 5, 1}, {12, 5, 0}, {10, -5, 0}};
+			for (int[] bc : boatCoords) {
+				int boatX = sx + outDir.getStepX() * bc[0] + side.getStepX() * bc[1];
+				int boatZ = sz + outDir.getStepZ() * bc[0] + side.getStepZ() * bc[1];
+				var boat = (bc[2] == 1 ? EntityTypes.OAK_CHEST_BOAT : EntityTypes.OAK_BOAT).create(level, EntitySpawnReason.STRUCTURE);
 				if (boat != null) {
 					boat.snapTo(boatX + 0.5, AgeChunkGenerator.SEA_LEVEL + 0.2, boatZ + 0.5, outDir.toYRot(), 0.0f);
 					level.addFreshEntity(boat);
@@ -522,18 +524,19 @@ public final class WorldInfrastructureGenerator {
 			if (r.nextInt(3) == 0) chest.setItem(5, new ItemStack(Items.NAUTILUS_SHELL, 1));
 		}
 
-		// 4. Floating Sea-Lantern Channel Buoys guiding ships out into open water!
-		for (int buoy = 20; buoy <= 32; buoy += 6) {
-			int bx = sx + outDir.getStepX() * buoy + side.getStepX() * (buoy == 26 ? 3 : -3);
-			int bz = sz + outDir.getStepZ() * buoy + side.getStepZ() * (buoy == 26 ? 3 : -3);
+		// 4. Floating Lantern Channel Buoys guiding ships out into open water (skipping bridges!)
+		for (int buoy = 22; buoy <= 34; buoy += 6) {
+			int bx = sx + outDir.getStepX() * buoy + side.getStepX() * (buoy == 28 ? 3 : -3);
+			int bz = sz + outDir.getStepZ() * buoy + side.getStepZ() * (buoy == 28 ? 3 : -3);
+			if (layout != null && layout.hasBridgeNear(bx, bz, 12)) continue;
 			level.setBlock(new BlockPos(bx, AgeChunkGenerator.SEA_LEVEL, bz), plank, 2);
 			level.setBlock(new BlockPos(bx, AgeChunkGenerator.SEA_LEVEL + 1, bz), fence, 2);
-			if (!ruined) level.setBlock(new BlockPos(bx, AgeChunkGenerator.SEA_LEVEL + 2, bz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+			if (!ruined) level.setBlock(new BlockPos(bx, AgeChunkGenerator.SEA_LEVEL + 2, bz), light, 2);
 		}
 
-		// 5. Max ONE Coastal Lighthouse per settlement/bay (skip if another lighthouse already stands within 180 blocks!)
-		int lx = sx - outDir.getStepX() * 4 + side.getStepX() * (-7);
-		int lz = sz - outDir.getStepZ() * 4 + side.getStepZ() * (-7);
+		// 5. Max ONE Coastal Lighthouse anchored right on the shoreline headland (skip if another stands within 180 blocks!)
+		int lx = sx + outDir.getStepX() * 2 + side.getStepX() * (-8);
+		int lz = sz + outDir.getStepZ() * 2 + side.getStepZ() * (-8);
 		boolean lighthouseNearby = false;
 		if (placedLighthouses != null) {
 			for (int[] existing : placedLighthouses) {
@@ -544,15 +547,15 @@ public final class WorldInfrastructureGenerator {
 			}
 		}
 		if (!lighthouseNearby) {
-			int ly = AgeStructureGenerator.computeSafeGroundY(level, lx, lz);
-			buildWalkableLighthouse(level, lx, ly, lz, outDir, pal, ruined);
+			int ly = Math.max(AgeChunkGenerator.SEA_LEVEL + 1, AgeStructureGenerator.computeSafeGroundY(level, lx, lz));
+			buildWalkableLighthouse(level, lx, ly, lz, side, pal, ruined);
 			if (placedLighthouses != null) placedLighthouses.add(new int[]{lx, lz});
 			if (layout != null) {
 				layout.registerBuilding(new StructureNodeGraph.PlotFootprint(lx - 3, lx + 3, lz - 3, lz + 3, ly, ly + 19, 1, "coastal_lighthouse"));
 			}
 		}
 		if (layout != null) {
-			layout.registerBuilding(new StructureNodeGraph.PlotFootprint(sx - 7, sx + 7, sz - 7, sz + 7, dockY, dockY + 6, 1, "coastal_harbor"));
+			layout.registerBuilding(new StructureNodeGraph.PlotFootprint(sx - 10, sx + 10, sz - 10, sz + 10, dockY, dockY + 6, 4, "coastal_harbor"));
 		}
 	}
 

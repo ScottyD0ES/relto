@@ -64,12 +64,12 @@ public final class ReltoChunkGenerator extends ChunkGenerator {
 		double dist = Math.hypot(x, z);
 		double maxR = islandRadiusAtAngle(x, z);
 		if (dist > maxR) return Integer.MIN_VALUE;
-		// Wide, completely flat buildable central meadow (radius 28!)
-		if (dist <= 28.0) return ISLAND_SURFACE_Y;
-		double t = (dist - 28.0) / Math.max(1.0, maxR - 28.0);
+		// Wide, completely flat buildable central meadow (radius 34 for residence + 4 corner gazebos!)
+		if (dist <= 34.0) return ISLAND_SURFACE_Y;
+		double t = (dist - 34.0) / Math.max(1.0, maxR - 34.0);
 		double smoothT = t * t * (3.0 - 2.0 * t);
 		// Gentle scenic rolling outer hills tapering toward cliff edge
-		double hill = (noise.fbm2(x * 0.04, z * 0.04, 3) + 0.25) * 6.5 * Math.sin(t * Math.PI);
+		double hill = (noise.fbm2(x * 0.04, z * 0.04, 3) + 0.25) * 5.0 * Math.sin(t * Math.PI);
 		double edgeDrop = smoothT * smoothT * 3.5;
 		return (int) Math.round(ISLAND_SURFACE_Y + hill - edgeDrop);
 	}
@@ -201,12 +201,12 @@ public final class ReltoChunkGenerator extends ChunkGenerator {
 
 		Random rand = new Random(0x52454C54L ^ (cp.x() * 71923L + cp.z() * 39187L));
 
-		// Place tasteful trees ONLY on the outer scenic rim (distance 33..52), keeping the entire flat center open for building!
+		// Place tasteful trees ONLY on the outer scenic rim (distance 37..53), keeping the residence & 4 gazebos clear!
 		for (int i = 0; i < 4; i++) {
 			int tx = minX + 2 + rand.nextInt(12);
 			int tz = minZ + 2 + rand.nextInt(12);
 			double d = Math.hypot(tx, tz);
-			if (d < 33.0 || d > 52.0) continue;
+			if (d < 37.0 || d > 53.0) continue;
 			int ty = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, tx, tz);
 			BlockPos p = new BlockPos(tx, ty, tz);
 			if (ty > 70 && level.getBlockState(p.below()).is(Blocks.GRASS_BLOCK)) {
@@ -214,12 +214,12 @@ public final class ReltoChunkGenerator extends ChunkGenerator {
 			}
 		}
 
-		// Subtle wildflowers & boulders on the outer hills (leaving central radius 26 clean & flat!)
+		// Subtle wildflowers & short blue grass on the outer hills (leaving central radius 35 clean!)
 		for (int lx = 1; lx < 15; lx += 3) {
 			for (int lz = 1; lz < 15; lz += 3) {
 				int wx = minX + lx, wz = minZ + lz;
 				double d = Math.hypot(wx, wz);
-				if (d < 29.0 || d > 54.0) continue;
+				if (d < 35.0 || d > 54.0) continue;
 				int ty = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, wx, wz);
 				BlockPos p = new BlockPos(wx, ty, wz);
 				if (level.getBlockState(p.below()).is(Blocks.GRASS_BLOCK) && level.getBlockState(p).isAir()) {
@@ -235,8 +235,8 @@ public final class ReltoChunkGenerator extends ChunkGenerator {
 	private static void placeSanctuaryTree(WorldGenLevel level, BlockPos base, Random rand) {
 		int height = 6 + rand.nextInt(4);
 		boolean oak = rand.nextBoolean();
-		BlockState log = oak ? Blocks.OAK_LOG.defaultBlockState() : Blocks.SPRUCE_LOG.defaultBlockState();
-		BlockState leaves = oak ? Blocks.AZALEA_LEAVES.defaultBlockState() : Blocks.SPRUCE_LEAVES.defaultBlockState();
+		BlockState log = oak ? Blocks.OAK_LOG.defaultBlockState() : Blocks.DARK_OAK_LOG.defaultBlockState();
+		BlockState leaves = oak ? Blocks.OAK_LEAVES.defaultBlockState() : Blocks.DARK_OAK_LEAVES.defaultBlockState();
 		for (int y = 0; y < height; y++) {
 			level.setBlock(base.above(y), log, 2);
 		}

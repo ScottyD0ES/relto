@@ -47,6 +47,10 @@ public final class HostilityEcology {
 			// 2. Planet-Wide Hostile Ecology
 			if (cfg.hostilityLevel() == HostilityLevel.SANCTUARY) continue;
 
+			boolean marsSurface = (cfg.primaryBiome() == PrimaryBiome.RED_WASTELAND && player.getY() > 44.0);
+			// Mars underground caverns stay sheltered from surface Phantoms & dust-storm predators!
+			if (cfg.primaryBiome() == PrimaryBiome.RED_WASTELAND && player.getY() <= 44.0) continue;
+
 			long skyTime = state.getEffectiveSkyTime();
 			boolean isNight = skyTime >= 12800L && skyTime <= 23200L;
 			boolean isWinter = state.getCurrentSeason() == Season.WINTER;
@@ -54,16 +58,21 @@ public final class HostilityEcology {
 
 			int cap = switch (cfg.hostilityLevel()) {
 				case SANCTUARY -> 0;
-				case NOCTURNAL -> isNight ? (isWinter ? 8 : 5) : 0;
-				case WILD -> isNight ? 9 : 3;
-				case PERILOUS -> isNight ? 13 : 7;
+				case NOCTURNAL -> (isNight || marsSurface) ? (isWinter ? 8 : 5) : 0;
+				case WILD -> (isNight || marsSurface) ? 9 : 3;
+				case PERILOUS -> (isNight || marsSurface) ? 13 : 7;
 			};
 			if (isCritical) cap += 3;
 
 			if (existingHostiles < cap) {
-				EntityType<? extends Mob> predator = (isCritical && rand.nextInt(3) == 0)
-					? (rand.nextBoolean() ? EntityTypes.ENDERMAN : EntityTypes.PHANTOM)
-					: pickNativePredator(cfg, rand);
+				EntityType<? extends Mob> predator;
+				if (marsSurface && rand.nextInt(10) < 6) {
+					predator = EntityTypes.PHANTOM; // Spooky patrolling Phantoms swooping across the red Martian sky!
+				} else if (isCritical && rand.nextInt(3) == 0) {
+					predator = rand.nextBoolean() ? EntityTypes.ENDERMAN : EntityTypes.PHANTOM;
+				} else {
+					predator = pickNativePredator(cfg, rand);
+				}
 				spawnNearPlayer(level, player, predator, rand, true);
 			}
 		}
@@ -81,7 +90,8 @@ public final class HostilityEcology {
 			return r.nextInt(3) == 0 ? EntityTypes.PHANTOM : EntityTypes.ENDERMAN;
 		}
 		return switch (cfg.primaryBiome()) {
-			case RED_WASTELAND, CRIMSON_SAVANNA, GOLDEN_DESERT -> r.nextInt(3) == 0 ? EntityTypes.SPIDER : (r.nextBoolean() ? EntityTypes.HUSK : EntityTypes.SKELETON);
+			case RED_WASTELAND -> r.nextInt(2) == 0 ? EntityTypes.PHANTOM : (r.nextBoolean() ? EntityTypes.HUSK : EntityTypes.SKELETON);
+			case CRIMSON_SAVANNA, GOLDEN_DESERT -> r.nextInt(3) == 0 ? EntityTypes.SPIDER : (r.nextBoolean() ? EntityTypes.HUSK : EntityTypes.SKELETON);
 			case GLACIAL_TUNDRA -> r.nextBoolean() ? EntityTypes.STRAY : EntityTypes.SPIDER;
 			case AMBER_CANOPY, VIOLET_CANOPY, LUMINOUS_GLADE, SPIRAL_FEN, ROSE_CHASM, KADISH_TITANWOOD, TELEDAHN_LAGOON -> switch (r.nextInt(3)) {
 				case 0 -> EntityTypes.BOGGED;
@@ -125,11 +135,13 @@ public final class HostilityEcology {
 		int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
 		if (sy <= level.getMinY() + 4) return;
 		BlockPos pos = new BlockPos(sx, sy, sz);
-		if (hostile && level.getMaxLocalRawBrightness(pos) > 10) return; // Well-lit lantern streets stay safe!
+		boolean isPhantom = (type == EntityTypes.PHANTOM);
+		if (hostile && !isPhantom && level.getMaxLocalRawBrightness(pos) > 10) return; // Well-lit lantern streets stay safe!
 
 		Mob mob = type.create(level, EntitySpawnReason.NATURAL);
 		if (mob != null) {
-			mob.snapTo(sx + 0.5, sy, sz + 0.5, r.nextFloat() * 360.0f, 0.0f);
+			double spawnY = isPhantom ? (sy + 14.0 + r.nextInt(10)) : sy;
+			mob.snapTo(sx + 0.5, spawnY, sz + 0.5, r.nextFloat() * 360.0f, 0.0f);
 			level.addFreshEntity(mob);
 		}
 	}

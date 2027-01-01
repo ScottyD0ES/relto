@@ -50,6 +50,16 @@ public final class AgePalette {
 		public BlockState surfaceTopState() { return surfaceTop.defaultBlockState(); }
 		public BlockState subsurfaceState() { return subsurface.defaultBlockState(); }
 		public BlockState fluidState() { return fluidBlock.defaultBlockState(); }
+
+		/** Compact sleek lantern for fence posts, railings, roads, stairs, catwalks & porches (never bulky cubes). */
+		public Block lanternBlock() {
+			if (lightBlock == Blocks.SOUL_LANTERN || lightBlock == Blocks.PEARLESCENT_FROGLIGHT
+				|| lightBlock == Blocks.SEA_LANTERN
+				|| glassBlock == Blocks.STAINED_GLASS.cyan() || glassBlock == Blocks.STAINED_GLASS.purple()) {
+				return Blocks.SOUL_LANTERN;
+			}
+			return Blocks.LANTERN;
+		}
 	}
 
 	private AgePalette() {}
@@ -69,7 +79,7 @@ public final class AgePalette {
 					Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BRICKS, Blocks.SMOOTH_QUARTZ_SLAB, Blocks.SMOOTH_QUARTZ_STAIRS, Blocks.DIORITE_WALL,
 					Blocks.QUARTZ_PILLAR, Blocks.LAPIS_BLOCK, Blocks.DARK_OAK_LOG, Blocks.BIRCH_PLANKS, Blocks.BIRCH_FENCE,
 					Blocks.BIRCH_DOOR, Blocks.BIRCH_STAIRS,
-					Blocks.AZALEA_LEAVES, Blocks.SEA_LANTERN, Blocks.STAINED_GLASS.lightBlue())
+					Blocks.OAK_LEAVES, Blocks.SEA_LANTERN, Blocks.STAINED_GLASS.lightBlue())
 				: new BlockPalette(
 					Blocks.STONE, Blocks.DEEPSLATE, Blocks.GRASS_BLOCK, Blocks.DIRT, fluid,
 					Blocks.STONE_BRICKS, Blocks.CHISELED_STONE_BRICKS, Blocks.STONE_BRICK_SLAB, Blocks.STONE_BRICK_STAIRS, Blocks.STONE_BRICK_WALL,
@@ -79,17 +89,17 @@ public final class AgePalette {
 
 			case HIGHLAND_PEAKS -> new BlockPalette(
 				Blocks.STONE, Blocks.DEEPSLATE, Blocks.GRASS_BLOCK, Blocks.COARSE_DIRT, fluid,
-				Blocks.SMOOTH_SANDSTONE, Blocks.CHISELED_SANDSTONE, Blocks.SANDSTONE_SLAB, Blocks.SANDSTONE_STAIRS, Blocks.SANDSTONE_WALL,
-				Blocks.CUT_SANDSTONE, Blocks.POLISHED_TUFF, Blocks.SPRUCE_LOG, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_FENCE,
-				Blocks.SPRUCE_DOOR, Blocks.SPRUCE_STAIRS,
-				Blocks.SPRUCE_LEAVES, Blocks.LANTERN, Blocks.STAINED_GLASS.lightGray());
+				Blocks.POLISHED_DIORITE, Blocks.CALCITE, Blocks.DIORITE_SLAB, Blocks.DIORITE_STAIRS, Blocks.DIORITE_WALL,
+				Blocks.POLISHED_TUFF, Blocks.CHISELED_TUFF_BRICKS, Blocks.PALE_OAK_LOG, Blocks.PALE_OAK_PLANKS, Blocks.PALE_OAK_FENCE,
+				Blocks.PALE_OAK_DOOR, Blocks.PALE_OAK_STAIRS,
+				Blocks.OAK_LEAVES, Blocks.LANTERN, Blocks.STAINED_GLASS.lightGray());
 
 			case AMBER_CANOPY -> new BlockPalette(
 				Blocks.TUFF, Blocks.DEEPSLATE, Blocks.MUD, Blocks.BASALT, fluid,
 				Blocks.TUFF_BRICKS, Blocks.POLISHED_TUFF, Blocks.TUFF_BRICK_SLAB, Blocks.TUFF_BRICK_STAIRS, Blocks.TUFF_BRICK_WALL,
 				Blocks.BASALT, Blocks.RAW_COPPER_BLOCK, Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_PLANKS, Blocks.DARK_OAK_FENCE,
 				Blocks.DARK_OAK_DOOR, Blocks.DARK_OAK_STAIRS,
-				Blocks.OAK_LEAVES, Blocks.OCHRE_FROGLIGHT, Blocks.STAINED_GLASS.orange());
+				Blocks.MANGROVE_LEAVES, Blocks.OCHRE_FROGLIGHT, Blocks.STAINED_GLASS.orange());
 
 			case CRIMSON_SAVANNA -> new BlockPalette(
 				Blocks.TERRACOTTA, Blocks.DEEPSLATE, Blocks.GRASS_BLOCK, Blocks.DYED_TERRACOTTA.red(), fluid,
@@ -103,14 +113,14 @@ public final class AgePalette {
 				Blocks.POLISHED_DIORITE, Blocks.CALCITE, Blocks.DIORITE_SLAB, Blocks.DIORITE_STAIRS, Blocks.DIORITE_WALL,
 				Blocks.POLISHED_DEEPSLATE, Blocks.SEA_LANTERN, Blocks.DARK_OAK_LOG, Blocks.PALE_OAK_PLANKS, Blocks.PALE_OAK_FENCE,
 				Blocks.PALE_OAK_DOOR, Blocks.PALE_OAK_STAIRS,
-				Blocks.BIRCH_LEAVES, Blocks.PEARLESCENT_FROGLIGHT, Blocks.STAINED_GLASS.white());
+				Blocks.JUNGLE_LEAVES, Blocks.PEARLESCENT_FROGLIGHT, Blocks.STAINED_GLASS.white());
 
 			case VIOLET_CANOPY -> new BlockPalette(
 				Blocks.DEEPSLATE, Blocks.BLACKSTONE, Blocks.MOSS_BLOCK, Blocks.TUFF, fluid,
 				Blocks.DEEPSLATE_BRICKS, Blocks.POLISHED_DEEPSLATE, Blocks.DEEPSLATE_BRICK_SLAB, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICK_WALL,
 				Blocks.PURPUR_PILLAR, Blocks.AMETHYST_BLOCK, Blocks.DARK_OAK_LOG, Blocks.CRIMSON_PLANKS, Blocks.CRIMSON_FENCE,
 				Blocks.CRIMSON_DOOR, Blocks.CRIMSON_STAIRS,
-				Blocks.CHERRY_LEAVES, Blocks.PEARLESCENT_FROGLIGHT, Blocks.STAINED_GLASS.purple());
+				Blocks.DARK_OAK_LEAVES, Blocks.PEARLESCENT_FROGLIGHT, Blocks.STAINED_GLASS.purple());
 
 			case RED_WASTELAND -> drift >= 65
 				? new BlockPalette(
@@ -131,14 +141,14 @@ public final class AgePalette {
 				Blocks.POLISHED_DEEPSLATE, Blocks.QUARTZ_BRICKS, Blocks.DEEPSLATE_TILE_SLAB, Blocks.DEEPSLATE_TILE_STAIRS, Blocks.DEEPSLATE_TILE_WALL,
 				Blocks.QUARTZ_PILLAR, Blocks.BLUE_ICE, Blocks.SPRUCE_LOG, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_FENCE,
 				Blocks.SPRUCE_DOOR, Blocks.SPRUCE_STAIRS,
-				Blocks.SPRUCE_LEAVES, Blocks.SOUL_LANTERN, Blocks.STAINED_GLASS.cyan());
+				Blocks.MANGROVE_LEAVES, Blocks.SOUL_LANTERN, Blocks.STAINED_GLASS.cyan());
 
 			case VOLCANIC_ASH -> new BlockPalette(
 				Blocks.BASALT, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.SMOOTH_BASALT, fluid,
 				Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.GILDED_BLACKSTONE, Blocks.POLISHED_BLACKSTONE_BRICK_SLAB, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.POLISHED_BLACKSTONE_BRICK_WALL,
 				Blocks.POLISHED_BASALT, Blocks.MAGMA_BLOCK, Blocks.CRIMSON_STEM, Blocks.CRIMSON_PLANKS, Blocks.CRIMSON_FENCE,
 				Blocks.CRIMSON_DOOR, Blocks.CRIMSON_STAIRS,
-				Blocks.NETHER_WART_BLOCK, Blocks.SHROOMLIGHT, Blocks.STAINED_GLASS.orange());
+				Blocks.DARK_OAK_LEAVES, Blocks.SHROOMLIGHT, Blocks.STAINED_GLASS.orange());
 
 			case OPEN_MEADOW -> new BlockPalette(
 				Blocks.STONE, Blocks.DEEPSLATE, Blocks.GRASS_BLOCK, Blocks.DIRT, fluid,
@@ -155,32 +165,32 @@ public final class AgePalette {
 				Blocks.ACACIA_LEAVES, Blocks.LANTERN, Blocks.STAINED_GLASS.yellow());
 
 			case STONY_BARRENS -> new BlockPalette(
-				Blocks.STONE, Blocks.DEEPSLATE, Blocks.STONE, Blocks.ANDESITE, fluid,
-				Blocks.POLISHED_ANDESITE, Blocks.DEEPSLATE_BRICKS, Blocks.ANDESITE_SLAB, Blocks.ANDESITE_STAIRS, Blocks.ANDESITE_WALL,
-				Blocks.POLISHED_DEEPSLATE, Blocks.TUFF_BRICKS, Blocks.SPRUCE_LOG, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_FENCE,
+				Blocks.BASALT, Blocks.BLACKSTONE, Blocks.SMOOTH_BASALT, Blocks.BLACKSTONE, fluid,
+				Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.POLISHED_DEEPSLATE, Blocks.POLISHED_BLACKSTONE_BRICK_SLAB, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.POLISHED_BLACKSTONE_BRICK_WALL,
+				Blocks.POLISHED_BASALT, Blocks.MAGMA_BLOCK, Blocks.SPRUCE_LOG, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_FENCE,
 				Blocks.SPRUCE_DOOR, Blocks.SPRUCE_STAIRS,
-				Blocks.SPRUCE_LEAVES, Blocks.SOUL_LANTERN, Blocks.STAINED_GLASS.gray());
+				Blocks.DARK_OAK_LEAVES, Blocks.SOUL_LANTERN, Blocks.STAINED_GLASS.gray());
 
 			case CRIMSON_SPIRES -> new BlockPalette(
 				Blocks.DEEPSLATE, Blocks.BASALT, Blocks.CRIMSON_NYLIUM, Blocks.DEEPSLATE, fluid,
 				Blocks.DEEPSLATE_BRICKS, Blocks.POLISHED_DEEPSLATE, Blocks.DEEPSLATE_BRICK_SLAB, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICK_WALL,
 				Blocks.POLISHED_BASALT, Blocks.NETHER_WART_BLOCK, Blocks.PALE_OAK_LOG, Blocks.PALE_OAK_PLANKS, Blocks.PALE_OAK_FENCE,
 				Blocks.PALE_OAK_DOOR, Blocks.PALE_OAK_STAIRS,
-				Blocks.NETHER_WART_BLOCK, Blocks.SHROOMLIGHT, Blocks.STAINED_GLASS.red());
+				Blocks.OAK_LEAVES, Blocks.SHROOMLIGHT, Blocks.STAINED_GLASS.red());
 
 			case SPIRAL_FEN -> new BlockPalette(
 				Blocks.PRISMARINE, Blocks.DEEPSLATE, Blocks.WARPED_NYLIUM, Blocks.DYED_TERRACOTTA.cyan(), fluid,
 				Blocks.DARK_PRISMARINE, Blocks.PRISMARINE_BRICKS, Blocks.DARK_PRISMARINE_SLAB, Blocks.DARK_PRISMARINE_STAIRS, Blocks.PRISMARINE_WALL,
 				Blocks.POLISHED_DEEPSLATE, Blocks.SEA_LANTERN, Blocks.WARPED_STEM, Blocks.WARPED_PLANKS, Blocks.WARPED_FENCE,
 				Blocks.WARPED_DOOR, Blocks.WARPED_STAIRS,
-				Blocks.WARPED_WART_BLOCK, Blocks.SEA_LANTERN, Blocks.STAINED_GLASS.cyan());
+				Blocks.JUNGLE_LEAVES, Blocks.SEA_LANTERN, Blocks.STAINED_GLASS.cyan());
 
 			case ROSE_CHASM -> new BlockPalette(
 				Blocks.DYED_TERRACOTTA.pink(), Blocks.RED_NETHER_BRICKS, Blocks.DYED_TERRACOTTA.magenta(), Blocks.TERRACOTTA, fluid,
 				Blocks.RED_NETHER_BRICKS, Blocks.SMOOTH_RED_SANDSTONE, Blocks.RED_NETHER_BRICK_SLAB, Blocks.RED_NETHER_BRICK_STAIRS, Blocks.RED_NETHER_BRICK_WALL,
 				Blocks.CRIMSON_STEM, Blocks.PEARLESCENT_FROGLIGHT, Blocks.CRIMSON_STEM, Blocks.CRIMSON_PLANKS, Blocks.CRIMSON_FENCE,
 				Blocks.CRIMSON_DOOR, Blocks.CRIMSON_STAIRS,
-				Blocks.CHERRY_LEAVES, Blocks.PEARLESCENT_FROGLIGHT, Blocks.STAINED_GLASS.pink());
+				Blocks.OAK_LEAVES, Blocks.PEARLESCENT_FROGLIGHT, Blocks.STAINED_GLASS.pink());
 
 			case KADISH_TITANWOOD -> new BlockPalette(
 				Blocks.TUFF, Blocks.DEEPSLATE, Blocks.MOSS_BLOCK, Blocks.MOSSY_COBBLESTONE, fluid,
@@ -194,7 +204,7 @@ public final class AgePalette {
 				Blocks.TUFF_BRICKS, Blocks.POLISHED_TUFF, Blocks.TUFF_BRICK_SLAB, Blocks.TUFF_BRICK_STAIRS, Blocks.TUFF_BRICK_WALL,
 				Blocks.STRIPPED_OAK_LOG, Blocks.COPPER_BLOCK.waxed().weathered(), Blocks.OAK_LOG, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_FENCE,
 				Blocks.SPRUCE_DOOR, Blocks.SPRUCE_STAIRS,
-				Blocks.OAK_LEAVES, Blocks.SOUL_LANTERN, Blocks.STAINED_GLASS.cyan());
+				Blocks.MANGROVE_LEAVES, Blocks.SOUL_LANTERN, Blocks.STAINED_GLASS.cyan());
 		};
 	}
 
@@ -232,10 +242,11 @@ public final class AgePalette {
 				fogStart = 0.45f; fogEnd = 0.92f;
 			}
 			case STONY_BARRENS -> {
-				sky = 0x7D92AB; horizon = 0xB8C5D4; fog = 0xA6B5C4;
-				grass = 0x6E8268; foliage = 0x5C7058; water = 0x3F6A8C;
-				sun = 0xF2F5FA; moon = 0xDCE4EE;
-				fogStart = 0.40f; fogEnd = 0.88f;
+				// Stormy volcanic basalt highlands with dense low-visibility ash/storm fog!
+				sky = 0x353D49; horizon = 0x56606E; fog = 0x434B57;
+				grass = 0x5B645A; foliage = 0x4E574E; water = 0x30485C;
+				sun = 0xD2D8E0; moon = 0xBAC4D0;
+				fogStart = 0.06f; fogEnd = 0.38f;
 			}
 			case CRIMSON_SPIRES -> {
 				// Stark crisp blue sky over dark charcoal alpine spires & blazing scarlet trees (photo-4!)
@@ -273,9 +284,11 @@ public final class AgePalette {
 				fogStart = 0.09f; fogEnd = 0.50f;
 			}
 			case HIGHLAND_PEAKS -> {
-				sky = 0x6C9BF0; horizon = 0xC8DCFA; fog = 0xB8D0F2;
-				grass = 0x6E9E56; foliage = 0x568446; water = 0x2D76B8;
-				sun = 0xFFF4D2; moon = 0xE2EAFA;
+				// Misty silver-lavender & alpine blossom highlands (distinct non-green heather palette!)
+				sky = 0x6E8EE6; horizon = 0xD6C8EC; fog = 0xC2BAE0;
+				grass = 0x7A8EC2; foliage = 0xC988A6; water = 0x2F74C4;
+				sun = 0xFFF4DC; moon = 0xECE6FA;
+				fogStart = 0.32f; fogEnd = 0.86f;
 			}
 			case AMBER_CANOPY -> {
 				// Primeval Amber Mire / Vine-Reedlands (from user's amber reference!)

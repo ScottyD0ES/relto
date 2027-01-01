@@ -102,61 +102,77 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	 * Raw height before settlement flattening, useful for determining settlement anchor elevation.
 	 */
 	public int computeRawSurfaceY(int x, int z) {
-		// Land/Water slider: 0 => sea-heavy (-28 offset), 50 => balanced, 100 => dry land (+24 offset)
-		double landBias = ((config.landWaterRatio() - 50.0) / 50.0) * 26.0;
-		double cont = continentNoise.fbm2(x * 0.0038, z * 0.0038, 4);
-		double hills = detailNoise.fbm2(x * 0.015, z * 0.015, 3);
-		double ridges = detailNoise.ridged2(x * 0.008, z * 0.008, 4);
+		// Land/Water slider: 0 => sea-heavy (-26 offset), 50 => balanced, 100 => dry land (+22 offset)
+		double landBias = ((config.landWaterRatio() - 50.0) / 50.0) * 24.0;
+		// Smooth broad macro-terrain frequencies (half previous noise frequency -> wide walkable valleys & spaced hills!)
+		double cont = continentNoise.fbm2(x * 0.0024, z * 0.0024, 4);
+		double hills = detailNoise.fbm2(x * 0.0085, z * 0.0085, 3);
+		double ridges = detailNoise.ridged2(x * 0.0046, z * 0.0046, 4);
 
-		double h = SEA_LEVEL + landBias + cont * 28.0;
+		double h = SEA_LEVEL + landBias + cont * 19.0;
 
 		switch (config.terrainRelief()) {
-			case ROLLING_VALLEYS -> h += hills * 14.0;
-			case MOUNTAIN_SPIRES -> h += ridges * 58.0 - 12.0 + hills * 10.0;
-			case FLOATING_ISLES -> h = 88.0 + cont * 26.0 + hills * 12.0;
-			case CANYONS_MESAS -> {
-				double plateau = Math.floor((cont * 3.0 + hills * 1.4) * 2.5) * 6.5;
-				double canyonCut = Math.abs(detailNoise.noise2(x * 0.012 + 40, z * 0.012 - 20));
-				if (canyonCut < 0.09) {
-					plateau -= (0.09 - canyonCut) * 240.0;
-				}
-				h = SEA_LEVEL + 10.0 + landBias * 0.45 + plateau;
+			case ROLLING_VALLEYS -> h += hills * 8.5;
+			case MOUNTAIN_SPIRES -> {
+				// Thresholded ridge curve: broad walkable valleys (~60%) rising cleanly into spaced dramatic peaks!
+				double peak = Math.pow(Math.max(0.0, (ridges - 0.34) / 0.66), 1.75);
+				h += peak * 54.0 + hills * 6.0;
 			}
-			case HOLLOW_CAVERNS -> h = SEA_LEVEL + 26.0 + hills * 12.0;
-			case FLAT_EXPANSE -> h = SEA_LEVEL + 6.0 + landBias * 0.25 + hills * 1.6;
+			case FLOATING_ISLES -> h = 90.0 + cont * 14.0 + hills * 5.0;
+			case CANYONS_MESAS -> {
+				double plateau = Math.floor((cont * 2.4 + hills * 1.1) * 2.2) * 5.5;
+				double canyonCut = Math.abs(detailNoise.noise2(x * 0.0085 + 40, z * 0.0085 - 20));
+				if (canyonCut < 0.085) {
+					plateau -= (0.085 - canyonCut) * 185.0;
+				}
+				h = SEA_LEVEL + 9.0 + landBias * 0.42 + plateau;
+			}
+			case HOLLOW_CAVERNS -> h = SEA_LEVEL + 22.0 + hills * 8.0;
+			case FLAT_EXPANSE -> h = SEA_LEVEL + 5.5 + landBias * 0.22 + hills * 1.4;
 		}
 
-		// Biome-signature macro sculpting (for monumental alien vistas when not overridden by Flat/Floating!)
+		// Biome-signature macro sculpting
 		if (config.lostAgePreset().isOreCavern()) {
-			// Bioluminescent Ore-Cavern Lost Age: floor sits gently around y=48 inside the glittering cavern dome!
-			return 48 + (int) Math.round(hills * 2.2);
+			return 42 + (int) Math.round(hills * 2.0);
 		}
 		if (config.primaryBiome() == PrimaryBiome.RED_WASTELAND && config.terrainRelief() != TerrainRelief.FLOATING_ISLES) {
-			// Mars Planet: broad, flatter wind-swept red plains with subtle dunes & very few low mesas (zero water!)
 			double gentleMesa = (cont > 0.48) ? Math.min(7.0, (cont - 0.48) * 18.0) : 0.0;
-			h = SEA_LEVEL + 5.5 + cont * 4.0 + hills * 2.1 + gentleMesa;
+			h = SEA_LEVEL + 5.5 + cont * 4.0 + hills * 1.8 + gentleMesa;
 		} else if (config.terrainRelief() != TerrainRelief.FLAT_EXPANSE && config.terrainRelief() != TerrainRelief.FLOATING_ISLES) {
 			if (config.primaryBiome() == PrimaryBiome.CRIMSON_SPIRES) {
-				double sharp = Math.pow(Math.max(0.0, detailNoise.ridged2(x * 0.011, z * 0.011, 3)), 1.65);
-				double valleyFloor = SEA_LEVEL + 7.0 + landBias * 0.35 + hills * 4.5;
-				h = valleyFloor + sharp * 74.0;
+				// Dramatic spaced-out alpine spires rising cleanly out of broad walkable crimson valleys!
+				double rVal = detailNoise.ridged2(x * 0.0052, z * 0.0052, 3);
+				double sharp = Math.pow(Math.max(0.0, (rVal - 0.36) / 0.64), 1.85);
+				double valleyFloor = SEA_LEVEL + 6.5 + landBias * 0.30 + hills * 3.5;
+				h = valleyFloor + sharp * 68.0;
+			} else if (config.primaryBiome() == PrimaryBiome.STONY_BARRENS) {
+				// Dramatic Basalt Delta crags, terraced volcanic shelves & sunken magma basins!
+				double bRidge = Math.pow(Math.max(0.0, (ridges - 0.24) / 0.76), 1.45);
+				double shelf = Math.floor(bRidge * 7.0) * 5.2;
+				double basin = detailNoise.fbm2(x * 0.016 - 12, z * 0.016 + 19, 2);
+				double pit = (basin < -0.26) ? (basin + 0.26) * 24.0 : 0.0;
+				h = SEA_LEVEL + 6.0 + landBias * 0.25 + shelf + hills * 4.0 + pit;
+			} else if (config.primaryBiome() == PrimaryBiome.HIGHLAND_PEAKS) {
+				// Gentle rolling alpine heather valleys + spaced sculpted snow-calcite mountain peaks (less noise!)
+				double mPeak = Math.pow(Math.max(0.0, (ridges - 0.38) / 0.62), 1.70);
+				h = SEA_LEVEL + 7.5 + landBias * 0.28 + hills * 5.5 + mPeak * 44.0;
 			} else if (config.primaryBiome() == PrimaryBiome.ROSE_CHASM) {
-				double ledge = Math.floor((cont * 2.4 + hills * 0.9) * 2.2) * 7.0;
-				double chasm = Math.abs(detailNoise.fbm2(x * 0.010 - 18, z * 0.010 + 31, 2));
-				double cut = chasm < 0.11 ? (0.11 - chasm) * 230.0 : 0.0;
-				h = SEA_LEVEL + 20.0 + landBias * 0.35 + ledge - cut;
+				double ledge = Math.floor((cont * 2.1 + hills * 0.8) * 2.0) * 6.0;
+				double chasm = Math.abs(detailNoise.fbm2(x * 0.008 - 18, z * 0.008 + 31, 2));
+				double cut = chasm < 0.10 ? (0.10 - chasm) * 195.0 : 0.0;
+				h = SEA_LEVEL + 18.0 + landBias * 0.32 + ledge - cut;
 			} else if (config.primaryBiome() == PrimaryBiome.SPIRAL_FEN) {
-				h = SEA_LEVEL + 5.0 + landBias * 0.35 + cont * 12.0 + hills * 6.0;
+				h = SEA_LEVEL + 4.5 + landBias * 0.30 + cont * 9.0 + hills * 4.0;
 			} else if (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD) {
-				h = SEA_LEVEL + 8.0 + landBias * 0.25 + cont * 9.0 + hills * 4.5;
+				h = SEA_LEVEL + 7.5 + landBias * 0.22 + cont * 6.5 + hills * 3.0;
 			} else if (config.primaryBiome() == PrimaryBiome.TELEDAHN_LAGOON) {
-				h = SEA_LEVEL - 1.0 + landBias * 0.22 + cont * 8.5 + hills * 3.5;
+				h = SEA_LEVEL - 1.0 + landBias * 0.20 + cont * 6.5 + hills * 2.5;
 			}
 		}
 
-		// Floating Islands: keep sky-island decks gently leveled around y=90..94 so cardinal Sky-Bridges span cleanly!
+		// Floating Islands: sit high above the cloud layer (cloud_height = 56.33) at y = 90..94!
 		if (config.terrainRelief() == TerrainRelief.FLOATING_ISLES) {
-			h = 91.0 + hills * 3.0;
+			h = 91.0 + hills * 2.6;
 		}
 
 		// Myst Island & Multi-Biome Continent radial coastlines + Secret Far Islands across the sea!
@@ -172,13 +188,12 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				double drop = t * t * 56.0;
 				h -= drop;
 			}
-			// Raise Secret Far Islands beyond the sea horizon for boat explorers!
 			for (AgeConfig.SecretFarIsland far : config.resolveSecretFarIslands()) {
 				double df = Math.hypot(x - far.x(), z - far.z());
 				if (df < far.radius() + 18.0) {
 					double blend = Math.max(0.0, 1.0 - (df / (far.radius() + 18.0)));
 					double s = blend * blend * (3.0 - 2.0 * blend);
-					double farH = SEA_LEVEL + 10.0 + hills * 5.0;
+					double farH = SEA_LEVEL + 10.0 + hills * 4.0;
 					h = Math.max(h, h * (1.0 - s) + farH * s);
 				}
 			}
@@ -193,7 +208,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			double blend = Math.max(0.0, 1.0 - (spawnDist / arrivalRad));
 			double smooth = blend * blend * (3.0 - 2.0 * blend);
 			if (h < minArrivalY) {
-				h = h * (1.0 - smooth) + (minArrivalY + hills * 2.5) * smooth;
+				h = h * (1.0 - smooth) + (minArrivalY + hills * 2.0) * smooth;
 			}
 		}
 
@@ -202,13 +217,13 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 
 	/**
 	 * Final surface height with seamless Dais (0,0), ZERO-BERM Settlement Plateaus,
-	 * Purpose-Engineered Myst Set-Piece Basins (Sea Citadel, Tomahna Canyon Gorge, Channelwood Bog),
+	 * Purpose-Engineered Myst Set-Piece Basins (Sea Citadel, Organic Canyon Gorge, Swamp World),
 	 * and Major Discovery Citadel pads!
 	 */
 	public int computeSurfaceY(int x, int z) {
 		if (config.lostAgePreset().isOreCavern()) {
 			double d = Math.hypot(x, z);
-			if (d <= 16.0) return 48; // Flat gleaming Arrival Dais chamber floor right inside the cavern!
+			if (d <= 16.0) return 42;
 			return computeRawSurfaceY(x, z);
 		}
 		int raw = computeRawSurfaceY(x, z);
@@ -225,72 +240,83 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			}
 			double dCitadel = Math.hypot(x, z - 48.0);
 			if (dCitadel < 56.0) {
-				return SEA_LEVEL - 14; // Clean deep ocean basin for the monumental Sea-Track Citadel & ring-track!
+				return SEA_LEVEL - 14;
 			}
 			return Math.min(raw, SEA_LEVEL - 8);
 		}
 
 		if (vStyle == VillageStyle.CHANNELWOOD_BOG) {
+			// True Swamp World: endless shallow (1-3 block) wetland bog dotted organically with mossy dry hummocks!
 			double dSpawn = Math.hypot(x, z);
-			if (dSpawn <= 14.0) return SEA_LEVEL + 1; // Flush with boardwalk deck (y=65) so zero awkward drop!
+			if (dSpawn <= 14.0) return SEA_LEVEL + 1;
 			if (dSpawn < 21.0) {
 				double t = (dSpawn - 14.0) / 7.0;
 				double s = t * t * (3.0 - 2.0 * t);
 				return (int) Math.round((SEA_LEVEL + 1) * (1.0 - s) + (SEA_LEVEL - 2) * s);
 			}
-			double dBog = Math.hypot(x, z - 56.0);
-			if (dBog < 126.0) {
-				// Natural shallow flooded wetland bog with organic mossy hummocks/islets (never a sterile empty pool!)
-				double hummock = detailNoise.fbm2(x * 0.045, z * 0.045, 3);
-				boolean clearWalkZone = (Math.abs(x) < 10 && z > 10 && z < 96) || (Math.abs(z - 56) < 10 && Math.abs(x) < 46);
-				if (!clearWalkZone && dBog > 22.0 && hummock > 0.34) {
-					return SEA_LEVEL + 1; // Small organic mossy bog islet rising softly above the water!
-				}
-				return SEA_LEVEL - 2;
-			} else if (dBog < 166.0) {
-				// Smooth rise out past the mist into regular rolling forested continent terrain on the horizon!
-				double t = (dBog - 126.0) / 40.0;
-				double s = t * t * (3.0 - 2.0 * t);
-				int outerY = Math.max(SEA_LEVEL + 6, raw);
-				return (int) Math.round((SEA_LEVEL - 2) * (1.0 - s) + outerY * s);
+			boolean clearWalkZone = (Math.abs(x) < 11 && z > 10 && z < 104) || (Math.abs(z - 56) < 11 && Math.abs(x) < 48);
+			double hummock = detailNoise.fbm2(x * 0.032, z * 0.032, 3);
+			if (!clearWalkZone && hummock > 0.24) {
+				int bump = (hummock > 0.56) ? 2 : 1;
+				return SEA_LEVEL + bump; // Organic scattered swamp dry hummocks & mossy islets!
 			}
-			return Math.max(SEA_LEVEL + 5, raw);
+			return (hummock < -0.20) ? (SEA_LEVEL - 3) : (SEA_LEVEL - 2);
 		}
 
 		if (vStyle == VillageStyle.CANYON_SANCTUARY) {
 			double dSpawn = Math.hypot(x, z);
-			int daisY = SEA_LEVEL + 9; // Clean, predictable 8-block canyon overlook height matching East Terrace!
-			if (dSpawn <= 15.0) return daisY;
-			// Tomahna Canyon River Gorge centered at (0, 62): river flows along curving X channel while cliffs rise East & West!
+			int daisY = SEA_LEVEL + 9;
+			if (dSpawn <= 16.0) return daisY;
+			// Organic noise-sculpted meandering canyon gorge (ZERO sheer flat rectangular canal walls!)
 			double dSanct = Math.hypot(x, z - 62.0);
-			if (dSanct < 64.0) {
-				double riverCenterX = Math.sin((z - 62.0) * 0.045) * 4.5;
+			if (dSanct < 78.0) {
+				double riverCenterX = Math.sin((z - 62.0) * 0.042) * 5.0 + detailNoise.noise2(z * 0.03, 4.0) * 2.4;
 				double distRiver = Math.abs(x - riverCenterX);
-				int canyonY;
-				if (distRiver <= 8.0 && z >= 26) {
-					canyonY = SEA_LEVEL - 5; // Crystal-clear turquoise canyon river channel (starts south of Arrival bluff!)
-				} else if (distRiver <= 14.5 && z >= 26) {
-					canyonY = SEA_LEVEL + 1; // Curved riverside stone promenade ledge!
-				} else if (x > riverCenterX && distRiver <= 30.0) {
-					canyonY = SEA_LEVEL + 9; // Mid-cliff Pavilion terrace (East cliff)!
-				} else if (x < riverCenterX && distRiver <= 32.0) {
-					canyonY = SEA_LEVEL + 15; // Upper Domed Observatory cliff terrace (West cliff)!
+				double bankNoise = detailNoise.fbm2(x * 0.055, z * 0.055, 2) * 2.8;
+				double effectiveDist = distRiver + bankNoise;
+
+				double canyonY;
+				if (z < 24) {
+					// Rocky north headwater bluff smoothly transitioning from Dais (daisY) toward river plunge
+					double t = Math.max(0.0, Math.min(1.0, (z - 16.0) / 8.0));
+					canyonY = daisY + (1.0 - t) * 1.0 + bankNoise * 0.6;
+				} else if (effectiveDist <= 7.5) {
+					double u = effectiveDist / 7.5;
+					canyonY = (SEA_LEVEL - 5.0) + u * u * 3.5; // Natural curving river bed!
+				} else if (effectiveDist <= 15.0) {
+					double t = (effectiveDist - 7.5) / 7.5;
+					double s = t * t * (3.0 - 2.0 * t);
+					canyonY = (SEA_LEVEL - 1.5) * (1.0 - s) + (SEA_LEVEL + 1.5) * s; // Gentle curved riverbank promenade
+				} else if (x > riverCenterX && effectiveDist <= 31.0) {
+					double t = Math.min(1.0, (effectiveDist - 15.0) / 10.0);
+					double s = t * t * (3.0 - 2.0 * t);
+					canyonY = (SEA_LEVEL + 1.5) * (1.0 - s) + (SEA_LEVEL + 9.0) * s + bankNoise * 0.35; // Smooth East Terrace slope
+				} else if (x < riverCenterX && effectiveDist <= 33.0) {
+					double t = Math.min(1.0, (effectiveDist - 15.0) / 12.0);
+					double s = t * t * (3.0 - 2.0 * t);
+					canyonY = (SEA_LEVEL + 1.5) * (1.0 - s) + (SEA_LEVEL + 15.0) * s + bankNoise * 0.45; // Smooth West Observatory cliff
 				} else {
-					canyonY = SEA_LEVEL + 21; // Enclosing warm canyon rim walls!
+					double t = Math.min(1.0, (effectiveDist - 31.0) / 14.0);
+					double s = t * t * (3.0 - 2.0 * t);
+					double baseEdge = (x > riverCenterX) ? (SEA_LEVEL + 9.0) : (SEA_LEVEL + 15.0);
+					canyonY = baseEdge * (1.0 - s) + (SEA_LEVEL + 20.0 + bankNoise) * s;
 				}
-				if (dSanct <= 46.0) return canyonY;
-				double t = (dSanct - 46.0) / 18.0;
+				if (dSanct <= 54.0) return (int) Math.round(canyonY);
+				double t = (dSanct - 54.0) / 24.0;
 				double s = t * t * (3.0 - 2.0 * t);
 				return (int) Math.round(canyonY * (1.0 - s) + raw * s);
 			}
 		}
 
-		// 2. Flatten Arrival Dais footprint smoothly at (0, 0)
+		// 2. Smooth contoured Arrival Dais plateau around (0, 0) (compact on Giant Timber Forest so trees hug the Dais!)
 		int daisY = Math.max(SEA_LEVEL + 4, computeRawSurfaceY(0, 0));
 		double dSpawn = Math.hypot(x, z);
-		if (dSpawn <= 14.0) return daisY;
-		if (dSpawn < 28.0) {
-			double t = (dSpawn - 14.0) / 14.0;
+		boolean giantForest = (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD);
+		double daisFlatR = giantForest ? 14.0 : 20.0;
+		double daisBlendR = giantForest ? 24.0 : 42.0;
+		if (dSpawn <= daisFlatR) return daisY;
+		if (dSpawn < daisBlendR) {
+			double t = (dSpawn - daisFlatR) / (daisBlendR - daisFlatR);
 			double s = t * t * (3.0 - 2.0 * t);
 			return (int) Math.round(daisY * (1.0 - s) + raw * s);
 		}
@@ -298,21 +324,21 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		// 3. Smoothly flatten plateau under a rare Major Discovery (Castle / Ziggurat / Vault) so it sits grounded!
 		if (discoverySite != null && discoverySite.type() != MajorDiscoveryType.SEA_BASTION) {
 			double dd = Math.hypot(x - discoverySite.x(), z - discoverySite.z());
-			if (dd < 38.0) {
+			if (dd < 42.0) {
 				int siteY = Math.max(SEA_LEVEL + 5, computeRawSurfaceY(discoverySite.x(), discoverySite.z()));
 				if (dd <= 22.0) return siteY;
-				double t = (dd - 22.0) / 16.0;
+				double t = (dd - 22.0) / 20.0;
 				double s = t * t * (3.0 - 2.0 * t);
 				return (int) Math.round(siteY * (1.0 - s) + raw * s);
 			}
 		}
 
-		// 4. SEAMLESS ZERO-BERM Settlement Plateaus: flat core pad (anchorY) smoothly blending outward with ZERO circular cliff!
+		// 4. SEAMLESS ZERO-BERM Settlement Plateaus: flat core pad smoothly blending outward with ZERO circular cliff!
 		for (AgeConfig.TribeInfo tribe : tribes) {
 			if (tribe.underground()) continue;
 			double dt = Math.hypot(x - tribe.centerX(), z - tribe.centerZ());
-			double padR = (vStyle == VillageStyle.WALLED_COMPOUND) ? 54.0 : 50.0;
-			double blendW = 30.0;
+			double padR = (vStyle == VillageStyle.WALLED_COMPOUND) ? 54.0 : (giantForest ? 32.0 : 50.0);
+			double blendW = 32.0;
 			if (dt < padR + blendW) {
 				int anchorY = Math.max(SEA_LEVEL + 5, computeRawSurfaceY(tribe.centerX(), tribe.centerZ()));
 				if (dt <= padR) {
@@ -328,7 +354,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	public int getArrivalDaisY() {
-		if (config.lostAgePreset().isOreCavern()) return 48;
+		if (config.lostAgePreset().isOreCavern()) return 42;
 		if (config.resolvedVillageStyle() == VillageStyle.SEA_CITADEL) return SEA_LEVEL + 5;
 		if (config.resolvedVillageStyle() == VillageStyle.CHANNELWOOD_BOG) return SEA_LEVEL + 2;
 		return Math.max(SEA_LEVEL + 4, computeRawSurfaceY(0, 0));
@@ -396,7 +422,6 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	private BlockState pickSurfaceBlock(int x, int z, int topY, int subBiome) {
 		// 1. Monumental signature strata overrides!
 		if (config.primaryBiome() == PrimaryBiome.CRIMSON_SPIRES) {
-			// Steep alpine spires expose dark charcoal basalt/deepslate; flat valleys blaze in crimson nylium!
 			int slope = Math.max(
 				Math.abs(computeRawSurfaceY(x + 2, z) - topY),
 				Math.abs(computeRawSurfaceY(x, z + 2) - topY)
@@ -407,9 +432,17 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				if (band == 1) return Blocks.BASALT.defaultBlockState();
 				return Blocks.TUFF.defaultBlockState();
 			}
-			double patch = detailNoise.noise2(x * 0.07, z * 0.07);
-			if (patch > 0.42) return Blocks.NETHER_WART_BLOCK.defaultBlockState();
 			return Blocks.CRIMSON_NYLIUM.defaultBlockState();
+		}
+
+		if (config.primaryBiome() == PrimaryBiome.HIGHLAND_PEAKS) {
+			// Non-green misty alpine palette: snow/calcite summits, amber podzol & pale moss mid-slopes, periwinkle-tinted grass valleys!
+			double patch = detailNoise.fbm2(x * 0.045, z * 0.045, 2);
+			if (topY >= SEA_LEVEL + 28) return (patch > 0.15) ? Blocks.SNOW_BLOCK.defaultBlockState() : Blocks.CALCITE.defaultBlockState();
+			if (topY >= SEA_LEVEL + 18) return (patch > 0.20) ? Blocks.CALCITE.defaultBlockState() : Blocks.PODZOL.defaultBlockState();
+			if (patch > 0.35) return Blocks.PODZOL.defaultBlockState();
+			if (patch < -0.35) return Blocks.PALE_MOSS_BLOCK.defaultBlockState();
+			return Blocks.GRASS_BLOCK.defaultBlockState();
 		}
 
 		if (config.primaryBiome() == PrimaryBiome.SPIRAL_FEN) {
@@ -421,7 +454,6 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		}
 
 		if (config.primaryBiome() == PrimaryBiome.ROSE_CHASM) {
-			// Banded rose-pink, magenta, and deep burgundy canyon strata!
 			int band = Math.floorMod(topY / 4, 4);
 			return switch (band) {
 				case 0 -> Blocks.DYED_TERRACOTTA.pink().defaultBlockState();
@@ -432,7 +464,6 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		}
 
 		if (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD) {
-			// Ancient mossy stone & root-threaded forest floor (Uru photo-7!)
 			double n = detailNoise.fbm2(x * 0.055, z * 0.055, 2);
 			if (n > 0.34) return Blocks.MOSSY_COBBLESTONE.defaultBlockState();
 			if (n < -0.32) return Blocks.PODZOL.defaultBlockState();
@@ -449,7 +480,6 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		}
 
 		if (config.primaryBiome() == PrimaryBiome.RED_WASTELAND) {
-			// Pale sandstone dry riverbed ribbons snaking across orange Martian flats (Photo 2!)
 			double river = Math.abs(detailNoise.fbm2(x * 0.011 + 17, z * 0.011 - 29, 2));
 			if (river < 0.042 && topY <= SEA_LEVEL + 18) {
 				return (river < 0.020) ? Blocks.SMOOTH_SANDSTONE.defaultBlockState() : Blocks.SANDSTONE.defaultBlockState();
@@ -467,9 +497,10 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 
 		if (config.worldStyle() == WorldStyle.OVERWORLD && !isFloatingWorld()) {
 			double beachEdge = SEA_LEVEL + 1.5 + detailNoise.noise2(x * 0.04, z * 0.04) * 1.4;
-			if (topY <= beachEdge && config.primaryBiome() != PrimaryBiome.GLACIAL_TUNDRA && config.primaryBiome() != PrimaryBiome.VOLCANIC_ASH) {
+			if (topY <= beachEdge && config.primaryBiome() != PrimaryBiome.GLACIAL_TUNDRA
+				&& config.primaryBiome() != PrimaryBiome.VOLCANIC_ASH && config.primaryBiome() != PrimaryBiome.STONY_BARRENS) {
 				if (config.primaryBiome() == PrimaryBiome.RED_WASTELAND) return Blocks.RED_SAND.defaultBlockState();
-				if (config.primaryBiome() == PrimaryBiome.STONY_BARRENS || topY <= SEA_LEVEL - 4) return Blocks.GRAVEL.defaultBlockState();
+				if (topY <= SEA_LEVEL - 4) return Blocks.GRAVEL.defaultBlockState();
 				return (detailNoise.noise2(x * 0.08, z * 0.08) > 0.45) ? Blocks.GRAVEL.defaultBlockState() : Blocks.SAND.defaultBlockState();
 			}
 		}
@@ -481,12 +512,12 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			};
 		}
 		if (config.primaryBiome() == PrimaryBiome.STONY_BARRENS) {
-			return switch (subBiome) {
-				case 1 -> Blocks.ANDESITE.defaultBlockState();
-				case 2 -> Blocks.GRAVEL.defaultBlockState();
-				case 3 -> Blocks.COBBLESTONE.defaultBlockState();
-				default -> Blocks.STONE.defaultBlockState();
-			};
+			// Dramatic Basalt Delta strata: smooth basalt, dark blackstone shelves, and glowing magma rims near low basins!
+			double bN = detailNoise.fbm2(x * 0.07, z * 0.07, 2);
+			if (topY <= SEA_LEVEL + 3 && bN < -0.22) return Blocks.MAGMA_BLOCK.defaultBlockState();
+			if (bN > 0.25) return Blocks.BASALT.defaultBlockState();
+			if (bN < -0.15) return Blocks.BLACKSTONE.defaultBlockState();
+			return Blocks.SMOOTH_BASALT.defaultBlockState();
 		}
 		// Climate-locked sub-biome surface differentiation!
 		return switch (config.primaryBiome().climate) {
@@ -556,7 +587,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				int subBiome = getSubBiomeVariant(wx, wz);
 
 				// UNIFIED BIOLUMINESCENT ORE-CAVERN LOST AGE ("The Glittering Hollows"):
-				// Vaulted subterranean crystal grotto packed densely with Diamonds, Emeralds, Gold, Debris, Lapis & Amethyst!
+				// Intimate, stylish lower vaulted crystal grotto (~18-26 blocks overhead) with curved ribs, dripstone & amethyst geodes!
 				if (oreCavern) {
 					double dist = Math.hypot(wx, wz);
 					double radNoise = continentNoise.noise2(wx * 0.025, wz * 0.025) * 14.0;
@@ -565,41 +596,46 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					double dome = Math.sqrt(Math.max(0.0, 1.0 - norm * norm));
 
 					int floorY = (dist <= 16.0)
-						? 48
-						: (int) Math.round(45.0 + detailNoise.fbm2(wx * 0.035, wz * 0.035, 3) * 4.5 + (norm > 0.72 ? (norm - 0.72) * 28.0 : 0.0));
-					int ceilY = (int) Math.round(52.0 + dome * 34.0 + detailNoise.fbm2(wx * 0.04, wz * 0.04, 2) * 5.0);
-					// Organic ore-studded rock pillars & hanging stalactites away from Arrival Dais!
-					double pillarN = detailNoise.ridged2(wx * 0.042 + 11.0, wz * 0.042 - 7.0, 2);
+						? 42
+						: (int) Math.round(41.0 + detailNoise.fbm2(wx * 0.035, wz * 0.035, 3) * 3.8 + (norm > 0.74 ? (norm - 0.74) * 22.0 : 0.0));
+					// Stylish lower vaulted ceiling (~18-26 blocks above floor) with arched masonry/stone ceiling ribs!
+					double ribWave = Math.abs(Math.sin((wx + wz) * 0.14)) * Math.abs(Math.sin((wx - wz) * 0.14));
+					int ribDrop = (dist > 14.0 && ribWave < 0.06) ? 2 : 0;
+					int ceilY = (int) Math.round(48.0 + dome * 21.0 + detailNoise.fbm2(wx * 0.045, wz * 0.045, 2) * 3.5) - ribDrop;
+					double pillarN = detailNoise.ridged2(wx * 0.044 + 11.0, wz * 0.044 - 7.0, 2);
 					boolean isPillar = dist > 20.0 && dist < cavernR - 8.0 && pillarN > 0.80;
-					int stalactiteDrop = (dist > 17.0 && pillarN > 0.56) ? (int) Math.round((pillarN - 0.56) * 26.0) : 0;
+					int stalactiteDrop = (dist > 16.0 && pillarN > 0.54) ? (int) Math.round((pillarN - 0.54) * 18.0) : 0;
 
-					for (int y = minY; y <= 98; y++) {
+					for (int y = minY; y <= 84; y++) {
 						pos.set(wx, y, wz);
-						if (y <= minY + 1 || y >= 97) {
+						if (y <= minY + 1 || y >= 83) {
 							chunk.setBlockState(pos, bedrock);
 							continue;
 						}
 						boolean inCavernVoid = !isPillar && dist < cavernR && y > floorY && y < (ceilY - stalactiteDrop);
 						if (inCavernVoid) {
-							// Shimmering illuminated crystal pools in low cavern hollows (away from Dais!)
-							if (dist > 18.0 && y <= 45) {
+							if (dist > 18.0 && y <= 41) {
 								chunk.setBlockState(pos, Blocks.WATER.defaultBlockState());
 							}
 							continue;
 						}
-						// Bioluminescent crystal & ore cavern crust!
-						if (y == floorY && dist > 18.0 && floorY <= 44) {
+						if (y == floorY && dist > 18.0 && floorY <= 40) {
 							chunk.setBlockState(pos, ((wx + wz) & 3) == 0 ? Blocks.SEA_LANTERN.defaultBlockState() : Blocks.AMETHYST_BLOCK.defaultBlockState());
 						} else if (y == floorY && dist <= 16.0) {
 							chunk.setBlockState(pos, Blocks.POLISHED_DEEPSLATE.defaultBlockState());
+						} else if (y == ceilY - stalactiteDrop && stalactiteDrop >= 3) {
+							chunk.setBlockState(pos, Blocks.DRIPSTONE_BLOCK.defaultBlockState());
+						} else if (y == ceilY - stalactiteDrop && ribDrop > 0) {
+							chunk.setBlockState(pos, Blocks.DEEPSLATE_BRICKS.defaultBlockState());
 						} else if (y == floorY || y == ceilY - stalactiteDrop) {
 							double g = detailNoise.noise2(wx * 0.14 + y * 0.09, wz * 0.14);
-							if (g > 0.58) chunk.setBlockState(pos, Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState());
-							else if (g > 0.42) chunk.setBlockState(pos, Blocks.AMETHYST_BLOCK.defaultBlockState());
-							else if (g < -0.52) chunk.setBlockState(pos, Blocks.VERDANT_FROGLIGHT.defaultBlockState());
+							if (g > 0.56) chunk.setBlockState(pos, Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState());
+							else if (g > 0.36) chunk.setBlockState(pos, Blocks.AMETHYST_BLOCK.defaultBlockState());
+							else if (g > 0.28) chunk.setBlockState(pos, Blocks.CALCITE.defaultBlockState());
+							else if (g < -0.50) chunk.setBlockState(pos, Blocks.VERDANT_FROGLIGHT.defaultBlockState());
 							else chunk.setBlockState(pos, Blocks.DEEPSLATE.defaultBlockState());
 						} else {
-							chunk.setBlockState(pos, (y < 52) ? Blocks.DEEPSLATE.defaultBlockState() : Blocks.TUFF.defaultBlockState());
+							chunk.setBlockState(pos, (y < 48) ? Blocks.DEEPSLATE.defaultBlockState() : Blocks.TUFF.defaultBlockState());
 						}
 					}
 					continue;
@@ -644,6 +680,11 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					}
 				}
 
+				// Stormy Stony Barrens inland volcanic basins hold shallow glowing lava pools (ocean remains water!)
+				boolean stonyLavaBasin = (config.primaryBiome() == PrimaryBiome.STONY_BARRENS
+					&& Math.hypot(wx, wz) > 34.0 && Math.hypot(wx, wz) < 160.0
+					&& top <= SEA_LEVEL - 1);
+
 				for (int y = minY; y <= Math.max(top, hasFluidSea ? SEA_LEVEL : top); y++) {
 					pos.set(wx, y, wz);
 					if (y <= minY + 1) {
@@ -652,7 +693,9 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					}
 
 					if (y > top) {
-						if (hasFluidSea && y <= SEA_LEVEL) {
+						if (stonyLavaBasin && y <= SEA_LEVEL) {
+							chunk.setBlockState(pos, Blocks.LAVA.defaultBlockState());
+						} else if (hasFluidSea && y <= SEA_LEVEL) {
 							chunk.setBlockState(pos, fluid);
 						}
 						continue;
@@ -855,8 +898,9 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			return;
 		}
 
-		// Keep Arrival Dais (0,0) clean of stray wild trees & monoliths
-		if (Math.hypot(minX + 8, minZ + 8) < 24.0) return;
+		// Keep Arrival Dais (0,0) clean of stray wild trees & monoliths (tighter on Giant Timber Forest so trees embrace the Dais!)
+		double daisGuard = (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD) ? 14.0 : 24.0;
+		if (Math.hypot(minX + 8, minZ + 8) < daisGuard) return;
 
 		int cx = minX + 8, cz = minZ + 8;
 		boolean centerFree = !isNearSettlementOrDais(cx, cz) && hasSolidGroundAt(cx, cz);
@@ -873,7 +917,6 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			int oceanFloor = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, cx, cz);
 
 			if (farIsland != null) {
-				// Secret Far Island contrasting landmark!
 				if (cy > SEA_LEVEL + 1 && cy < 175 && rand.nextInt(3) == 0) {
 					switch (farIsland.contrastBiome()) {
 						case TELEDAHN_LAGOON -> placeTeledahnGiantToadstool(level, new BlockPos(cx, cy - 1, cz), rand);
@@ -883,24 +926,35 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 						default -> placeCrystalOutcrop(level, new BlockPos(cx, cy, cz), rand);
 					}
 				}
+			} else if (config.primaryBiome() == PrimaryBiome.STONY_BARRENS && cy > SEA_LEVEL && cy < 175) {
+				// Dramatic Basalt Delta vertical basalt columns!
+				for (int b = 0; b < 3; b++) {
+					int bx = minX + 2 + rand.nextInt(12);
+					int bz = minZ + 2 + rand.nextInt(12);
+					if (isNearSettlementOrDais(bx, bz)) continue;
+					int by = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, bx, bz);
+					if (by > SEA_LEVEL + 1 && by < 165) {
+						int colH = 3 + rand.nextInt(7);
+						for (int dy = 0; dy < colH; dy++) {
+							safeSetBlock(level, new BlockPos(bx, by + dy, bz),
+								(dy == colH - 1) ? Blocks.POLISHED_BASALT.defaultBlockState() : Blocks.BASALT.defaultBlockState());
+						}
+					}
+				}
 			} else if (flora == FloraTheme.GIANT_TOADSTOOLS && config.primaryBiome() == PrimaryBiome.TELEDAHN_LAGOON && rand.nextInt(3) == 0) {
-				// 1a. URU Teledahn Giant Speckled Toadstools rising straight out of the golden lagoon water!
 				int baseY = Math.max(SEA_LEVEL - 5, Math.min(cy, oceanFloor));
 				if (baseY < 160) {
 					placeTeledahnGiantToadstool(level, new BlockPos(cx, baseY - 1, cz), rand);
 				}
 			} else if (flora == FloraTheme.KADISH_TITANWOOD && cy > SEA_LEVEL + 1 && cy < 165) {
-				// 1b. URU Kadish Titanwood: Skyscraper-tall 5-7 block wide ancient trunks + embedded D'ni stone arches!
-				if (rand.nextInt(2) == 0) {
+				if (rand.nextInt(3) != 0) {
 					placeKadishTitanTree(level, new BlockPos(cx, cy, cz), rand);
 				} else if (rand.nextInt(4) == 0 && config.civilizationEra() != CivilizationEra.UNINHABITED) {
 					placeKadishRingArch(level, new BlockPos(cx, cy, cz), rand);
 				}
 			} else if (flora == FloraTheme.SPIRAL_FERNS && cy > SEA_LEVEL + 2 && cy < 180 && rand.nextInt(4) == 0) {
-				// 1c. Giant Parametric 3D Curling Spiral Fiddlehead Ferns with Glowing Core!
 				placeGiantSpiralFern(level, new BlockPos(cx, cy - 1, cz), rand);
 			} else if (cy > SEA_LEVEL + 2 && cy < 185) {
-				// 1d. Decoupled Geology Features (work on ANY ground biome — e.g. Stone Arches in Golden Desert!)
 				switch (geo) {
 					case STONE_ARCHES -> {
 						if (rand.nextInt(10) == 0) placeBenthusiArch(level, new BlockPos(cx, cy - 3, cz), rand);
@@ -922,21 +976,27 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			}
 		}
 
-		// 2. Decoupled Signature & Vanilla-Style Mega-Flora (works on ANY ground biome!)
-		boolean inChannelwoodOuterContinent = (vStyle == VillageStyle.CHANNELWOOD_BOG && Math.hypot(cx, cz - 56) >= 162.0);
+		// 2. Decoupled Signature & Vanilla-Style Mega-Flora (ALL using real tintable Minecraft leaf blocks!)
 		int timberBonus = (config.resourceFocus() == ResourceFocus.TIMBER_HARVEST) ? 2 : 0;
 		int treeAttempts;
 		if (farIsland != null) {
 			treeAttempts = 3;
-		} else if (inChannelwoodOuterContinent) {
-			treeAttempts = 4; // Regular forested outer continent surrounding the focal misty Channelwood bog!
+		} else if (config.primaryBiome() == PrimaryBiome.GOLDEN_DESERT) {
+			// True desert: ~88% fewer trees — wide open sun-baked sand dunes with rare isolated oasis groves!
+			treeAttempts = (rand.nextInt(8) == 0) ? 1 : 0;
+		} else if (config.primaryBiome() == PrimaryBiome.STONY_BARRENS) {
+			treeAttempts = 0;
+		} else if (vStyle == VillageStyle.CHANNELWOOD_BOG) {
+			// True Swamp World: scattered gnarled swamp trees on dry mossy hummocks across the whole wetland!
+			treeAttempts = 2;
 		} else {
 			treeAttempts = switch (flora) {
 				case NONE, WILDFLOWER_MEADOW -> 0;
 				case CLASSIC_FOREST -> 3 + (config.resourceAbundance() / 35) + timberBonus;
 				case BIOLUMINESCENT_ARCADIA -> 3 + (config.resourceAbundance() / 40) + timberBonus;
 				case SWOOPING_SAVANNA, CRIMSON_SPIRES, SPIRAL_FERNS -> 2 + timberBonus / 2;
-				case GIANT_TOADSTOOLS, KADISH_TITANWOOD -> 2;
+				case GIANT_TOADSTOOLS -> 2;
+				case KADISH_TITANWOOD -> 4;
 				default -> 2;
 			};
 		}
@@ -945,9 +1005,9 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			int tx = minX + 3 + rand.nextInt(10);
 			int tz = minZ + 3 + rand.nextInt(10);
 			if (isNearSettlementOrDais(tx, tz)) continue;
-			if (!hasSolidGroundAt(tx, tz)) continue; // Never hang trees off a floating island edge!
+			if (!hasSolidGroundAt(tx, tz)) continue;
 			int ty = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, tx, tz);
-			if (ty <= SEA_LEVEL + 1 || ty > 200) continue;
+			if (ty <= SEA_LEVEL || ty > 200) continue;
 			BlockPos base = new BlockPos(tx, ty, tz);
 			BlockState ground = level.getBlockState(base.below());
 			if (ground.isAir() || ground.is(Blocks.WATER) || ground.is(Blocks.LAVA)) continue;
@@ -957,7 +1017,6 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 				continue;
 			}
 
-			// Secret Far Island contrasting flora!
 			if (farIsland != null) {
 				switch (farIsland.contrastBiome()) {
 					case LUMINOUS_GLADE -> placeLuminousOrbTree(level, base, rand);
@@ -966,20 +1025,13 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					case ROSE_CHASM -> placeUmbrellaPalm(level, base, rand);
 					case CRIMSON_SAVANNA -> placeSwoopingSavannaAcacia(level, base, true, rand);
 					case GLACIAL_TUNDRA -> placePineTree(level, base, rand);
-					default -> placeClassicTree(level, base, Blocks.CHERRY_LOG, Blocks.CHERRY_LEAVES, rand);
+					default -> placeClassicTree(level, base, palette.logBlock(), palette.leavesBlock(), rand);
 				}
 				continue;
 			}
 
-			// Channelwood outer continent horizon: natural forested terrain beyond the misty bog!
-			if (inChannelwoodOuterContinent) {
-				if (rand.nextInt(4) == 0) {
-					placeMega2x2Tree(level, base, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, false, rand);
-				} else if (rand.nextInt(3) == 0) {
-					placeClassicTree(level, base, Blocks.OAK_LOG, Blocks.OAK_LEAVES, rand);
-				} else {
-					placeClassicTree(level, base, Blocks.BIRCH_LOG, Blocks.BIRCH_LEAVES, rand);
-				}
+			if (vStyle == VillageStyle.CHANNELWOOD_BOG) {
+				placeAmberUmbrellaTree(level, base, rand);
 				continue;
 			}
 
@@ -990,15 +1042,14 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					else placeCrimsonAcacia(level, base, rand);
 				}
 				case BIOLUMINESCENT_ARCADIA -> {
-					// Bioluminescent Arcadia trees work on ANY ground (including Golden Desert sand!)
 					int roll = rand.nextInt(5);
 					if (roll == 0) placeGiantMushroom(level, base, false, rand);
 					else if (roll <= 2) placeLuminousOrbTree(level, base, rand);
 					else placeVioletMegaTree(level, base, rand);
 				}
 				case KADISH_TITANWOOD -> {
-					if (rand.nextInt(3) == 0) placeGiantMushroom(level, base, rand.nextBoolean(), rand);
-					else placeLayeredUmbrellaBonsai(level, base, rand);
+					if (rand.nextInt(4) == 0) placeGiantMushroom(level, base, rand.nextBoolean(), rand);
+					else placeMega2x2Tree(level, base, Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_LEAVES, true, rand);
 				}
 				case GIANT_TOADSTOOLS -> {
 					if (rand.nextInt(3) != 0) placeGiantMushroom(level, base, rand.nextBoolean(), rand);
@@ -1024,8 +1075,8 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					} else if (config.primaryBiome() == PrimaryBiome.ROSE_CHASM) {
 						placeUmbrellaPalm(level, base, rand);
 					} else if (config.primaryBiome() == PrimaryBiome.HIGHLAND_PEAKS || config.primaryBiome() == PrimaryBiome.GLACIAL_TUNDRA) {
-						if (rand.nextInt(4) == 0) placeMega2x2Tree(level, base, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, false, rand);
-						else placePineTree(level, base, rand);
+						if (rand.nextInt(4) == 0) placeMega2x2Tree(level, base, palette.logBlock(), palette.leavesBlock(), false, rand);
+						else placeClassicTree(level, base, palette.logBlock(), palette.leavesBlock(), rand);
 					} else if (subBiome == 1 && rand.nextInt(3) == 0) {
 						placeGiantMushroom(level, base, rand.nextBoolean(), rand);
 					} else if (subBiome == 2 && rand.nextInt(3) == 0) {
@@ -1037,7 +1088,7 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 					} else if (config.landscapeDrift() >= 55) {
 						placeCobaltColumnarTree(level, base, rand);
 					} else if (rand.nextInt(5) == 0) {
-						placeMega2x2Tree(level, base, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, false, rand);
+						placeMega2x2Tree(level, base, palette.logBlock(), palette.leavesBlock(), false, rand);
 					} else {
 						placeClassicTree(level, base, palette.logBlock(), palette.leavesBlock(), rand);
 					}
@@ -1107,14 +1158,17 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 	}
 
 	private boolean isNearSettlementOrDais(int x, int z) {
-		if (Math.hypot(x, z) < 26.0) return true;
+		boolean giantForest = (config.primaryBiome() == PrimaryBiome.KADISH_TITANWOOD);
+		double daisClear = giantForest ? 15.0 : 26.0;
+		if (Math.hypot(x, z) < daisClear) return true;
 		VillageStyle vStyle = config.resolvedVillageStyle();
 		if (vStyle == VillageStyle.SEA_CITADEL && Math.hypot(x, z - 48) < 44.0) return true;
 		if (vStyle == VillageStyle.CANYON_SANCTUARY && Math.hypot(x, z - 62) < 56.0) return true;
-		if (vStyle == VillageStyle.CHANNELWOOD_BOG && Math.hypot(x, z - 56) < 154.0) return true;
+		if (vStyle == VillageStyle.CHANNELWOOD_BOG && Math.hypot(x, z - 56) < 48.0) return true;
 		if (discoverySite != null && Math.hypot(x - discoverySite.x(), z - discoverySite.z()) < 28.0) return true;
+		double tribeClear = giantForest ? 26.0 : 56.0;
 		for (AgeConfig.TribeInfo t : tribes) {
-			if (!t.underground() && Math.hypot(x - t.centerX(), z - t.centerZ()) < 56.0) return true;
+			if (!t.underground() && Math.hypot(x - t.centerX(), z - t.centerZ()) < tribeClear) return true;
 		}
 		for (AgeConfig.SecretFarIsland far : secretFarIslands) {
 			if (Math.hypot(x - far.x(), z - far.z()) < 14.0) return true;
@@ -1127,14 +1181,14 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 		for (int y = 0; y < h; y++) {
 			level.setBlock(base.above(y), Blocks.DARK_OAK_LOG.defaultBlockState(), 2);
 		}
-		// Sleek tall narrow 3x3 columnar foliage crown (matching user's Dais reference!)
+		BlockState leaves = palette.leavesBlock().defaultBlockState();
 		for (int y = 2; y <= h + 1; y++) {
 			for (int dx = -1; dx <= 1; dx++) {
 				for (int dz = -1; dz <= 1; dz++) {
 					if (dx == 0 && dz == 0 && y < h) continue;
 					BlockPos p = base.offset(dx, y, dz);
 					if (level.getBlockState(p).isAir()) {
-						level.setBlock(p, Blocks.AZALEA_LEAVES.defaultBlockState(), 2);
+						level.setBlock(p, leaves, 2);
 					}
 				}
 			}
@@ -1283,14 +1337,14 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 						if (dist > tr + 0.3) continue;
 						if (dist > tr - 0.4 && rand.nextInt(3) == 0) continue;
 						BlockPos p = base.offset(dx, ty + dy, dz);
-						BlockState leaf = (dy == 0 && rand.nextInt(14) == 0)
+						BlockState leaf = (dy == 0 && rand.nextInt(16) == 0)
 							? Blocks.AMETHYST_BLOCK.defaultBlockState()
-							: (dy == 0 && rand.nextInt(9) == 0 ? Blocks.DYED_TERRACOTTA.magenta().defaultBlockState() : Blocks.CHERRY_LEAVES.defaultBlockState());
+							: Blocks.DARK_OAK_LEAVES.defaultBlockState();
 						safeSetIfAir(level, p, leaf);
 
-						// Long dramatic hanging curtains of dark weeping vines (anchored to sturdy wart nodes + proper tip!)
+						// Long dramatic hanging curtains of weeping vines (anchored to sturdy moss nodes + proper tip!)
 						if (dy == 0 && dist >= tr - 2.0 && rand.nextInt(5) == 0 && level.ensureCanWrite(p)) {
-							safeSetBlock(level, p, Blocks.NETHER_WART_BLOCK.defaultBlockState());
+							safeSetBlock(level, p, Blocks.MOSS_BLOCK.defaultBlockState());
 							placeHangingVineColumn(level, p, 4 + rand.nextInt(6), Blocks.WEEPING_VINES_PLANT, Blocks.WEEPING_VINES, false);
 						}
 					}
@@ -1604,16 +1658,16 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			for (int dz = -2; dz <= 2; dz++) {
 				if (Math.abs(dx) == 2 && Math.abs(dz) == 2) continue;
 				if (dx == 0 && dz == 0) continue;
-				safeSetIfAir(level, crown.offset(dx, 0, dz), Blocks.AZALEA_LEAVES.defaultBlockState());
+				safeSetIfAir(level, crown.offset(dx, 0, dz), Blocks.OAK_LEAVES.defaultBlockState());
 			}
 		}
 	}
 
 	private void placeCrimsonSpireTree(WorldGenLevel level, BlockPos base, Random rand) {
-		// Stark white pale-oak branching trunks crowned with blazing scarlet foliage (Photo 4!)
+		// Stark white pale-oak branching trunks crowned with real scarlet-tinted OAK_LEAVES (zero wart blocks!)
 		int h = 7 + rand.nextInt(6);
 		BlockState trunk = Blocks.PALE_OAK_LOG.defaultBlockState();
-		BlockState crown = Blocks.NETHER_WART_BLOCK.defaultBlockState();
+		BlockState crown = Blocks.OAK_LEAVES.defaultBlockState();
 
 		// Exposed pale roots
 		for (int[] r : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
@@ -1711,9 +1765,34 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 			}
 		}
 
-		// 2. High cathedral canopy crown far overhead in the purple mist
-		for (int dy = totalH - 4; dy <= totalH + 3; dy++) {
-			int cr = (dy >= totalH + 2) ? 4 : 7;
+		// 2. Multi-layered spreading cathedral branches & natural organic dark-oak crown (zero flat floating leaf slabs!)
+		int[][] boughs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+		for (int bi = 0; bi < boughs.length; bi++) {
+			int by = totalH - 12 + (bi % 4) * 3;
+			int reach = 5 + rand.nextInt(4);
+			int bx = 0, bz = 0;
+			for (int step = 1; step <= reach; step++) {
+				bx = boughs[bi][0] * step;
+				bz = boughs[bi][1] * step;
+				int curY = by + (step / 2);
+				safeSetBlock(level, base.offset(bx, curY, bz), bark);
+				if (step >= reach - 2) {
+					int cr = (step == reach) ? 3 : 4;
+					for (int dy = -1; dy <= 2; dy++) {
+						int rNow = (dy == 2) ? cr - 2 : (dy == 1 ? cr - 1 : cr);
+						for (int dx = -rNow; dx <= rNow; dx++) {
+							for (int dz = -rNow; dz <= rNow; dz++) {
+								if (Math.hypot(dx, dz) <= rNow + 0.25) {
+									safeSetIfAir(level, base.offset(bx + dx, curY + dy, bz + dz), leaves);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		for (int dy = totalH - 3; dy <= totalH + 4; dy++) {
+			int cr = (dy >= totalH + 3) ? 3 : (dy >= totalH + 1 ? 5 : 7);
 			for (int dx = -cr; dx <= cr; dx++) {
 				for (int dz = -cr; dz <= cr; dz++) {
 					double d = Math.hypot(dx, dz);
@@ -2238,29 +2317,49 @@ public final class AgeChunkGenerator extends ChunkGenerator {
 
 	private void decorateBioluminescentOreCavern(WorldGenLevel level, int minX, int minZ, Random rand) {
 		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-		// 1. Hang glowing Glow Berry vines from the vaulted cavern ceiling (strictly sturdy ceiling + guaranteed tip!)
-		for (int i = 0; i < 16; i++) {
+		// 1. Hang glowing Glow Berry vines & pointed Dripstone stalactites from the lower vaulted ceiling!
+		for (int i = 0; i < 18; i++) {
 			int wx = minX + rand.nextInt(16);
 			int wz = minZ + rand.nextInt(16);
-			if (Math.hypot(wx, wz) < 15.0) continue; // Keep Arrival Dais ceiling clean!
-			for (int y = 90; y >= 56; y--) {
+			if (Math.hypot(wx, wz) < 15.0) continue;
+			for (int y = 76; y >= 48; y--) {
 				p.set(wx, y, wz);
 				BlockPos ceilingPos = p.above();
 				if (level.getBlockState(p).isAir() && level.getBlockState(ceilingPos).isFaceSturdy(level, ceilingPos, Direction.DOWN)) {
-					placeHangingVineColumn(level, ceilingPos, 4 + rand.nextInt(9), Blocks.CAVE_VINES_PLANT, Blocks.CAVE_VINES, true);
+					if (rand.nextInt(3) == 0) {
+						// Sculpted pointed dripstone stalactite
+						int len = 2 + rand.nextInt(4);
+						for (int k = 0; k < len; k++) {
+							BlockPos dp = ceilingPos.below(k + 1);
+							if (!level.getBlockState(dp).isAir()) break;
+							level.setBlock(dp, Blocks.POINTED_DRIPSTONE.defaultBlockState()
+								.setValue(net.minecraft.world.level.block.PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN), 2);
+						}
+					} else {
+						placeHangingVineColumn(level, ceilingPos, 3 + rand.nextInt(7), Blocks.CAVE_VINES_PLANT, Blocks.CAVE_VINES, true);
+					}
 					break;
 				}
 			}
 		}
 
-		// 2. Place sparkling exposed ore crystal spires & froglight beacons rising from the cavern floor!
+		// 2. Place sparkling exposed ore crystal spires, amethyst clusters & dripstone stalagmites rising from the cavern floor!
 		for (int i = 0; i < 6; i++) {
 			int wx = minX + rand.nextInt(16);
 			int wz = minZ + rand.nextInt(16);
 			if (Math.hypot(wx, wz) < 19.0) continue;
-			for (int y = 44; y <= 62; y++) {
+			for (int y = 40; y <= 58; y++) {
 				p.set(wx, y, wz);
 				if (level.getBlockState(p).isAir() && level.getBlockState(p.below()).isSolidRender()) {
+					if (rand.nextInt(4) == 0) {
+						int stH = 2 + rand.nextInt(3);
+						for (int dy = 0; dy < stH; dy++) {
+							if (!level.getBlockState(new BlockPos(wx, y + dy, wz)).isAir()) break;
+							level.setBlock(new BlockPos(wx, y + dy, wz), Blocks.POINTED_DRIPSTONE.defaultBlockState()
+								.setValue(net.minecraft.world.level.block.PointedDripstoneBlock.TIP_DIRECTION, Direction.UP), 2);
+						}
+						break;
+					}
 					BlockState core = switch (rand.nextInt(5)) {
 						case 0 -> Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState();
 						case 1 -> Blocks.DEEPSLATE_EMERALD_ORE.defaultBlockState();

@@ -56,6 +56,7 @@ public final class AgeManager {
 
 	public static final ResourceKey<DimensionType> DT_RELTO = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("relto_sanctuary"));
 	public static final ResourceKey<DimensionType> DT_AGE_OVERWORLD = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("age_overworld"));
+	public static final ResourceKey<DimensionType> DT_AGE_FLOATING = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("age_floating"));
 	public static final ResourceKey<DimensionType> DT_AGE_WILD = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("age_wild"));
 	public static final ResourceKey<DimensionType> DT_AGE_NETHER = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("age_nether"));
 	public static final ResourceKey<DimensionType> DT_AGE_END = ResourceKey.create(Registries.DIMENSION_TYPE, Relto.id("age_end"));
@@ -117,7 +118,9 @@ public final class AgeManager {
 		ResourceKey<DimensionType> dtKey = switch (cfg.worldStyle()) {
 			case NETHER -> DT_AGE_NETHER;
 			case END -> DT_AGE_END;
-			case OVERWORLD -> cfg.compassSpins() ? DT_AGE_WILD : DT_AGE_OVERWORLD;
+			case OVERWORLD -> (cfg.terrainRelief() == AgeEnums.TerrainRelief.FLOATING_ISLES)
+				? DT_AGE_FLOATING
+				: (cfg.compassSpins() ? DT_AGE_WILD : DT_AGE_OVERWORLD);
 		};
 		Holder<DimensionType> dimType = dtReg.get(dtKey)
 			.or(() -> dtReg.get(DT_AGE_OVERWORLD))

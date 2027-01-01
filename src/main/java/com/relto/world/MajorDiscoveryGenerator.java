@@ -282,30 +282,28 @@ public final class MajorDiscoveryGenerator {
 		level.setBlock(new BlockPos(cx - 2, y0 + 3, cz + 6), banner, 2);
 		level.setBlock(new BlockPos(cx + 3, y0 + 3, cz + 6), banner, 2);
 
-		// Interior Walkable Staircases climbing Floor 1 -> Floor 2 (Throne Room) -> Floor 3 (Vault Sanctum!) with full 3-block headroom!
+		// Interior Walkable Staircases climbing Floor 1 -> Floor 2 -> Floor 3 with FULL 4-block headroom stairwell cutouts!
 		for (int step = 1; step <= 5; step++) {
 			int z1 = cz - 3 + step;
-			if (step <= 4) {
-				level.setBlock(new BlockPos(cx - 4, y0 + step, z1),
-					Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH), 2);
-				for (int clr = 1; clr <= 3; clr++) level.setBlock(new BlockPos(cx - 4, y0 + step + clr, z1), Blocks.AIR.defaultBlockState(), 2);
-			} else {
-				level.setBlock(new BlockPos(cx - 4, y0 + 5, z1),
-					Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH), 2);
-				level.setBlock(new BlockPos(cx - 4, y0 + 6, z1), Blocks.AIR.defaultBlockState(), 2);
-				level.setBlock(new BlockPos(cx - 4, y0 + 7, z1), Blocks.AIR.defaultBlockState(), 2);
+			// Clear full 4-block stairwell opening cleanly through Floor 2 deck (y0 + 5) so stairs are NEVER blocked!
+			for (int clr = step + 1; clr <= 8; clr++) {
+				level.setBlock(new BlockPos(cx - 4, y0 + clr, z1), Blocks.AIR.defaultBlockState(), 2);
+			}
+			level.setBlock(new BlockPos(cx - 4, y0 + step, z1),
+				Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH), 2);
+			for (int fillY = 1; fillY < step; fillY++) {
+				level.setBlock(new BlockPos(cx - 4, y0 + fillY, z1), stone, 2);
 			}
 
 			int z2 = cz + 3 - step;
-			if (step <= 4) {
-				level.setBlock(new BlockPos(cx + 4, y0 + 5 + step, z2),
-					Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH), 2);
-				for (int clr = 1; clr <= 3; clr++) level.setBlock(new BlockPos(cx + 4, y0 + 5 + step + clr, z2), Blocks.AIR.defaultBlockState(), 2);
-			} else {
-				level.setBlock(new BlockPos(cx + 4, y0 + 10, z2),
-					Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH), 2);
-				level.setBlock(new BlockPos(cx + 4, y0 + 11, z2), Blocks.AIR.defaultBlockState(), 2);
-				level.setBlock(new BlockPos(cx + 4, y0 + 12, z2), Blocks.AIR.defaultBlockState(), 2);
+			// Clear full 4-block stairwell opening cleanly through Floor 3 deck (y0 + 10)!
+			for (int clr = 5 + step + 1; clr <= 13; clr++) {
+				level.setBlock(new BlockPos(cx + 4, y0 + clr, z2), Blocks.AIR.defaultBlockState(), 2);
+			}
+			level.setBlock(new BlockPos(cx + 4, y0 + 5 + step, z2),
+				Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH), 2);
+			for (int fillY = 6; fillY < 5 + step; fillY++) {
+				level.setBlock(new BlockPos(cx + 4, y0 + fillY, z2), stone, 2);
 			}
 		}
 		// Keep interior chandeliers
@@ -313,42 +311,65 @@ public final class MajorDiscoveryGenerator {
 		level.setBlock(new BlockPos(cx, y0 + 9, cz), lantern, 2);
 		level.setBlock(new BlockPos(cx, y0 + 13, cz), Blocks.SEA_LANTERN.defaultBlockState(), 2);
 
-		// Floor 1 Furnished Great Hall (red carpet runner, banquet table with stair benches, hearth & armory barrels!)
+		// Floor 1 Multi-Room Layout: Central Great Hall corridor + Partitioned East Armory & Guardroom!
 		for (int dz = -3; dz <= 4; dz++) {
 			level.setBlock(new BlockPos(cx, y0 + 1, cz + dz), Blocks.CARPET.red().defaultBlockState(), 2);
 		}
-		for (int dz = -2; dz <= 1; dz++) {
-			level.setBlock(new BlockPos(cx + 2, y0 + 1, cz + dz), pal.fenceBlock().defaultBlockState(), 2);
-			level.setBlock(new BlockPos(cx + 2, y0 + 2, cz + dz), Blocks.CARPET.brown().defaultBlockState(), 2);
-			level.setBlock(new BlockPos(cx + 3, y0 + 1, cz + dz), pal.woodStairBlock().defaultBlockState().setValue(StairBlock.FACING, Direction.WEST), 2);
+		// Interior stone partition wall dividing East Armory Wing (dx == 2, dz = -4..2) with open arched doorway at dz == 0
+		for (int dz = -4; dz <= 2; dz++) {
+			for (int dy = 1; dy <= 4; dy++) {
+				if (dz == 0 && dy <= 3) continue;
+				level.setBlock(new BlockPos(cx + 2, y0 + dy, cz + dz), (dy == 4 ? polished : stoneAlt), 2);
+			}
 		}
+		level.setBlock(new BlockPos(cx + 4, y0 + 1, cz - 3), Blocks.ANVIL.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 4, y0 + 1, cz - 2), Blocks.GRINDSTONE.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 4, y0 + 1, cz - 1), Blocks.BLAST_FURNACE.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 4, y0 + 1, cz + 1), Blocks.BARREL.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 4, y0 + 1, cz + 2), Blocks.BARREL.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx + 3, y0 + 4, cz - 1), lantern, 2);
+		// North Hearth inside Great Hall
 		level.setBlock(new BlockPos(cx, y0 + 1, cz - 4), Blocks.CAMPFIRE.defaultBlockState(), 2);
 		level.setBlock(new BlockPos(cx - 1, y0 + 1, cz - 4), polished, 2);
 		level.setBlock(new BlockPos(cx + 1, y0 + 1, cz - 4), polished, 2);
-		level.setBlock(new BlockPos(cx + 4, y0 + 1, cz - 4), Blocks.BARREL.defaultBlockState(), 2);
-		level.setBlock(new BlockPos(cx + 4, y0 + 1, cz - 3), Blocks.ANVIL.defaultBlockState(), 2);
 
-		// Floor 2 Furnished Warlord Throne Room (carpet aisle, raised stair throne, flanking bookshelves & banners!)
+		// Floor 2 Multi-Room Layout: Warlord Throne Hall + Partitioned West Scholar Archive!
 		for (int dz = -2; dz <= 3; dz++) {
 			level.setBlock(new BlockPos(cx, y0 + 6, cz + dz), Blocks.CARPET.red().defaultBlockState(), 2);
+		}
+		// Partition dividing West Scholar Study (dx == -2, dz = -4..0) with open arched doorway at dz == -1
+		for (int dz = -4; dz <= 0; dz++) {
+			for (int dy = 6; dy <= 9; dy++) {
+				if (dz == -1 && dy <= 8) continue;
+				level.setBlock(new BlockPos(cx - 2, y0 + dy, cz + dz), (dy == 9 ? polished : stoneAlt), 2);
+			}
 		}
 		level.setBlock(new BlockPos(cx, y0 + 6, cz - 4), Blocks.GOLD_BLOCK.defaultBlockState(), 2);
 		level.setBlock(new BlockPos(cx, y0 + 7, cz - 4), pal.buildStair().defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH), 2);
 		level.setBlock(new BlockPos(cx - 1, y0 + 6, cz - 4), polished, 2);
 		level.setBlock(new BlockPos(cx + 1, y0 + 6, cz - 4), polished, 2);
-		level.setBlock(new BlockPos(cx - 2, y0 + 7, cz - 4), banner, 2);
-		level.setBlock(new BlockPos(cx + 2, y0 + 7, cz - 4), banner, 2);
-		for (int dz = -2; dz <= 1; dz++) {
+		level.setBlock(new BlockPos(cx - 1, y0 + 7, cz - 4), banner, 2);
+		level.setBlock(new BlockPos(cx + 1, y0 + 7, cz - 4), banner, 2);
+		for (int dz = -4; dz <= -2; dz++) {
 			level.setBlock(new BlockPos(cx - 4, y0 + 6, cz + dz), Blocks.BOOKSHELF.defaultBlockState(), 2);
 			level.setBlock(new BlockPos(cx - 4, y0 + 7, cz + dz), Blocks.BOOKSHELF.defaultBlockState(), 2);
 		}
-		level.setBlock(new BlockPos(cx - 2, y0 + 6, cz + 2), Blocks.CARTOGRAPHY_TABLE.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx - 3, y0 + 6, cz - 3), Blocks.CARTOGRAPHY_TABLE.defaultBlockState(), 2);
+		level.setBlock(new BlockPos(cx - 3, y0 + 8, cz - 2), lantern, 2);
 
-		// Floor 3 Vault Sanctum: Ornate Pedestal with Pre-Defined Lost Age Book + Boss Treasury Chest!
+		// Floor 3 Vault Sanctum + Rooftop Battlement Ladder Access!
 		level.setBlock(new BlockPos(cx, y0 + 10, cz), Blocks.GOLD_BLOCK.defaultBlockState(), 2);
 		placeVaultBookstand(level, new BlockPos(cx, y0 + 11, cz), Direction.SOUTH, rewardBook);
 		placeBossTreasuryChest(level, new BlockPos(cx, y0 + 11, cz - 3), MajorDiscoveryType.FORSAKEN_CITADEL, r);
 		placeBossTreasuryChest(level, new BlockPos(cx - 3, y0 + 1, cz - 3), MajorDiscoveryType.FORSAKEN_CITADEL, r);
+		for (int dy = 11; dy <= 14; dy++) {
+			level.setBlock(new BlockPos(cx - 4, y0 + dy, cz - 4),
+				Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH), 2);
+		}
+		level.setBlock(new BlockPos(cx - 4, y0 + 15, cz - 4), Blocks.AIR.defaultBlockState(), 2);
+
+		// Refresh all iron bars, walls & fences across the Citadel so zero arrow-slits or portcullis bars float half-connected!
+		AgeStructureGenerator.refreshConnectedBlocks(level, cx - 16, y0, cz - 16, cx + 16, y0 + 16, cz + 21);
 
 		// 5. Garrison & Citadel Warlord Boss!
 		boolean netherStyle = (cfg.worldStyle() == WorldStyle.NETHER || cfg.primaryBiome() == PrimaryBiome.VOLCANIC_ASH);
