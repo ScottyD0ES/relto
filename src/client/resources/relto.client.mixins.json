@@ -8,6 +8,8 @@
 		"LightmapMixin",
 		"HudOverlayMixin",
 		"ClientLevelMixin",
+		"BiomeMixin",
+		"BiomeColorsMixin",
 		"CameraMixin"
 	],
 	"injectors": {

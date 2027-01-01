@@ -85,6 +85,30 @@ public final class ReltoSanctuaryBuilder {
 
 		// Final neighbor-shape refresh so all glass panes & slabs connect seamlessly with zero half-panes!
 		AgeStructureGenerator.refreshConnectedBlocks(level, -32, y0, -32, 32, y0 + 14, 32);
+
+		// Convert any legacy pre-v1.0.16 non-tintable leaves on the main Relto island (leaving Garden Isle cherry blossoms pink!)
+		convertLegacyNonTintableLeaves(level, y0);
+	}
+
+	private static void convertLegacyNonTintableLeaves(ServerLevel level, int y0) {
+		BlockState oakLeaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true);
+		BlockState darkOakLeaves = Blocks.DARK_OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true);
+		BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+		for (int x = -66; x <= 66; x++) {
+			for (int z = -66; z <= 66; z++) {
+				// Keep the East Garden Isle cherry grove untouched
+				if (x > 46 && Math.abs(z) < 28) continue;
+				for (int y = y0; y <= y0 + 28; y++) {
+					mpos.set(x, y, z);
+					BlockState st = level.getBlockState(mpos);
+					if (st.is(Blocks.SPRUCE_LEAVES) || st.is(Blocks.AZALEA_LEAVES)) {
+						level.setBlock(mpos, darkOakLeaves, 2);
+					} else if (st.is(Blocks.BIRCH_LEAVES) || st.is(Blocks.FLOWERING_AZALEA_LEAVES)) {
+						level.setBlock(mpos, oakLeaves, 2);
+					}
+				}
+			}
+		}
 	}
 
 	private static void buildCentralAtrium(ServerLevel level, int y0) {

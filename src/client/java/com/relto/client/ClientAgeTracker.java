@@ -4,23 +4,36 @@ import com.relto.age.AgeConfig;
 import com.relto.age.AgeEnums.*;
 import com.relto.age.AgePalette;
 import com.relto.registry.ReltoNetworking;
+import com.relto.world.AgeManager;
 
 /**
  * Holds live client-synced atmospheric state, Relto Page toggles,
+ * thread-safe volatile biome tint overrides (Vanilla, Sodium & Iris compatible),
  * Myst Linking Flash timer, and Arrival/Discovery title banners.
  */
 public final class ClientAgeTracker {
-	private static int activeAgeId = -1;
-	private static boolean inRelto = false;
-	private static AgeConfig activeConfig = null;
-	private static float stability = 100.0f;
-	private static Season season = Season.SUMMER;
+	public static final int RELTO_GRASS_ARGB = 0xFF1652CC;
+	public static final int RELTO_FOLIAGE_ARGB = 0xFF1F65E0;
+	public static final int RELTO_WATER_ARGB = 0xFF2E7CE8;
+
+	private static volatile int activeAgeId = -1;
+	private static volatile boolean inRelto = false;
+	private static volatile AgeConfig activeConfig = null;
+	private static volatile float stability = 100.0f;
+	private static volatile Season season = Season.SUMMER;
 	private static long effectiveSkyTime = 6000L;
 	private static WeatherType activeWeather = WeatherType.CLEAR;
 	private static float tremorStrength = 0.0f;
 	private static long clientAnimTicks = 0L;
 	private static int reltoUnlockedMask = 0;
 	private static int reltoEnabledMask = 0;
+
+	// Thread-safe precomputed ARGB tints read by BiomeMixin / BiomeColorsMixin / ClientLevelMixin
+	// from both the render thread and Sodium/Vanilla chunk-meshing worker threads.
+	// Value 0 means "no custom tint override active" (e.g. Overworld/Nether/End).
+	private static volatile int liveGrassArgb = 0;
+	private static volatile int liveFoliageArgb = 0;
+	private static volatile int liveWaterArgb = 0;
 
 	// Myst Linking Flash & Cinematic Title Banner state
 	private static int linkingFlashTicks = 0;
@@ -48,28 +61,100 @@ public final class ClientAgeTracker {
 		if (p.tremorIntensity() > tremorStrength) {
 			tremorStrength = p.tremorIntensity();
 		}
+		refreshLiveTintColors(true);
+	}
 
-		// Whenever Age/Relto/season/stability tint colors change, flush cached block tints & remesh chunks immediately!
-		AgePalette.VisualColors vc = getActiveColors();
-		long sig = ((long) activeAgeId << 40)
-			^ (inRelto ? 0x100000000L : 0L)
-			^ ((long) season.ordinal() << 24)
-			^ (vc != null ? (vc.grassRgb() ^ (vc.foliageRgb() * 31L) ^ (vc.waterRgb() * 131L)) : 0L);
-		if (sig != lastTintSignature) {
-			lastTintSignature = sig;
+	private static void refreshLiveTintColors(boolean triggerChunkReload) {
+		int grass = 0;
+		int foliage = 0;
+		int water = 0;
+		boolean reltoNow = inRelto;
+		if (!reltoNow) {
 			net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-			if (mc != null) {
-				mc.execute(() -> {
-					net.minecraft.client.multiplayer.ClientLevel lvl = mc.level;
-					if (lvl != null) {
-						lvl.clearTintCaches();
-						if (mc.levelRenderer != null && mc.gameRenderer != null) {
-							mc.levelRenderer.invalidateCompiledGeometry(lvl, mc.options, mc.gameRenderer.mainCamera(), mc.getBlockColors());
-						}
-					}
-				});
+			if (mc != null && mc.level != null && mc.level.dimension().equals(AgeManager.RELTO_DIM)) {
+				reltoNow = true;
 			}
 		}
+
+		if (reltoNow) {
+			grass = RELTO_GRASS_ARGB;
+			foliage = RELTO_FOLIAGE_ARGB;
+			water = RELTO_WATER_ARGB;
+		} else if (activeAgeId > 0 && activeConfig != null) {
+			AgePalette.VisualColors vc = AgePalette.resolveColors(activeConfig, season, stability);
+			if (vc != null) {
+				grass = 0xFF000000 | (vc.grassRgb() & 0xFFFFFF);
+				foliage = 0xFF000000 | (vc.foliageRgb() & 0xFFFFFF);
+				water = 0xFF000000 | (vc.waterRgb() & 0xFFFFFF);
+			}
+		}
+
+		liveGrassArgb = grass;
+		liveFoliageArgb = foliage;
+		liveWaterArgb = water;
+
+		long sig = ((long) activeAgeId << 40)
+			^ (reltoNow ? 0x100000000L : 0L)
+			^ ((long) grass * 31L)
+			^ ((long) foliage * 131L)
+			^ ((long) water * 997L);
+		if (sig != lastTintSignature) {
+			lastTintSignature = sig;
+			if (triggerChunkReload) {
+				scheduleTintChunkReload();
+			}
+		}
+	}
+
+	private static void scheduleTintChunkReload() {
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		if (mc == null) return;
+		mc.execute(() -> {
+			net.minecraft.client.multiplayer.ClientLevel lvl = mc.level;
+			if (lvl != null) {
+				lvl.clearTintCaches();
+				// MC 26.4.1's official F3+A chunk reload hook (also intercepted by Sodium & Iris!)
+				if (mc.levelExtractor != null) {
+					mc.levelExtractor.allChanged();
+				}
+				if (mc.levelRenderer != null && mc.gameRenderer != null) {
+					mc.levelRenderer.invalidateCompiledGeometry(lvl, mc.options, mc.gameRenderer.mainCamera(), mc.getBlockColors());
+				}
+			}
+		});
+	}
+
+	/** Thread-safe live grass tint ARGB (0 when no Relto/Age override applies). */
+	public static int resolveLiveGrassArgb() {
+		int c = liveGrassArgb;
+		if (c != 0) return c;
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		if (mc != null && mc.level != null && mc.level.dimension().equals(AgeManager.RELTO_DIM)) {
+			return RELTO_GRASS_ARGB;
+		}
+		return 0;
+	}
+
+	/** Thread-safe live foliage / dry-foliage tint ARGB (0 when no Relto/Age override applies). */
+	public static int resolveLiveFoliageArgb() {
+		int c = liveFoliageArgb;
+		if (c != 0) return c;
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		if (mc != null && mc.level != null && mc.level.dimension().equals(AgeManager.RELTO_DIM)) {
+			return RELTO_FOLIAGE_ARGB;
+		}
+		return 0;
+	}
+
+	/** Thread-safe live water tint ARGB (0 when no Relto/Age override applies). */
+	public static int resolveLiveWaterArgb() {
+		int c = liveWaterArgb;
+		if (c != 0) return c;
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		if (mc != null && mc.level != null && mc.level.dimension().equals(AgeManager.RELTO_DIM)) {
+			return RELTO_WATER_ARGB;
+		}
+		return 0;
 	}
 
 	public static void triggerBanner(ReltoNetworking.BannerPayload p) {
@@ -84,6 +169,20 @@ public final class ClientAgeTracker {
 
 	public static void tickClient() {
 		clientAnimTicks++;
+		// Keep live tint state in sync even on the first tick entering Relto or leaving back to Overworld!
+		if ((clientAnimTicks & 3L) == 0L) {
+			net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+			if (mc != null && mc.level != null) {
+				boolean onReltoDim = mc.level.dimension().equals(AgeManager.RELTO_DIM);
+				if (onReltoDim && liveGrassArgb != RELTO_GRASS_ARGB) {
+					inRelto = true;
+					refreshLiveTintColors(true);
+				} else if (!onReltoDim && !hasActiveAge() && liveGrassArgb != 0) {
+					inRelto = false;
+					refreshLiveTintColors(true);
+				}
+			}
+		}
 		if (tremorStrength > 0.005f) {
 			tremorStrength *= 0.92f;
 		} else {
@@ -133,6 +232,9 @@ public final class ClientAgeTracker {
 		tremorStrength = 0.0f;
 		reltoUnlockedMask = 0;
 		reltoEnabledMask = 0;
+		liveGrassArgb = 0;
+		liveFoliageArgb = 0;
+		liveWaterArgb = 0;
 		linkingFlashTicks = 0;
 		bannerTicksLeft = 0;
 		lastQueriedShelfPos = null;
@@ -176,7 +278,8 @@ public final class ClientAgeTracker {
 	}
 
 	public static AgePalette.VisualColors getActiveColors() {
-		if (activeConfig == null) return null;
-		return AgePalette.resolveColors(activeConfig, season, stability);
+		AgeConfig cfg = activeConfig;
+		if (cfg == null) return null;
+		return AgePalette.resolveColors(cfg, season, stability);
 	}
 }
